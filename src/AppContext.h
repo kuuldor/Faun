@@ -21,7 +21,9 @@ class AppContext : public QObject {
     Q_PROPERTY(QString loginCode READ loginCode WRITE setLoginCode NOTIFY loginCodeChanged)
     Q_PROPERTY(QString loginStatus READ loginStatus WRITE setLoginStatus NOTIFY loginStatusChanged)
     Q_PROPERTY(QString serverUrl READ serverUrl WRITE setServerUrl NOTIFY serverUrlChanged)
+    Q_PROPERTY(QString serverName READ serverName WRITE setServerName NOTIFY serverNameChanged)
     Q_PROPERTY(QString serversJson READ serversJson WRITE setServersJson NOTIFY serversJsonChanged)
+    Q_PROPERTY(QString sectionsJson READ sectionsJson WRITE setSectionsJson NOTIFY sectionsJsonChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -33,7 +35,9 @@ public:
     QString loginCode() const { return m_loginCode; }
     QString loginStatus() const { return m_loginStatus; }
     QString serverUrl() const { return m_serverUrl; }
+    QString serverName() const { return m_serverName; }
     QString serversJson() const { return m_serversJson; }
+    QString sectionsJson() const { return m_sectionsJson; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -42,11 +46,15 @@ public:
     void setLoginCode(const QString &v);
     void setLoginStatus(const QString &v);
     void setServerUrl(const QString &v);
+    void setServerName(const QString &v);
     void setServersJson(const QString &v);
+    void setSectionsJson(const QString &v);
 
     Q_INVOKABLE void startDeviceLogin();
+    Q_INVOKABLE void trySavedAuth();
     Q_INVOKABLE void pollDeviceLogin();
     Q_INVOKABLE void refreshHubs();
+    Q_INVOKABLE void refreshSections();
     Q_INVOKABLE void fetchServers();
     Q_INVOKABLE void selectHub(int hubIndex);
 
@@ -58,7 +66,9 @@ signals:
     void loginCodeChanged();
     void loginStatusChanged();
     void serverUrlChanged();
+    void serverNameChanged();
     void serversJsonChanged();
+    void sectionsJsonChanged();
 
 private:
     void autoSelectServer(const QVector<MediaServer> &servers);
@@ -70,7 +80,9 @@ private:
     QString m_loginCode;
     QString m_loginStatus{"Not logged in"};
     QString m_serverUrl;
+    QString m_serverName;
     QString m_serversJson{"[]"};
+    QString m_sectionsJson{"[]"};
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;

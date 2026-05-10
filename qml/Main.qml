@@ -20,7 +20,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
-        appState.startDeviceLogin()
+        appState.trySavedAuth()
     }
 
     Timer {
@@ -38,8 +38,12 @@ ApplicationWindow {
     property var serverList: {
         try { return JSON.parse(appState.serversJson) } catch (e) { return [] }
     }
+    property var sections: {
+        try { return JSON.parse(appState.sectionsJson) } catch (e) { return [] }
+    }
 
     property bool isAuthenticated: appState.authToken.length > 0
+    property bool leftPanelOpen: true
 
     function plexImageUrl(path, width, height) {
         if (!path || !appState.serverUrl || !appState.authToken) return ""
@@ -63,14 +67,9 @@ ApplicationWindow {
         return ""
     }
 
+    function goHome() { stackView.replace(null, homePage) }
     function navigateTo(view) {
-        if (view === "home") {
-            if (stackView.depth > 1) stackView.pop(null)
-        } else if (view === "library") {
-            stackView.push(libraryPage)
-        } else if (view === "search") {
-            stackView.push(searchPage)
-        } else if (view === "settings") {
+        if (view === "settings") {
             appState.fetchServers()
             stackView.push(settingsPage)
         } else if (view === "hubdetail") {
@@ -87,753 +86,673 @@ ApplicationWindow {
         }
     }
 
-    Rectangle {
-        id: halo
-        width: 900; height: 900; radius: 450
-        anchors.top: parent.top; anchors.right: parent.right
-        anchors.topMargin: -320; anchors.rightMargin: -260
-        color: "#121a27"; opacity: 0.7
-    }
-    Rectangle {
-        id: glow
-        width: 520; height: 520; radius: 260
-        anchors.left: parent.left; anchors.top: parent.top
-        anchors.leftMargin: -200; anchors.topMargin: 80
-        color: "#0d1f2a"; opacity: 0.6
-    }
-
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent; spacing: 0
 
+        // ── Top toolbar ──
         Rectangle {
-            id: railNav
-            Layout.preferredWidth: 110; Layout.fillHeight: true
+            Layout.fillWidth: true; Layout.preferredHeight: 56
             color: "#0a0f15"
             border.color: "#141b24"; border.width: 1
 
-            ColumnLayout {
-                anchors.fill: parent; anchors.margins: 18; spacing: 18
+            RowLayout {
+                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                spacing: 10
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 44; radius: 12
-                    color: "#1b2533"
+                    width: 36; height: 36; radius: 8; color: "transparent"
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: leftPanelOpen = !leftPanelOpen
+                    }
                     Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 14
-                        text: "Faun"; color: "#f1b66a"; font.pixelSize: 18; font.weight: Font.Bold
+                        anchors.centerIn: parent; text: "☰"; color: "#b4bfcc"; font.pixelSize: 18
                     }
                 }
 
-                ColumnLayout { spacing: 10
-                    Repeater {
-                        model: [
-                            { label: "Home", view: "home" },
-                            { label: "Library", view: "library" },
-                            { label: "Search", view: "search" },
-                            { label: "Settings", view: "settings" }
-                        ]
-                        delegate: Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 40; radius: 12
-                            color: {
-                                var current = stackView.currentItem ? stackView.currentItem.objectName : ""
-                                if (modelData.view === "home" && (!current || current === "")) return "#1e2b3d"
-                                if (current === modelData.view + "Page") return "#1e2b3d"
-                                return "#10161f"
-                            }
-                            MouseArea {
-                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: appWindow.navigateTo(modelData.view)
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left; anchors.leftMargin: 14
-                                color: {
-                                    var current = stackView.currentItem ? stackView.currentItem.objectName : ""
-                                    var active = (modelData.view === "home" && (!current || current === "")) ||
-                                                 (current === modelData.view + "Page")
-                                    return active ? "#f2f5f9" : "#8b9bb5"
-                                }
-                                font.pixelSize: 13; font.weight: Font.Medium
-                                text: modelData.label
-                            }
+                Text {
+                    text: "Faun"; color: "#f1b66a"; font.pixelSize: 18; font.weight: Font.Bold
+                }
+
+                Rectangle {
+                    width: 36; height: 36; radius: 8; color: stackView.depth > 1 ? "#1c2633" : "transparent"
+                    visible: stackView.depth > 1
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: stackView.pop()
+                    }
+                    Text {
+                        anchors.centerIn: parent; text: "◂"; color: "#dfe6ef"; font.pixelSize: 16
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true; Layout.preferredHeight: 36; radius: 10
+                    color: "#0f1621"; border.color: "#243041"; border.width: 1
+
+                    TextInput {
+                        id: toolbarSearch
+                        anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
+                        color: "#dbe3ed"; font.pixelSize: 14
+                        verticalAlignment: TextInput.AlignVCenter
+                        Text {
+                            anchors.fill: parent; verticalAlignment: Text.AlignVCenter
+                            text: "Search..."; color: "#5a6b7f"; font.pixelSize: 14
+                            visible: !toolbarSearch.text && !toolbarSearch.activeFocus
+                        }
+                        onAccepted: appWindow.navigateTo("search")
+                    }
+                }
+
+                Rectangle {
+                    width: 36; height: 36; radius: 8; color: "transparent"
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: appWindow.navigateTo("settings")
+                    }
+                    Text {
+                        anchors.centerIn: parent; text: "⚙"; color: "#b4bfcc"; font.pixelSize: 16
+                    }
+                }
+
+                Rectangle {
+                    width: 36; height: 36; radius: 8
+                    color: appWindow.isAuthenticated ? "#1e2d3d" : "#1c2633"
+                    border.color: appWindow.isAuthenticated ? "#3d5a80" : "#2c3949"; border.width: 1
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (appWindow.isAuthenticated) appWindow.navigateTo("settings")
+                            else appState.startDeviceLogin()
                         }
                     }
+                    Text {
+                        anchors.centerIn: parent; text: appWindow.isAuthenticated ? "✓" : "↗"
+                        color: appWindow.isAuthenticated ? "#7eb87e" : "#dfe6ef"; font.pixelSize: 16
+                    }
                 }
-
-                Item { Layout.fillHeight: true }
             }
         }
 
-        StackView {
-            id: stackView
-            Layout.fillWidth: true; Layout.fillHeight: true
-            initialItem: homePage
+        // ── Body: left panel + right content ──
+        RowLayout {
+            Layout.fillWidth: true; Layout.fillHeight: true; spacing: 0
 
-            Component {
-                id: homePage
+            // Left panel
+            Rectangle {
+                id: leftPanel
+                Layout.preferredWidth: leftPanelOpen ? 220 : 0
+                Layout.fillHeight: true
+                clip: true
+                color: "#080b10"
+                border.color: "#141b24"; border.width: 1
+
+                Behavior on Layout.preferredWidth { NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }
+
                 Flickable {
-                    id: homeFlick
-                    contentWidth: width; contentHeight: homeColumn.implicitHeight + 48
+                    anchors.fill: parent
+                    contentWidth: width; contentHeight: leftColumn.implicitHeight + 20
                     clip: true
 
                     ColumnLayout {
-                        id: homeColumn
-                        width: homeFlick.width; spacing: 30
-                        anchors.top: parent.top; anchors.topMargin: 26
+                        id: leftColumn
+                        anchors.left: parent.left; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.topMargin: 14
+                        spacing: 6
+
+                        // Home
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.preferredHeight: 40; radius: 10
+                            color: stackView.depth <= 1 ? "#1e2b3d" : "transparent"
+                            MouseArea {
+                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: appWindow.goHome()
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left; anchors.leftMargin: 16
+                                text: "Home"; color: stackView.depth <= 1 ? "#f2f5f9" : "#8b9bb5"
+                                font.pixelSize: 14; font.weight: Font.Medium
+                            }
+                        }
+
+                        // Divider
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.preferredHeight: 1
+                            Layout.leftMargin: 12; Layout.rightMargin: 12
+                            color: "#141b24"
+                        }
+
+                        // Login panel (when not authenticated)
+                        ColumnLayout {
+                            visible: !appWindow.isAuthenticated
+                            Layout.fillWidth: true; spacing: 6
+                            Layout.leftMargin: 16; Layout.rightMargin: 16
+
+                            Text {
+                                text: appState.loginStatus
+                                color: "#9fb0c4"; font.pixelSize: 12; wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                visible: appState.loginCode.length > 0
+                                text: "Code: " + appState.loginCode
+                                color: "#f1b66a"; font.pixelSize: 13; font.weight: Font.DemiBold
+                            }
+
+                            Rectangle {
+                                visible: appState.loginCode.length > 0
+                                Layout.fillWidth: true; Layout.preferredHeight: 32; radius: 8
+                                color: "#f1b66a"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: Qt.openUrlExternally("https://plex.tv/link")
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Open plex.tv/link"
+                                    color: "#1d1406"; font.pixelSize: 12; font.weight: Font.DemiBold
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 32; radius: 8
+                                color: appState.loginCode.length > 0 ? "#1c2633" : "#f1b66a"
+                                border.color: "#2c3949"; border.width: 1
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: appState.startDeviceLogin()
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: appState.loginCode.length > 0 ? "New Code" : "Get Code"
+                                    color: appState.loginCode.length > 0 ? "#dfe6ef" : "#1d1406"
+                                    font.pixelSize: 12; font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+
+                        // Server info (when authenticated)
+                        Text {
+                            visible: appWindow.isAuthenticated
+                            text: appState.serverName || "Connected"
+                            color: "#7eb87e"; font.pixelSize: 12
+                            Layout.leftMargin: 16; Layout.fillWidth: true
+                            elide: Text.ElideRight
+                        }
 
                         Rectangle {
-                            id: hero
-                            Layout.preferredHeight: 280; Layout.fillWidth: true
-                            Layout.leftMargin: 32; Layout.rightMargin: 32
-                            radius: 26; color: "#192536"
-
-                            Rectangle {
-                                anchors.fill: parent; radius: 26
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: "#1c2c3d" }
-                                    GradientStop { position: 0.6; color: "#111a26" }
-                                    GradientStop { position: 1.0; color: "#0c1118" }
-                                }
-                            }
-
-                            Rectangle {
-                                anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.right: parent.right
-                                height: 120; radius: 26; color: "#0b0f14"; opacity: 0.6
-                            }
-
-                            Column {
-                                anchors.left: parent.left; anchors.leftMargin: 28
-                                anchors.bottom: parent.bottom; anchors.bottomMargin: 28
-                                spacing: 10
-
-                                Text {
-                                    text: appWindow.heroItem ? appWindow.heroItem.title : "Welcome to Faun"
-                                    color: "#f2f5f9"; font.pixelSize: 30; font.weight: Font.DemiBold
-                                }
-
-                                Text {
-                                    text: {
-                                        if (appWindow.heroItem) {
-                                            var parts = []
-                                            var ep = appWindow.formatEpisodeInfo(appWindow.heroItem)
-                                            if (ep) parts.push(ep)
-                                            if (appWindow.heroItem.year) parts.push(appWindow.heroItem.year)
-                                            var dur = appWindow.formatDuration(appWindow.heroItem.duration_ms)
-                                            if (dur) parts.push(dur)
-                                            if (parts.length > 0) return parts.join(" • ")
-                                            return appWindow.heroItem.media_type || ""
-                                        }
-                                        return "Sign in to get started"
-                                    }
-                                    color: "#b4bfcc"; font.pixelSize: 14
-                                }
-
-                                Row { spacing: 12
-                                    Rectangle {
-                                        width: 120; height: 40; radius: 12; color: "#f1b66a"
-                                        MouseArea {
-                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: if (appWindow.heroItem) console.log("Play", appWindow.heroItem.rating_key)
-                                        }
-                                        Text {
-                                            anchors.centerIn: parent; color: "#1d1406"; font.pixelSize: 14; font.weight: Font.DemiBold
-                                            text: "Play"
-                                        }
-                                    }
-                                    Rectangle {
-                                        width: 120; height: 40; radius: 12; color: "#1c2633"
-                                        border.color: "#2c3949"; border.width: 1
-                                        MouseArea {
-                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: if (appWindow.heroItem) console.log("Details", appWindow.heroItem.rating_key)
-                                        }
-                                        Text {
-                                            anchors.centerIn: parent; color: "#dfe6ef"; font.pixelSize: 14
-                                            text: "Details"
-                                        }
-                                    }
-                                }
-                            }
-
-                            VideoSurface {
-                                id: previewSurface
-                                width: 300; height: 170
-                                anchors.right: parent.right; anchors.bottom: parent.bottom
-                                anchors.rightMargin: 28; anchors.bottomMargin: 24
-                            }
-
-                            Rectangle {
-                                width: 260; radius: 18
-                                color: "#0f1621"; border.color: "#243041"; border.width: 1
-                                anchors.top: parent.top; anchors.right: parent.right
-                                anchors.topMargin: 22; anchors.rightMargin: 24
-
-                                states: [
-                                    State {
-                                        name: "loggedOut"
-                                        when: !appWindow.isAuthenticated
-                                        PropertyChanges { target: authPanel; height: 170; opacity: 1.0 }
-                                    },
-                                    State {
-                                        name: "loggedIn"
-                                        when: appWindow.isAuthenticated
-                                        PropertyChanges { target: authPanel; height: 70; opacity: 1.0 }
-                                    }
-                                ]
-
-                                Column {
-                                    id: authPanel
-                                    anchors.left: parent.left; anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    anchors.leftMargin: 14; anchors.rightMargin: 14; anchors.topMargin: 14
-                                    spacing: 10
-                                    clip: true
-
-                                    Text {
-                                        text: "Plex Login"
-                                        color: "#e6edf6"; font.pixelSize: 14; font.weight: Font.DemiBold
-                                    }
-
-                                    Text {
-                                        text: appState.loginStatus
-                                        color: "#9fb0c4"; font.pixelSize: 12; wrapMode: Text.Wrap
-                                    }
-
-                                    Text {
-                                        visible: !appWindow.isAuthenticated
-                                        text: appState.loginCode.length > 0 ? "Code: " + appState.loginCode : ""
-                                        color: "#f1b66a"; font.pixelSize: 13; font.weight: Font.DemiBold
-                                    }
-
-                                    Text {
-                                        visible: appWindow.isAuthenticated
-                                        text: "Connected — " + appState.serverUrl.substring(0, 40)
-                                        color: "#7eb87e"; font.pixelSize: 11; elide: Text.ElideMiddle
-                                    }
-
-                                    Row {
-                                        spacing: 10; visible: !appWindow.isAuthenticated
-                                        Rectangle {
-                                            width: 96; height: 32; radius: 10; color: "#1c2633"
-                                            border.color: "#2c3949"; border.width: 1
-                                            MouseArea {
-                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                onClicked: appState.startDeviceLogin()
-                                            }
-                                            Text {
-                                                anchors.centerIn: parent; text: "Get Code"; color: "#dfe6ef"; font.pixelSize: 12
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            Layout.fillWidth: true; Layout.preferredHeight: 1
+                            Layout.leftMargin: 12; Layout.rightMargin: 12
+                            color: "#141b24"
                         }
 
+                        // Library sections
                         Repeater {
-                            model: appWindow.hubData
-                            delegate: ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 32; Layout.rightMargin: 32
-                                spacing: 14
-
-                                RowLayout {
-                                    Layout.fillWidth: true; spacing: 12
-
-                                    Text {
-                                        text: modelData.title; color: "#eef2f7"; font.pixelSize: 20; font.weight: Font.DemiBold
-                                    }
-                                    Text {
-                                        text: modelData.items.length + " items"; color: "#6b7f96"; font.pixelSize: 13
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    Rectangle {
-                                        Layout.preferredHeight: 28; Layout.preferredWidth: 90; radius: 12
-                                        color: "#121a24"; border.color: "#273244"; border.width: 1
-                                        MouseArea {
-                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                appState.selectHub(index)
-                                                appWindow.navigateTo("hubdetail")
-                                            }
-                                        }
-                                        Text {
-                                            anchors.centerIn: parent; text: "See all"; color: "#9fb0c4"; font.pixelSize: 12
-                                        }
-                                    }
+                            model: appWindow.sections
+                            delegate: Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 40; radius: 10
+                                color: "transparent"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: console.log("Section:", modelData.title, modelData.key)
                                 }
-
-                                Flickable {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 200
-                                    contentWidth: listRow.implicitWidth; contentHeight: 200
-                                    clip: true; interactive: true
-
-                                    Row {
-                                        id: listRow; spacing: 16
-                                        Repeater {
-                                            model: modelData.items
-                                            delegate: Item {
-                                                width: 120; height: 190
-                                                Rectangle {
-                                                    id: card
-                                                    anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
-                                                    height: 170; radius: 16; color: "#1a2331"
-                                                    border.color: "#2a3545"; border.width: 1
-                                                    clip: true
-
-                                                    Image {
-                                                        anchors.fill: parent
-                                                        source: appWindow.plexImageUrl(modelData.thumb, 240, 360)
-                                                        fillMode: Image.PreserveAspectCrop
-                                                        visible: modelData.thumb && modelData.thumb.length > 0
-                                                    }
-
-                                                    Rectangle {
-                                                        width: parent.width; height: 36
-                                                        anchors.bottom: parent.bottom; radius: 16
-                                                        color: "#0f141b"; opacity: 0.65
-                                                    }
-                                                    Text {
-                                                        anchors.left: parent.left; anchors.bottom: parent.bottom
-                                                        anchors.leftMargin: 10; anchors.bottomMargin: 10
-                                                        text: {
-                                                            var ep = appWindow.formatEpisodeInfo(modelData)
-                                                            if (ep) return ep
-                                                            if (modelData.year) return modelData.year.toString()
-                                                            return modelData.media_type || ""
-                                                        }
-                                                        color: "#dbe3ed"; font.pixelSize: 12
-                                                    }
-                                                    MouseArea {
-                                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                        onClicked: console.log("Item", modelData.title, modelData.rating_key)
-                                                    }
-                                                }
-                                                Text {
-                                                    anchors.top: card.bottom; anchors.topMargin: 8
-                                                    anchors.left: parent.left; anchors.right: parent.right
-                                                    text: modelData.title || ""; color: "#b8c4d2"; font.pixelSize: 12
-                                                    elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
-                                                }
-                                            }
-                                        }
-                                    }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left; anchors.leftMargin: 16
+                                    text: modelData.title || ""
+                                    color: "#8b9bb5"; font.pixelSize: 13
                                 }
                             }
                         }
 
-                        Item { Layout.preferredHeight: 24 }
+                        Item { Layout.fillHeight: true }
                     }
                 }
             }
 
-            Component {
-                id: libraryPage
-                Rectangle {
-                    objectName: "libraryPage"
-                    anchors.fill: parent; color: "transparent"
+            // Right content area
+            StackView {
+                id: stackView
+                Layout.fillWidth: true; Layout.fillHeight: true
+                initialItem: homePage
 
+                Component {
+                    id: homePage
                     Flickable {
-                        anchors.fill: parent
-                        contentWidth: width; contentHeight: libraryColumn.implicitHeight + 40
+                        id: homeFlick
+                        contentWidth: width; contentHeight: homeColumn.implicitHeight + 48
                         clip: true
 
                         ColumnLayout {
-                            id: libraryColumn
-                            anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 32
+                            id: homeColumn
+                            width: homeFlick.width; spacing: 30
                             anchors.top: parent.top; anchors.topMargin: 26
-                            spacing: 24
 
-                            RowLayout {
-                                Layout.fillWidth: true
+                            Rectangle {
+                                id: hero
+                                Layout.preferredHeight: 260; Layout.fillWidth: true
+                                Layout.leftMargin: 24; Layout.rightMargin: 24
+                                radius: 26; color: "#192536"
+
                                 Rectangle {
-                                    width: 80; height: 36; radius: 10; color: "#1c2633"
-                                    border.color: "#2c3949"; border.width: 1
-                                    MouseArea {
-                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: stackView.pop()
-                                    }
-                                    Text {
-                                        anchors.centerIn: parent; text: "< Back"; color: "#dfe6ef"; font.pixelSize: 13
+                                    anchors.fill: parent; radius: 26
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: "#1c2c3d" }
+                                        GradientStop { position: 0.6; color: "#111a26" }
+                                        GradientStop { position: 1.0; color: "#0c1118" }
                                     }
                                 }
-                                Text {
-                                    text: "Library"; color: "#eef2f7"; font.pixelSize: 26; font.weight: Font.DemiBold
-                                }
-                                Item { Layout.fillWidth: true }
-                            }
 
-                            Text {
-                                visible: appWindow.hubData.length === 0
-                                text: "No libraries found. Sign in and connect to a server first."
-                                color: "#6b7f96"; font.pixelSize: 14
-                                Layout.fillWidth: true; wrapMode: Text.WordWrap
+                                Rectangle {
+                                    anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.right: parent.right
+                                    height: 100; radius: 26; color: "#0b0f14"; opacity: 0.6
+                                }
+
+                                Column {
+                                    anchors.left: parent.left; anchors.leftMargin: 24
+                                    anchors.bottom: parent.bottom; anchors.bottomMargin: 24
+                                    spacing: 8
+
+                                    Text {
+                                        text: appWindow.heroItem ? appWindow.heroItem.title : "Welcome to Faun"
+                                        color: "#f2f5f9"; font.pixelSize: 28; font.weight: Font.DemiBold
+                                    }
+
+                                    Text {
+                                        text: {
+                                            if (appWindow.heroItem) {
+                                                var parts = []
+                                                var ep = appWindow.formatEpisodeInfo(appWindow.heroItem)
+                                                if (ep) parts.push(ep)
+                                                if (appWindow.heroItem.year) parts.push(appWindow.heroItem.year)
+                                                var dur = appWindow.formatDuration(appWindow.heroItem.duration_ms)
+                                                if (dur) parts.push(dur)
+                                                if (parts.length > 0) return parts.join(" • ")
+                                                return appWindow.heroItem.media_type || ""
+                                            }
+                                            return "Sign in to get started"
+                                        }
+                                        color: "#b4bfcc"; font.pixelSize: 14
+                                    }
+
+                                    Row { spacing: 12
+                                        Rectangle {
+                                            width: 120; height: 38; radius: 10; color: "#f1b66a"
+                                            MouseArea {
+                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: if (appWindow.heroItem) console.log("Play", appWindow.heroItem.rating_key)
+                                            }
+                                            Text {
+                                                anchors.centerIn: parent; color: "#1d1406"; font.pixelSize: 14; font.weight: Font.DemiBold; text: "Play"
+                                            }
+                                        }
+                                        Rectangle {
+                                            width: 120; height: 38; radius: 10; color: "#1c2633"
+                                            border.color: "#2c3949"; border.width: 1
+                                            MouseArea {
+                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: if (appWindow.heroItem) console.log("Details", appWindow.heroItem.rating_key)
+                                            }
+                                            Text {
+                                                anchors.centerIn: parent; color: "#dfe6ef"; font.pixelSize: 14; text: "Details"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                VideoSurface {
+                                    width: 280; height: 158
+                                    anchors.right: parent.right; anchors.bottom: parent.bottom
+                                    anchors.rightMargin: 24; anchors.bottomMargin: 24
+                                }
                             }
 
                             Repeater {
                                 model: appWindow.hubData
-                                delegate: Rectangle {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 56; radius: 14
-                                    color: "#0f1621"; border.color: "#243041"; border.width: 1
+                                delegate: ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 24; Layout.rightMargin: 24
+                                    spacing: 14
 
                                     RowLayout {
-                                        anchors.fill: parent; anchors.margins: 16; spacing: 14
+                                        Layout.fillWidth: true; spacing: 12
                                         Text {
-                                            text: modelData.title; color: "#e6edf6"; font.pixelSize: 16; font.weight: Font.DemiBold
+                                            text: modelData.title; color: "#eef2f7"; font.pixelSize: 20; font.weight: Font.DemiBold
                                         }
                                         Text {
                                             text: modelData.items.length + " items"; color: "#6b7f96"; font.pixelSize: 13
                                         }
                                         Item { Layout.fillWidth: true }
-                                        Text {
-                                            text: ">"; color: "#9fb0c4"; font.pixelSize: 18
+                                        Rectangle {
+                                            Layout.preferredHeight: 28; Layout.preferredWidth: 90; radius: 12
+                                            color: "#121a24"; border.color: "#273244"; border.width: 1
+                                            MouseArea {
+                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    appState.selectHub(index)
+                                                    appWindow.navigateTo("hubdetail")
+                                                }
+                                            }
+                                            Text {
+                                                anchors.centerIn: parent; text: "See all"; color: "#9fb0c4"; font.pixelSize: 12
+                                            }
                                         }
                                     }
 
-                                    MouseArea {
-                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            appState.selectHub(index)
-                                            appWindow.navigateTo("hubdetail")
+                                    Flickable {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 200
+                                        contentWidth: listRow.implicitWidth; contentHeight: 200
+                                        clip: true; interactive: true
+
+                                        Row {
+                                            id: listRow; spacing: 16
+                                            Repeater {
+                                                model: modelData.items
+                                                delegate: Item {
+                                                    width: 120; height: 190
+                                                    Rectangle {
+                                                        id: card
+                                                        anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                                                        height: 170; radius: 16; color: "#1a2331"
+                                                        border.color: "#2a3545"; border.width: 1; clip: true
+
+                                                        Image {
+                                                            anchors.fill: parent
+                                                            source: appWindow.plexImageUrl(modelData.thumb, 240, 360)
+                                                            fillMode: Image.PreserveAspectCrop
+                                                            visible: modelData.thumb && modelData.thumb.length > 0
+                                                        }
+
+                                                        Rectangle {
+                                                            width: parent.width; height: 36
+                                                            anchors.bottom: parent.bottom; radius: 16
+                                                            color: "#0f141b"; opacity: 0.65
+                                                        }
+                                                        Text {
+                                                            anchors.left: parent.left; anchors.bottom: parent.bottom
+                                                            anchors.leftMargin: 10; anchors.bottomMargin: 10
+                                                            text: {
+                                                                var ep = appWindow.formatEpisodeInfo(modelData)
+                                                                if (ep) return ep
+                                                                if (modelData.year) return modelData.year.toString()
+                                                                return modelData.media_type || ""
+                                                            }
+                                                            color: "#dbe3ed"; font.pixelSize: 12
+                                                        }
+                                                        MouseArea {
+                                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: console.log("Item", modelData.title, modelData.rating_key)
+                                                        }
+                                                    }
+                                                    Text {
+                                                        anchors.top: card.bottom; anchors.topMargin: 8
+                                                        anchors.left: parent.left; anchors.right: parent.right
+                                                        text: modelData.title || ""; color: "#b8c4d2"; font.pixelSize: 12
+                                                        elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
+
+                            Item { Layout.preferredHeight: 24 }
                         }
                     }
                 }
-            }
 
-            Component {
-                id: searchPage
-                Rectangle {
-                    objectName: "searchPage"
-                    anchors.fill: parent; color: "transparent"
+                Component {
+                    id: hubDetailPage
+                    Rectangle {
+                        anchors.fill: parent; color: "transparent"
 
-                    Flickable {
-                        anchors.fill: parent
-                        contentWidth: width; contentHeight: searchColumn.implicitHeight + 40
-                        clip: true
+                        property var hubData: {
+                            try { return JSON.parse(appState.currentHubJson) } catch (e) { return null }
+                        }
 
                         ColumnLayout {
-                            id: searchColumn
-                            anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 32
-                            anchors.top: parent.top; anchors.topMargin: 26
-                            spacing: 24
+                            anchors.fill: parent; anchors.margins: 24; spacing: 16
 
                             RowLayout {
                                 Layout.fillWidth: true
                                 Rectangle {
-                                    width: 80; height: 36; radius: 10; color: "#1c2633"
+                                    width: 70; height: 32; radius: 8; color: "#1c2633"
                                     border.color: "#2c3949"; border.width: 1
                                     MouseArea {
                                         anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                         onClicked: stackView.pop()
                                     }
                                     Text {
-                                        anchors.centerIn: parent; text: "< Back"; color: "#dfe6ef"; font.pixelSize: 13
+                                        anchors.centerIn: parent; text: "◂ Back"; color: "#dfe6ef"; font.pixelSize: 12
                                     }
                                 }
                                 Text {
-                                    text: "Search"; color: "#eef2f7"; font.pixelSize: 26; font.weight: Font.DemiBold
+                                    text: hubData ? hubData.title : "Loading..."
+                                    color: "#eef2f7"; font.pixelSize: 24; font.weight: Font.DemiBold
                                 }
                                 Item { Layout.fillWidth: true }
                             }
 
-                            TextField {
-                                id: searchField
-                                Layout.fillWidth: true; Layout.preferredHeight: 48
-                                placeholderText: "Search your library..."
-                                background: Rectangle {
-                                    radius: 12; color: "#101720"; border.color: "#273244"; border.width: 1
-                                }
-                                color: "#dbe3ed"; font.pixelSize: 15; padding: 14
-                            }
+                            Flickable {
+                                Layout.fillWidth: true; Layout.fillHeight: true
+                                contentWidth: width; contentHeight: hubGrid.implicitHeight + 20
+                                clip: true
 
-                            Text {
-                                text: "Search functionality coming soon."
-                                color: "#6b7f96"; font.pixelSize: 14
+                                GridView {
+                                    id: hubGrid
+                                    anchors.fill: parent
+                                    model: hubData ? hubData.items : []
+                                    cellWidth: 160; cellHeight: 260
+                                    delegate: Item {
+                                        width: 140; height: 250
+                                        Rectangle {
+                                            id: posterCard
+                                            anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter
+                                            width: 140; height: 210; radius: 16; color: "#1a2331"
+                                            border.color: "#2a3545"; border.width: 1; clip: true
+
+                                            Image {
+                                                anchors.fill: parent
+                                                source: appWindow.plexImageUrl(modelData.thumb, 280, 420)
+                                                fillMode: Image.PreserveAspectCrop
+                                                visible: modelData.thumb && modelData.thumb.length > 0
+                                            }
+
+                                            Rectangle {
+                                                width: parent.width; height: 42; anchors.bottom: parent.bottom; radius: 16
+                                                color: "#0f141b"; opacity: 0.7
+                                            }
+                                            Text {
+                                                anchors.left: parent.left; anchors.bottom: parent.bottom
+                                                anchors.leftMargin: 10; anchors.bottomMargin: 12
+                                                text: {
+                                                    var ep = appWindow.formatEpisodeInfo(modelData)
+                                                    if (ep) return ep
+                                                    if (modelData.year) return modelData.year.toString()
+                                                    return modelData.media_type || ""
+                                                }
+                                                color: "#dbe3ed"; font.pixelSize: 12
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: console.log("Item", modelData.title, modelData.rating_key)
+                                            }
+                                        }
+                                        Column {
+                                            anchors.top: posterCard.bottom; anchors.topMargin: 8
+                                            anchors.left: posterCard.left; anchors.right: posterCard.right; spacing: 4
+                                            Text {
+                                                text: modelData.title || ""; color: "#dbe3ed"; font.pixelSize: 13
+                                                elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
+                                                width: parent.width
+                                            }
+                                            Text {
+                                                text: appWindow.formatDuration(modelData.duration_ms)
+                                                color: "#6b7f96"; font.pixelSize: 11; visible: modelData.duration_ms > 0
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            Component {
-                id: hubDetailPage
-                Rectangle {
-                    objectName: "hubDetailPage"
-                    anchors.fill: parent; color: "transparent"
-
-                    property var hubData: {
-                        try { return JSON.parse(appState.currentHubJson) } catch (e) { return null }
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 32; spacing: 20
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Rectangle {
-                                width: 80; height: 36; radius: 10; color: "#1c2633"
-                                border.color: "#2c3949"; border.width: 1
-                                MouseArea {
-                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                    onClicked: stackView.pop()
-                                }
-                                Text {
-                                    anchors.centerIn: parent; text: "< Back"; color: "#dfe6ef"; font.pixelSize: 13
-                                }
-                            }
-                            Text {
-                                text: hubData ? hubData.title : "Loading..."
-                                color: "#eef2f7"; font.pixelSize: 26; font.weight: Font.DemiBold
-                            }
-                            Item { Layout.fillWidth: true }
-                        }
+                Component {
+                    id: settingsPage
+                    Rectangle {
+                        anchors.fill: parent; color: "transparent"
 
                         Flickable {
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            contentWidth: width; contentHeight: hubGrid.implicitHeight + 20
+                            anchors.fill: parent; contentWidth: width; contentHeight: settingsColumn.implicitHeight + 40
                             clip: true
 
-                            GridView {
-                                id: hubGrid
-                                anchors.fill: parent
-                                model: hubData ? hubData.items : []
-                                cellWidth: 160; cellHeight: 260
-                                delegate: Item {
-                                    width: 140; height: 250
+                            ColumnLayout {
+                                id: settingsColumn
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 24
+                                anchors.top: parent.top; anchors.topMargin: 20; spacing: 20
+
+                                RowLayout {
+                                    Layout.fillWidth: true
                                     Rectangle {
-                                        id: posterCard
-                                        anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 140; height: 210; radius: 16; color: "#1a2331"
-                                        border.color: "#2a3545"; border.width: 1
-                                        clip: true
-
-                                        Image {
-                                            anchors.fill: parent
-                                            source: appWindow.plexImageUrl(modelData.thumb, 280, 420)
-                                            fillMode: Image.PreserveAspectCrop
-                                            visible: modelData.thumb && modelData.thumb.length > 0
-                                        }
-
-                                        Rectangle {
-                                            width: parent.width; height: 42; anchors.bottom: parent.bottom; radius: 16
-                                            color: "#0f141b"; opacity: 0.7
-                                        }
-                                        Text {
-                                            anchors.left: parent.left; anchors.bottom: parent.bottom
-                                            anchors.leftMargin: 10; anchors.bottomMargin: 12
-                                            text: {
-                                                var ep = appWindow.formatEpisodeInfo(modelData)
-                                                if (ep) return ep
-                                                if (modelData.year) return modelData.year.toString()
-                                                return modelData.media_type || ""
-                                            }
-                                            color: "#dbe3ed"; font.pixelSize: 12
-                                        }
+                                        width: 70; height: 32; radius: 8; color: "#1c2633"
+                                        border.color: "#2c3949"; border.width: 1
                                         MouseArea {
                                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: console.log("Item", modelData.title, modelData.rating_key)
-                                        }
-                                    }
-                                    Column {
-                                        anchors.top: posterCard.bottom; anchors.topMargin: 8
-                                        anchors.left: posterCard.left; anchors.right: posterCard.right
-                                        spacing: 4
-                                        Text {
-                                            text: modelData.title || ""; color: "#dbe3ed"; font.pixelSize: 13
-                                            elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
-                                            width: parent.width
+                                            onClicked: stackView.pop()
                                         }
                                         Text {
-                                            text: appWindow.formatDuration(modelData.duration_ms)
-                                            color: "#6b7f96"; font.pixelSize: 11
-                                            visible: modelData.duration_ms > 0
+                                            anchors.centerIn: parent; text: "◂ Back"; color: "#dfe6ef"; font.pixelSize: 12
                                         }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Component {
-                id: settingsPage
-                Rectangle {
-                    objectName: "settingsPage"
-                    anchors.fill: parent; color: "transparent"
-
-                    Flickable {
-                        anchors.fill: parent
-                        contentWidth: width; contentHeight: settingsColumn.implicitHeight + 40
-                        clip: true
-
-                        ColumnLayout {
-                            id: settingsColumn
-                            anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 32
-                            anchors.top: parent.top; anchors.topMargin: 26
-                            spacing: 24
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Rectangle {
-                                    width: 80; height: 36; radius: 10; color: "#1c2633"
-                                    border.color: "#2c3949"; border.width: 1
-                                    MouseArea {
-                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: stackView.pop()
                                     }
                                     Text {
-                                        anchors.centerIn: parent; text: "< Back"; color: "#dfe6ef"; font.pixelSize: 13
+                                        text: "Settings"; color: "#eef2f7"; font.pixelSize: 24; font.weight: Font.DemiBold
                                     }
-                                }
-                                Text {
-                                    text: "Settings"; color: "#eef2f7"; font.pixelSize: 26; font.weight: Font.DemiBold
-                                }
-                                Item { Layout.fillWidth: true }
-                            }
-
-                            ColumnLayout {
-                                spacing: 14
-                                Text { text: "Account"; color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold }
-
-                                Rectangle {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633"
+                                    Item { Layout.fillWidth: true }
                                 }
 
-                                Text {
-                                    text: "Status: " + appState.loginStatus
-                                    color: appWindow.isAuthenticated ? "#7eb87e" : "#9fb0c4"; font.pixelSize: 14
-                                }
+                                ColumnLayout { spacing: 12
+                                    Text { text: "Account"; color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold }
+                                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
 
-                                Rectangle {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 44; radius: 12; color: "#0f1621"
-                                    border.color: "#243041"; border.width: 1
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.margins: 14; spacing: 12
-                                        Text { text: "Token:"; color: "#9fb0c4"; font.pixelSize: 13 }
-                                        Text {
-                                            text: appState.authToken.length > 0 ? appState.authToken.substring(0, 20) + "..." : "—"
-                                            color: "#e6edf6"; font.pixelSize: 13
-                                            Layout.fillWidth: true; elide: Text.ElideMiddle
+                                    Text {
+                                        text: "Status: " + appState.loginStatus
+                                        color: appWindow.isAuthenticated ? "#7eb87e" : "#9fb0c4"; font.pixelSize: 14
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 40; radius: 10; color: "#0f1621"
+                                        border.color: "#243041"; border.width: 1
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.margins: 12; spacing: 10
+                                            Text { text: "Token:"; color: "#9fb0c4"; font.pixelSize: 13 }
+                                            Text {
+                                                text: appState.authToken.length > 0 ? appState.authToken.substring(0, 20) + "..." : "—"
+                                                color: "#e6edf6"; font.pixelSize: 13
+                                                Layout.fillWidth: true; elide: Text.ElideMiddle
+                                            }
                                         }
                                     }
-                                }
 
-                                Row { spacing: 10
                                     Rectangle {
-                                        width: 120; height: 36; radius: 10; color: "#1c2633"
+                                        width: 100; height: 32; radius: 8; color: "#1c2633"
                                         border.color: "#2c3949"; border.width: 1
                                         MouseArea {
                                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                             onClicked: appState.startDeviceLogin()
                                         }
                                         Text {
-                                            anchors.centerIn: parent; text: "Re-auth"; color: "#dfe6ef"; font.pixelSize: 13
+                                            anchors.centerIn: parent; text: "Re-auth"; color: "#dfe6ef"; font.pixelSize: 12
                                         }
                                     }
                                 }
-                            }
 
-                            ColumnLayout {
-                                spacing: 14
-                                Text { text: "Servers"; color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold }
+                                ColumnLayout { spacing: 12
+                                    Text { text: "Servers"; color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold }
+                                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
 
-                                Rectangle {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633"
-                                }
-
-                                RowLayout { spacing: 14
-                                    TextField {
-                                        id: manualServerField
-                                        Layout.fillWidth: true
-                                        text: appState.serverUrl
-                                        placeholderText: "Manual server URL (http://host:32400)"
-                                        onEditingFinished: appState.serverUrl = text
-                                        background: Rectangle {
-                                            radius: 10; color: "#101720"; border.color: "#273244"; border.width: 1
+                                    RowLayout { spacing: 12
+                                        TextField {
+                                            id: manualServerField
+                                            Layout.fillWidth: true
+                                            text: appState.serverUrl
+                                            placeholderText: "http://host:32400"
+                                            onEditingFinished: appState.serverUrl = text
+                                            background: Rectangle {
+                                                radius: 8; color: "#101720"; border.color: "#273244"; border.width: 1
+                                            }
+                                            color: "#dbe3ed"; font.pixelSize: 13; padding: 10
                                         }
-                                        color: "#dbe3ed"; font.pixelSize: 13; padding: 10
-                                    }
-                                    Rectangle {
-                                        width: 100; height: 40; radius: 10; color: "#f1b66a"
-                                        MouseArea {
-                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (manualServerField.text.length > 0) {
-                                                    appState.serverUrl = manualServerField.text
-                                                    appState.refreshHubs()
-                                                    stackView.pop()
+                                        Rectangle {
+                                            width: 90; height: 36; radius: 8; color: "#f1b66a"
+                                            MouseArea {
+                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (manualServerField.text.length > 0) {
+                                                        appState.serverUrl = manualServerField.text
+                                                        appState.refreshHubs()
+                                                        stackView.pop()
+                                                    }
                                                 }
                                             }
+                                            Text {
+                                                anchors.centerIn: parent; text: "Connect"; color: "#1d1406"
+                                                font.pixelSize: 12; font.weight: Font.DemiBold
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 110; height: 32; radius: 8; color: "#1c2633"
+                                        border.color: "#2c3949"; border.width: 1
+                                        MouseArea {
+                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: appState.fetchServers()
                                         }
                                         Text {
-                                            anchors.centerIn: parent; text: "Connect"; color: "#1d1406"
-                                            font.pixelSize: 13; font.weight: Font.DemiBold
+                                            anchors.centerIn: parent; text: "Refresh list"; color: "#dfe6ef"; font.pixelSize: 12
                                         }
                                     }
-                                }
 
-                                Rectangle {
-                                    width: 120; height: 36; radius: 10; color: "#1c2633"
-                                    border.color: "#2c3949"; border.width: 1
-                                    MouseArea {
-                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: appState.fetchServers()
-                                    }
-                                    Text {
-                                        anchors.centerIn: parent; text: "Refresh list"; color: "#dfe6ef"; font.pixelSize: 13
-                                    }
-                                }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 6
+                                        visible: appWindow.serverList.length > 0
 
-                                Text {
-                                    visible: appWindow.serverList.length === 0
-                                    text: "No servers discovered. Enter a URL manually above."
-                                    color: "#6b7f96"; font.pixelSize: 13
-                                }
+                                        Repeater {
+                                            model: appWindow.serverList
+                                            delegate: Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 48; radius: 10
+                                                color: appState.serverUrl === modelData.uri ? "#1a2d3d" : "#0f1621"
+                                                border.color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#243041"; border.width: 1
 
-                                ColumnLayout {
-                                    Layout.fillWidth: true; spacing: 8
-                                    visible: appWindow.serverList.length > 0
-
-                                    Repeater {
-                                        model: appWindow.serverList
-                                        delegate: Rectangle {
-                                            Layout.fillWidth: true; Layout.preferredHeight: 52; radius: 12
-                                            color: appState.serverUrl === modelData.uri ? "#1a2d3d" : "#0f1621"
-                                            border.color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#243041"
-                                            border.width: 1
-
-                                            RowLayout {
-                                                anchors.fill: parent; anchors.margins: 14; spacing: 14
-                                                ColumnLayout { spacing: 4
-                                                    Text {
-                                                        text: modelData.name; color: "#e6edf6"; font.pixelSize: 14; font.weight: Font.DemiBold
+                                                RowLayout {
+                                                    anchors.fill: parent; anchors.margins: 12; spacing: 12
+                                                    ColumnLayout { spacing: 2
+                                                        Text { text: modelData.name; color: "#e6edf6"; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                                        Text { text: modelData.uri; color: "#6b7f96"; font.pixelSize: 11; elide: Text.ElideMiddle; Layout.fillWidth: true }
                                                     }
-                                                    Text {
-                                                        text: modelData.uri; color: "#6b7f96"; font.pixelSize: 11
-                                                        elide: Text.ElideMiddle; Layout.fillWidth: true
-                                                    }
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                Rectangle {
-                                                    width: 80; height: 32; radius: 10
-                                                    color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#f1b66a"
-                                                    MouseArea {
-                                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
-                                                            appState.serverUrl = modelData.uri
-                                                            appState.refreshHubs()
-                                                            stackView.pop()
+                                                    Item { Layout.fillWidth: true }
+                                                    Rectangle {
+                                                        width: 70; height: 28; radius: 8
+                                                        color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#f1b66a"
+                                                        MouseArea {
+                                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: {
+                                                                appState.serverUrl = modelData.uri
+                                                                appState.serverName = modelData.name
+                                                                appState.refreshHubs()
+                                                                stackView.pop()
+                                                            }
                                                         }
-                                                    }
-                                                    Text {
-                                                        anchors.centerIn: parent
-                                                        text: appState.serverUrl === modelData.uri ? "Selected" : "Connect"
-                                                        color: appState.serverUrl === modelData.uri ? "#c0d0e6" : "#1d1406"
-                                                        font.pixelSize: 12; font.weight: Font.DemiBold
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: appState.serverUrl === modelData.uri ? "Selected" : "Connect"
+                                                            color: appState.serverUrl === modelData.uri ? "#c0d0e6" : "#1d1406"
+                                                            font.pixelSize: 11; font.weight: Font.DemiBold
+                                                        }
                                                     }
                                                 }
                                             }

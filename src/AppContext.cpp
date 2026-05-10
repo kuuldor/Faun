@@ -1,20 +1,57 @@
 #include "AppContext.h"
+#include <QSettings>
 
 AppContext::AppContext(QObject *parent)
     : QObject(parent)
     , m_nam(new QNetworkAccessManager(this))
     , m_client(new PlexClient(this))
 {
+    QSettings s;
+    m_authToken = s.value("auth/token").toString();
+    m_serverUrl = s.value("auth/serverUrl").toString();
+    m_serverName = s.value("auth/serverName").toString();
+    if (!m_authToken.isEmpty())
+        setLoginStatus("Token loaded — connecting...");
 }
 
-void AppContext::setAuthToken(const QString &v) { if (m_authToken != v) { m_authToken = v; emit authTokenChanged(); } }
+void AppContext::setAuthToken(const QString &v) { if (m_authToken != v) { m_authToken = v; QSettings().setValue("auth/token", v); emit authTokenChanged(); } }
 void AppContext::setCurrentHubJson(const QString &v) { if (m_currentHubJson != v) { m_currentHubJson = v; emit currentHubJsonChanged(); } }
 void AppContext::setHubDataJson(const QString &v) { if (m_hubDataJson != v) { m_hubDataJson = v; emit hubDataJsonChanged(); } }
 void AppContext::setHeroItemJson(const QString &v) { if (m_heroItemJson != v) { m_heroItemJson = v; emit heroItemJsonChanged(); } }
 void AppContext::setLoginCode(const QString &v) { if (m_loginCode != v) { m_loginCode = v; emit loginCodeChanged(); } }
 void AppContext::setLoginStatus(const QString &v) { if (m_loginStatus != v) { m_loginStatus = v; emit loginStatusChanged(); } }
-void AppContext::setServerUrl(const QString &v) { if (m_serverUrl != v) { m_serverUrl = v; emit serverUrlChanged(); } }
+void AppContext::setServerUrl(const QString &v) { if (m_serverUrl != v) { m_serverUrl = v; QSettings().setValue("auth/serverUrl", v); emit serverUrlChanged(); } }
+void AppContext::setServerName(const QString &v) { if (m_serverName != v) { m_serverName = v; QSettings().setValue("auth/serverName", v); emit serverNameChanged(); } }
 void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_serversJson = v; emit serversJsonChanged(); } }
+void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { m_sectionsJson = v; emit sectionsJsonChanged(); } }
+
+void AppContext::trySavedAuth() {
+    if (m_authToken.isEmpty()) {
+        startDeviceLogin();
+        return;
+    }
+    setLoginStatus("Connecting...");
+    m_client->fetchResources(m_nam, m_authToken, [this](bool ok, const QString &, const QVector<MediaServer> &servers) {
+        if (ok && !servers.isEmpty()) {
+            QJsonArray arr;
+            for (const auto &s : servers) arr.append(s.toJson());
+            setServersJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+            if (m_serverUrl.isEmpty())
+                setServerUrl(servers.first().uri);
+            if (m_serverName.isEmpty()) {
+                for (const auto &s : servers) {
+                    if (s.uri == m_serverUrl) {
+                        setServerName(s.name);
+                        break;
+                    }
+                }
+                if (m_serverName.isEmpty())
+                    setServerName(servers.first().name);
+            }
+        }
+        refreshHubs();
+    });
+}
 
 void AppContext::startDeviceLogin() {
     if (m_loginInFlight) return;
@@ -102,6 +139,15 @@ void AppContext::refreshHubs() {
                 break;
             }
         }
+        refreshSections();
+    });
+}
+
+void AppContext::refreshSections() {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    m_client->fetchLibrarySections(m_nam, m_serverUrl, m_authToken, [this](bool ok, const QString &, const QJsonArray &sections) {
+        if (ok)
+            setSectionsJson(QString::fromUtf8(QJsonDocument(sections).toJson(QJsonDocument::Compact)));
     });
 }
 
@@ -126,5 +172,6 @@ void AppContext::selectHub(int hubIndex) {
 void AppContext::autoSelectServer(const QVector<MediaServer> &servers) {
     if (!servers.isEmpty()) {
         setServerUrl(servers.first().uri);
+        setServerName(servers.first().name);
     }
 }
