@@ -1,0 +1,79 @@
+#pragma once
+
+#include <QObject>
+#include <QNetworkAccessManager>
+#include <QTimer>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QtQml/qqmlregistration.h>
+
+#include "PlexClient.h"
+#include "Models.h"
+
+class AppContext : public QObject {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(AppState)
+
+    Q_PROPERTY(QString authToken READ authToken WRITE setAuthToken NOTIFY authTokenChanged)
+    Q_PROPERTY(QString currentHubJson READ currentHubJson WRITE setCurrentHubJson NOTIFY currentHubJsonChanged)
+    Q_PROPERTY(QString hubDataJson READ hubDataJson WRITE setHubDataJson NOTIFY hubDataJsonChanged)
+    Q_PROPERTY(QString heroItemJson READ heroItemJson WRITE setHeroItemJson NOTIFY heroItemJsonChanged)
+    Q_PROPERTY(QString loginCode READ loginCode WRITE setLoginCode NOTIFY loginCodeChanged)
+    Q_PROPERTY(QString loginStatus READ loginStatus WRITE setLoginStatus NOTIFY loginStatusChanged)
+    Q_PROPERTY(QString serverUrl READ serverUrl WRITE setServerUrl NOTIFY serverUrlChanged)
+    Q_PROPERTY(QString serversJson READ serversJson WRITE setServersJson NOTIFY serversJsonChanged)
+
+public:
+    explicit AppContext(QObject *parent = nullptr);
+
+    QString authToken() const { return m_authToken; }
+    QString currentHubJson() const { return m_currentHubJson; }
+    QString hubDataJson() const { return m_hubDataJson; }
+    QString heroItemJson() const { return m_heroItemJson; }
+    QString loginCode() const { return m_loginCode; }
+    QString loginStatus() const { return m_loginStatus; }
+    QString serverUrl() const { return m_serverUrl; }
+    QString serversJson() const { return m_serversJson; }
+
+    void setAuthToken(const QString &v);
+    void setCurrentHubJson(const QString &v);
+    void setHubDataJson(const QString &v);
+    void setHeroItemJson(const QString &v);
+    void setLoginCode(const QString &v);
+    void setLoginStatus(const QString &v);
+    void setServerUrl(const QString &v);
+    void setServersJson(const QString &v);
+
+    Q_INVOKABLE void startDeviceLogin();
+    Q_INVOKABLE void pollDeviceLogin();
+    Q_INVOKABLE void refreshHubs();
+    Q_INVOKABLE void fetchServers();
+    Q_INVOKABLE void selectHub(int hubIndex);
+
+signals:
+    void authTokenChanged();
+    void currentHubJsonChanged();
+    void hubDataJsonChanged();
+    void heroItemJsonChanged();
+    void loginCodeChanged();
+    void loginStatusChanged();
+    void serverUrlChanged();
+    void serversJsonChanged();
+
+private:
+    void autoSelectServer(const QVector<MediaServer> &servers);
+
+    QString m_authToken;
+    QString m_currentHubJson{"{}"};
+    QString m_hubDataJson{"[]"};
+    QString m_heroItemJson{"{}"};
+    QString m_loginCode;
+    QString m_loginStatus{"Not logged in"};
+    QString m_serverUrl;
+    QString m_serversJson{"[]"};
+
+    qint64 m_pinId = 0;
+    QNetworkAccessManager *m_nam;
+    PlexClient *m_client;
+    QVector<HubInfo> m_hubs;
+};

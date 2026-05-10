@@ -1,0 +1,160 @@
+#include "PlexClient.h"
+
+QNetworkRequest PlexClient::buildRequest(const QUrl &url, const QString &token) const {
+    QNetworkRequest req(url);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    req.setRawHeader("Accept", "application/json");
+    req.setRawHeader("X-Plex-Client-Identifier", CLIENT_ID);
+    req.setRawHeader("X-Plex-Product", PRODUCT);
+    req.setRawHeader("X-Plex-Version", VERSION);
+    req.setRawHeader("X-Plex-Platform", PLATFORM);
+    req.setRawHeader("X-Plex-Device", DEVICE);
+    if (!token.isEmpty())
+        req.setRawHeader("X-Plex-Token", token.toUtf8());
+    return req;
+}
+
+void PlexClient::requestPin(QNetworkAccessManager *nam, PinCallback callback) {
+    QUrl url("https://plex.tv/api/v2/pins?strong=true");
+    auto req = buildRequest(url);
+    auto *reply = nam->post(req, QByteArray());
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), 0, {}, {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject obj = doc.object();
+        qint64 id = static_cast<qint64>(obj["id"].toDouble());
+        QString code = obj["code"].toString();
+        QString token = obj["authToken"].toString();
+        callback(true, {}, id, code, token);
+    });
+}
+
+void PlexClient::checkPin(QNetworkAccessManager *nam, qint64 pinId, PinCallback callback) {
+    QUrl url(QString("https://plex.tv/api/v2/pins/%1").arg(pinId));
+    auto req = buildRequest(url);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), 0, {}, {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject obj = doc.object();
+        qint64 id = static_cast<qint64>(obj["id"].toDouble());
+        QString code = obj["code"].toString();
+        QString token = obj["authToken"].toString();
+        callback(true, {}, id, code, token);
+    });
+}
+
+void PlexClient::fetchResources(QNetworkAccessManager *nam, const QString &token, ServersCallback callback) {
+    QUrl url("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1");
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonArray arr = doc.array();
+        QVector<MediaServer> servers;
+        for (const auto &val : arr) {
+            QJsonObject res = val.toObject();
+            QString provides = res["provides"].toString();
+            if (!provides.contains("server"))
+                continue;
+            QString name = res["name"].toString("Unknown Server");
+            QString machineId = res["clientIdentifier"].toString();
+            QJsonArray connections = res["connections"].toArray();
+            for (const auto &conn : connections) {
+                QJsonObject c = conn.toObject();
+                QString uri = c["uri"].toString();
+                if (!uri.isEmpty()) {
+                    servers.append({name, uri, machineId});
+                }
+            }
+        }
+        callback(true, {}, servers);
+    });
+}
+
+void PlexClient::fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, HubsCallback callback) {
+    QString urlStr = baseUrl;
+    while (urlStr.endsWith('/')) urlStr.chop(1);
+    urlStr += "/hubs";
+    QUrl url(urlStr);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray hubArray = container["Hub"].toArray();
+        QVector<HubInfo> hubs;
+        for (const auto &val : hubArray) {
+            hubs.append(parseHub(val.toObject()));
+        }
+        callback(true, {}, hubs);
+    });
+}
+
+HubInfo PlexClient::parseHub(const QJsonObject &obj) {
+    HubInfo hub;
+    hub.title = obj["title"].toString("Untitled");
+    hub.hubType = obj["type"].toString();
+    hub.size = obj["size"].toInt();
+    QJsonArray metadata = obj["Metadata"].toArray();
+    hub.items.clear();
+    for (const auto &val : metadata) {
+        hub.items.append(parseMediaItem(val.toObject()));
+    }
+    if (hub.size == 0) hub.size = hub.items.size();
+
+    QJsonArray itemList;
+    for (const auto &item : hub.items) {
+        itemList.append(item.toJson());
+    }
+    hub.itemList = itemList;
+    return hub;
+}
+
+MediaItem PlexClient::parseMediaItem(const QJsonObject &obj) {
+    return MediaItem::fromJson(obj);
+}
+
+QJsonObject HubInfo::toJson() const {
+    QJsonObject obj;
+    obj["title"] = title;
+    obj["hub_type"] = hubType;
+    obj["size"] = size;
+    QJsonArray arr;
+    for (const auto &item : items) {
+        arr.append(item.toJson());
+    }
+    obj["items"] = arr;
+    return obj;
+}
+
+HubInfo HubInfo::fromJson(const QJsonObject &obj) {
+    HubInfo hub;
+    hub.title = obj["title"].toString();
+    hub.hubType = obj["hub_type"].toString();
+    hub.size = obj["size"].toInt();
+    hub.itemList = obj["items"].toArray();
+    return hub;
+}

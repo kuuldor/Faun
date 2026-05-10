@@ -1,0 +1,114 @@
+#include "AppContext.h"
+
+AppContext::AppContext(QObject *parent)
+    : QObject(parent)
+    , m_nam(new QNetworkAccessManager(this))
+    , m_client(new PlexClient(this))
+{
+}
+
+void AppContext::setAuthToken(const QString &v) { if (m_authToken != v) { m_authToken = v; emit authTokenChanged(); } }
+void AppContext::setCurrentHubJson(const QString &v) { if (m_currentHubJson != v) { m_currentHubJson = v; emit currentHubJsonChanged(); } }
+void AppContext::setHubDataJson(const QString &v) { if (m_hubDataJson != v) { m_hubDataJson = v; emit hubDataJsonChanged(); } }
+void AppContext::setHeroItemJson(const QString &v) { if (m_heroItemJson != v) { m_heroItemJson = v; emit heroItemJsonChanged(); } }
+void AppContext::setLoginCode(const QString &v) { if (m_loginCode != v) { m_loginCode = v; emit loginCodeChanged(); } }
+void AppContext::setLoginStatus(const QString &v) { if (m_loginStatus != v) { m_loginStatus = v; emit loginStatusChanged(); } }
+void AppContext::setServerUrl(const QString &v) { if (m_serverUrl != v) { m_serverUrl = v; emit serverUrlChanged(); } }
+void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_serversJson = v; emit serversJsonChanged(); } }
+
+void AppContext::startDeviceLogin() {
+    setLoginStatus("Requesting code...");
+    m_client->requestPin(m_nam, [this](bool ok, const QString &error, qint64 id, const QString &code, const QString &authToken) {
+        if (!ok) {
+            qWarning("Failed to start device login: %s", qPrintable(error));
+            setLoginStatus("Failed to start login");
+            return;
+        }
+        setLoginCode(code);
+        setLoginStatus("Enter code at https://plex.tv/link");
+        m_pinId = id;
+        if (!authToken.isEmpty())
+            setAuthToken(authToken);
+    });
+}
+
+void AppContext::pollDeviceLogin() {
+    if (m_pinId == 0) return;
+    m_client->checkPin(m_nam, m_pinId, [this](bool ok, const QString &error, qint64, const QString &, const QString &authToken) {
+        if (!ok) {
+            qWarning("Failed to poll pin: %s", qPrintable(error));
+            return;
+        }
+        if (!authToken.isEmpty()) {
+            setAuthToken(authToken);
+            setLoginStatus("Authenticated");
+
+            if (m_serverUrl.isEmpty()) {
+                m_client->fetchResources(m_nam, m_authToken, [this](bool ok, const QString &, const QVector<MediaServer> &servers) {
+                    if (ok) {
+                        QJsonArray arr;
+                        for (const auto &s : servers) arr.append(s.toJson());
+                        setServersJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+                        autoSelectServer(servers);
+                    }
+                    refreshHubs();
+                });
+            } else {
+                refreshHubs();
+            }
+        }
+    });
+}
+
+void AppContext::refreshHubs() {
+    if (m_authToken.isEmpty()) {
+        qWarning("Missing auth token");
+        return;
+    }
+    if (m_serverUrl.isEmpty()) {
+        qWarning("Missing server URL");
+        return;
+    }
+    m_client->fetchHubs(m_nam, m_serverUrl, m_authToken, [this](bool ok, const QString &error, const QVector<HubInfo> &hubs) {
+        if (!ok) {
+            qWarning("Failed to fetch hubs: %s", qPrintable(error));
+            return;
+        }
+        m_hubs = hubs;
+        QJsonArray arr;
+        for (const auto &h : hubs) arr.append(h.toJson());
+        setHubDataJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+
+        for (const auto &h : hubs) {
+            if (!h.items.isEmpty()) {
+                QJsonObject obj = h.items.first().toJson();
+                setHeroItemJson(QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
+                break;
+            }
+        }
+    });
+}
+
+void AppContext::fetchServers() {
+    if (m_authToken.isEmpty()) return;
+    m_client->fetchResources(m_nam, m_authToken, [this](bool ok, const QString &, const QVector<MediaServer> &servers) {
+        if (ok) {
+            QJsonArray arr;
+            for (const auto &s : servers) arr.append(s.toJson());
+            setServersJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+        }
+    });
+}
+
+void AppContext::selectHub(int hubIndex) {
+    if (hubIndex >= 0 && hubIndex < static_cast<int>(m_hubs.size())) {
+        QJsonObject obj = m_hubs[hubIndex].toJson();
+        setCurrentHubJson(QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
+    }
+}
+
+void AppContext::autoSelectServer(const QVector<MediaServer> &servers) {
+    if (!servers.isEmpty()) {
+        setServerUrl(servers.first().uri);
+    }
+}

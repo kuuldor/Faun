@@ -1,0 +1,130 @@
+#pragma once
+
+#include <QString>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QVector>
+
+struct MediaServer {
+    Q_GADGET
+    Q_PROPERTY(QString name MEMBER name)
+    Q_PROPERTY(QString uri MEMBER uri)
+    Q_PROPERTY(QString machineIdentifier MEMBER machineIdentifier)
+
+public:
+    QString name;
+    QString uri;
+    QString machineIdentifier;
+
+    QJsonObject toJson() const {
+        QJsonObject obj;
+        obj["name"] = name;
+        obj["uri"] = uri;
+        obj["machineIdentifier"] = machineIdentifier;
+        return obj;
+    }
+
+    static MediaServer fromJson(const QJsonObject &obj) {
+        return {
+            obj["name"].toString(),
+            obj["uri"].toString(),
+            obj["clientIdentifier"].toString()
+        };
+    }
+};
+
+struct MediaItem {
+    Q_GADGET
+    Q_PROPERTY(QString ratingKey MEMBER ratingKey)
+    Q_PROPERTY(QString title MEMBER title)
+    Q_PROPERTY(QString summary MEMBER summary)
+    Q_PROPERTY(int year MEMBER year)
+    Q_PROPERTY(qint64 durationMs MEMBER durationMs)
+    Q_PROPERTY(QString thumb MEMBER thumb)
+    Q_PROPERTY(QString art MEMBER art)
+    Q_PROPERTY(QString mediaType MEMBER mediaType)
+    Q_PROPERTY(int seasonNumber MEMBER seasonNumber)
+    Q_PROPERTY(int episodeNumber MEMBER episodeNumber)
+    Q_PROPERTY(QString parentRatingKey MEMBER parentRatingKey)
+    Q_PROPERTY(QString grandparentRatingKey MEMBER grandparentRatingKey)
+
+public:
+    QString ratingKey;
+    QString title;
+    QString summary;
+    int year = 0;
+    qint64 durationMs = 0;
+    QString thumb;
+    QString art;
+    QString mediaType;
+    int seasonNumber = 0;
+    int episodeNumber = 0;
+    QString parentRatingKey;
+    QString grandparentRatingKey;
+
+    QJsonObject toJson() const {
+        QJsonObject obj;
+        obj["rating_key"] = ratingKey;
+        obj["title"] = title;
+        obj["summary"] = summary;
+        if (year) obj["year"] = year;
+        if (durationMs) obj["duration_ms"] = durationMs;
+        if (!thumb.isEmpty()) obj["thumb"] = thumb;
+        if (!art.isEmpty()) obj["art"] = art;
+        obj["media_type"] = mediaType;
+        if (seasonNumber) obj["season_number"] = seasonNumber;
+        if (episodeNumber) obj["episode_number"] = episodeNumber;
+        if (!parentRatingKey.isEmpty()) obj["parent_rating_key"] = parentRatingKey;
+        if (!grandparentRatingKey.isEmpty()) obj["grandparent_rating_key"] = grandparentRatingKey;
+        return obj;
+    }
+
+    static MediaItem fromJson(const QJsonObject &obj) {
+        MediaItem item;
+        item.ratingKey = obj["ratingKey"].toString("0");
+        item.title = obj["title"].toString("Untitled");
+        item.summary = obj["summary"].toString();
+        item.year = obj["year"].toInt();
+        item.durationMs = static_cast<qint64>(obj["duration"].toDouble());
+        item.thumb = obj["thumb"].toString();
+        item.art = obj["art"].toString();
+        item.mediaType = obj["type"].toString();
+        item.seasonNumber = obj["parentIndex"].toInt();
+        item.episodeNumber = obj["index"].toInt();
+        item.parentRatingKey = obj["parentRatingKey"].toString();
+        item.grandparentRatingKey = obj["grandparentRatingKey"].toString();
+        return item;
+    }
+};
+
+struct HubInfo {
+    Q_GADGET
+    Q_PROPERTY(QString title MEMBER title)
+    Q_PROPERTY(QString hubType MEMBER hubType)
+    Q_PROPERTY(int size MEMBER size)
+    Q_PROPERTY(QJsonArray items MEMBER itemList)
+
+public:
+    QString title;
+    QString hubType;
+    int size = 0;
+    QVector<MediaItem> items;
+    QJsonArray itemList;
+
+    QJsonObject toJson() const;
+    static HubInfo fromJson(const QJsonObject &obj);
+};
+
+struct PlayQueueEntry {
+    MediaItem item;
+    QString streamUrl;
+};
+
+enum class PlaybackState { Playing, Paused, Stopped, Buffering };
+
+struct TimelineState {
+    PlaybackState state = PlaybackState::Stopped;
+    qint64 positionMs = 0;
+    qint64 durationMs = 0;
+    QString ratingKey;
+};
