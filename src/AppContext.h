@@ -73,6 +73,7 @@ private:
     QString m_serversJson{"[]"};
 
     qint64 m_pinId = 0;
+    bool m_loginInFlight = false;
     QNetworkAccessManager *m_nam;
     PlexClient *m_client;
     QVector<HubInfo> m_hubs;

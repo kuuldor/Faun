@@ -17,13 +17,20 @@ void AppContext::setServerUrl(const QString &v) { if (m_serverUrl != v) { m_serv
 void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_serversJson = v; emit serversJsonChanged(); } }
 
 void AppContext::startDeviceLogin() {
+    if (m_loginInFlight) return;
+    m_loginInFlight = true;
     setLoginStatus("Requesting code...");
     m_client->requestPin(m_nam, [this](bool ok, const QString &error, qint64 id, const QString &code, const QString &authToken) {
+        m_loginInFlight = false;
         if (!ok) {
             qWarning("Failed to start device login: %s", qPrintable(error));
-            setLoginStatus("Failed to start login");
+            if (error.contains("Too Many Requests"))
+                setLoginStatus("Rate limited — wait a moment and try again");
+            else
+                setLoginStatus("Failed to start login");
             return;
         }
+        qDebug("Got PIN code: %s (id: %lld)", qPrintable(code), id);
         setLoginCode(code);
         setLoginStatus("Enter code at https://plex.tv/link");
         m_pinId = id;
@@ -34,12 +41,21 @@ void AppContext::startDeviceLogin() {
 
 void AppContext::pollDeviceLogin() {
     if (m_pinId == 0) return;
+    if (m_loginInFlight) return;  // skip if previous poll still in flight
+    m_loginInFlight = true;
     m_client->checkPin(m_nam, m_pinId, [this](bool ok, const QString &error, qint64, const QString &, const QString &authToken) {
+        m_loginInFlight = false;
         if (!ok) {
             qWarning("Failed to poll pin: %s", qPrintable(error));
+            if (error.contains("Too Many Requests")) {
+                m_pinId = 0;
+                setLoginStatus("Rate limited — restart login in a moment");
+                setLoginCode({});
+            }
             return;
         }
         if (!authToken.isEmpty()) {
+            m_pinId = 0;
             setAuthToken(authToken);
             setLoginStatus("Authenticated");
 

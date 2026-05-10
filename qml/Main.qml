@@ -24,9 +24,9 @@ ApplicationWindow {
     }
 
     Timer {
-        interval: 2000
+        interval: 5000
         repeat: true
-        running: appState.loginCode.length > 0 && appState.loginStatus !== "Authenticated"
+        running: appState.loginCode.length > 0 && appState.loginStatus.includes("Enter code")
         onTriggered: appState.pollDeviceLogin()
     }
 
@@ -64,8 +64,12 @@ ApplicationWindow {
     }
 
     function navigateTo(view) {
-        if (view === "home" || view === "library" || view === "search") {
+        if (view === "home") {
             if (stackView.depth > 1) stackView.pop(null)
+        } else if (view === "library") {
+            stackView.push(libraryPage)
+        } else if (view === "search") {
+            stackView.push(searchPage)
         } else if (view === "settings") {
             appState.fetchServers()
             stackView.push(settingsPage)
@@ -131,8 +135,9 @@ ApplicationWindow {
                         delegate: Rectangle {
                             Layout.fillWidth: true; Layout.preferredHeight: 40; radius: 12
                             color: {
-                                if (modelData.view === "home" && (stackView.depth <= 1)) return "#1e2b3d"
-                                if (modelData.view === "settings" && stackView.currentItem && stackView.currentItem.objectName === "settingsPage") return "#1e2b3d"
+                                var current = stackView.currentItem ? stackView.currentItem.objectName : ""
+                                if (modelData.view === "home" && (!current || current === "")) return "#1e2b3d"
+                                if (current === modelData.view + "Page") return "#1e2b3d"
                                 return "#10161f"
                             }
                             MouseArea {
@@ -143,8 +148,9 @@ ApplicationWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: parent.left; anchors.leftMargin: 14
                                 color: {
-                                    var active = (modelData.view === "home" && stackView.depth <= 1) ||
-                                                 (modelData.view === "settings" && stackView.currentItem && stackView.currentItem.objectName === "settingsPage")
+                                    var current = stackView.currentItem ? stackView.currentItem.objectName : ""
+                                    var active = (modelData.view === "home" && (!current || current === "")) ||
+                                                 (current === modelData.view + "Page")
                                     return active ? "#f2f5f9" : "#8b9bb5"
                                 }
                                 font.pixelSize: 13; font.weight: Font.Medium
@@ -416,6 +422,138 @@ ApplicationWindow {
                         }
 
                         Item { Layout.preferredHeight: 24 }
+                    }
+                }
+            }
+
+            Component {
+                id: libraryPage
+                Rectangle {
+                    objectName: "libraryPage"
+                    anchors.fill: parent; color: "transparent"
+
+                    Flickable {
+                        anchors.fill: parent
+                        contentWidth: width; contentHeight: libraryColumn.implicitHeight + 40
+                        clip: true
+
+                        ColumnLayout {
+                            id: libraryColumn
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 32
+                            anchors.top: parent.top; anchors.topMargin: 26
+                            spacing: 24
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Rectangle {
+                                    width: 80; height: 36; radius: 10; color: "#1c2633"
+                                    border.color: "#2c3949"; border.width: 1
+                                    MouseArea {
+                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: stackView.pop()
+                                    }
+                                    Text {
+                                        anchors.centerIn: parent; text: "< Back"; color: "#dfe6ef"; font.pixelSize: 13
+                                    }
+                                }
+                                Text {
+                                    text: "Library"; color: "#eef2f7"; font.pixelSize: 26; font.weight: Font.DemiBold
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+
+                            Text {
+                                visible: appWindow.hubData.length === 0
+                                text: "No libraries found. Sign in and connect to a server first."
+                                color: "#6b7f96"; font.pixelSize: 14
+                                Layout.fillWidth: true; wrapMode: Text.WordWrap
+                            }
+
+                            Repeater {
+                                model: appWindow.hubData
+                                delegate: Rectangle {
+                                    Layout.fillWidth: true; Layout.preferredHeight: 56; radius: 14
+                                    color: "#0f1621"; border.color: "#243041"; border.width: 1
+
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.margins: 16; spacing: 14
+                                        Text {
+                                            text: modelData.title; color: "#e6edf6"; font.pixelSize: 16; font.weight: Font.DemiBold
+                                        }
+                                        Text {
+                                            text: modelData.items.length + " items"; color: "#6b7f96"; font.pixelSize: 13
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Text {
+                                            text: ">"; color: "#9fb0c4"; font.pixelSize: 18
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            appState.selectHub(index)
+                                            appWindow.navigateTo("hubdetail")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Component {
+                id: searchPage
+                Rectangle {
+                    objectName: "searchPage"
+                    anchors.fill: parent; color: "transparent"
+
+                    Flickable {
+                        anchors.fill: parent
+                        contentWidth: width; contentHeight: searchColumn.implicitHeight + 40
+                        clip: true
+
+                        ColumnLayout {
+                            id: searchColumn
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 32
+                            anchors.top: parent.top; anchors.topMargin: 26
+                            spacing: 24
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Rectangle {
+                                    width: 80; height: 36; radius: 10; color: "#1c2633"
+                                    border.color: "#2c3949"; border.width: 1
+                                    MouseArea {
+                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: stackView.pop()
+                                    }
+                                    Text {
+                                        anchors.centerIn: parent; text: "< Back"; color: "#dfe6ef"; font.pixelSize: 13
+                                    }
+                                }
+                                Text {
+                                    text: "Search"; color: "#eef2f7"; font.pixelSize: 26; font.weight: Font.DemiBold
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+
+                            TextField {
+                                id: searchField
+                                Layout.fillWidth: true; Layout.preferredHeight: 48
+                                placeholderText: "Search your library..."
+                                background: Rectangle {
+                                    radius: 12; color: "#101720"; border.color: "#273244"; border.width: 1
+                                }
+                                color: "#dbe3ed"; font.pixelSize: 15; padding: 14
+                            }
+
+                            Text {
+                                text: "Search functionality coming soon."
+                                color: "#6b7f96"; font.pixelSize: 14
+                            }
+                        }
                     }
                 }
             }

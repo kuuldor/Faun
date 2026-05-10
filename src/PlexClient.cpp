@@ -15,7 +15,7 @@ QNetworkRequest PlexClient::buildRequest(const QUrl &url, const QString &token) 
 }
 
 void PlexClient::requestPin(QNetworkAccessManager *nam, PinCallback callback) {
-    QUrl url("https://plex.tv/api/v2/pins?strong=true");
+    QUrl url("https://plex.tv/api/v2/pins");
     auto req = buildRequest(url);
     auto *reply = nam->post(req, QByteArray());
 
