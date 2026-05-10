@@ -178,3 +178,23 @@ void PlexClient::fetchLibrarySections(QNetworkAccessManager *nam, const QString 
         callback(true, {}, directories);
     });
 }
+
+void PlexClient::fetchSectionContents(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback) {
+    QString urlStr = baseUrl;
+    while (urlStr.endsWith('/')) urlStr.chop(1);
+    urlStr += "/library/sections/" + sectionKey + "/all";
+    QUrl url(urlStr);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonArray metadata = doc.object()["MediaContainer"].toObject()["Metadata"].toArray();
+        callback(true, {}, metadata);
+    });
+}

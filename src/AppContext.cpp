@@ -24,6 +24,7 @@ void AppContext::setServerUrl(const QString &v) { if (m_serverUrl != v) { m_serv
 void AppContext::setServerName(const QString &v) { if (m_serverName != v) { m_serverName = v; QSettings().setValue("auth/serverName", v); emit serverNameChanged(); } }
 void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_serversJson = v; emit serversJsonChanged(); } }
 void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { m_sectionsJson = v; emit sectionsJsonChanged(); } }
+void AppContext::setSectionContentsJson(const QString &v) { if (m_sectionContentsJson != v) { m_sectionContentsJson = v; emit sectionContentsJsonChanged(); } }
 
 void AppContext::trySavedAuth() {
     if (m_authToken.isEmpty()) {
@@ -141,6 +142,26 @@ void AppContext::refreshHubs() {
         }
         refreshSections();
     });
+}
+
+void AppContext::browseSection(const QString &sectionKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    if (m_sectionCache.contains(sectionKey)) {
+        setSectionContentsJson(QString::fromUtf8(QJsonDocument(m_sectionCache[sectionKey]).toJson(QJsonDocument::Compact)));
+        return;
+    }
+    m_client->fetchSectionContents(m_nam, m_serverUrl, m_authToken, sectionKey, [this, sectionKey](bool ok, const QString &, const QJsonArray &contents) {
+        if (ok) {
+            m_sectionCache[sectionKey] = contents;
+            setSectionContentsJson(QString::fromUtf8(QJsonDocument(contents).toJson(QJsonDocument::Compact)));
+        }
+    });
+}
+
+QString AppContext::sectionDataJson(const QString &sectionKey) const {
+    if (m_sectionCache.contains(sectionKey))
+        return QString::fromUtf8(QJsonDocument(m_sectionCache[sectionKey]).toJson(QJsonDocument::Compact));
+    return "[]";
 }
 
 void AppContext::refreshSections() {

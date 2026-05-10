@@ -44,6 +44,52 @@ ApplicationWindow {
 
     property bool isAuthenticated: appState.authToken.length > 0
     property bool leftPanelOpen: true
+    property var navigationHistory: []
+
+    function currentHistoryEntry() {
+        var item = stackView.currentItem
+        if (!item) return { view: "home" }
+        if (item.objectName === "sectionDetailPage") return { view: "sectiondetail", key: item.sectionKey }
+        if (item.objectName === "hubDetailPage") return { view: "hubdetail", key: item.hubIndex }
+        return { view: "home" }
+    }
+
+    function goHome() {
+        navigationHistory = []
+        stackView.replace(null, homePage, {}, StackView.Immediate)
+    }
+
+    function goBack() {
+        if (navigationHistory.length > 0) {
+            var entry = navigationHistory.pop()
+            if (entry.view === "sectiondetail") {
+                appState.browseSection(entry.key)
+                stackView.replace(null, sectionDetailPage, { sectionKey: entry.key }, StackView.Immediate)
+            } else if (entry.view === "hubdetail") {
+                appState.selectHub(entry.key)
+                stackView.replace(null, hubDetailPage, {}, StackView.Immediate)
+            } else {
+                stackView.replace(null, homePage, {}, StackView.Immediate)
+            }
+        } else if (stackView.depth > 1) {
+            stackView.pop()
+        }
+    }
+
+    function navigateTo(view, key) {
+        if (view === "settings") {
+            appState.fetchServers()
+            stackView.push(settingsPage)
+        } else if (view === "sectiondetail") {
+            navigationHistory.push(currentHistoryEntry())
+            appState.browseSection(key)
+            stackView.replace(null, sectionDetailPage, { sectionKey: key }, StackView.Immediate)
+        } else if (view === "hubdetail") {
+            navigationHistory.push(currentHistoryEntry())
+            appState.selectHub(key)
+            stackView.replace(null, hubDetailPage, { hubIndex: key }, StackView.Immediate)
+        }
+    }
 
     function plexImageUrl(path, width, height) {
         if (!path || !appState.serverUrl || !appState.authToken) return ""
@@ -65,16 +111,6 @@ ApplicationWindow {
     function formatEpisodeInfo(item) {
         if (item && item.season_number && item.episode_number) return "S" + item.season_number + " E" + item.episode_number
         return ""
-    }
-
-    function goHome() { stackView.replace(null, homePage) }
-    function navigateTo(view) {
-        if (view === "settings") {
-            appState.fetchServers()
-            stackView.push(settingsPage)
-        } else if (view === "hubdetail") {
-            stackView.push(hubDetailPage)
-        }
     }
 
     Rectangle {
@@ -115,11 +151,12 @@ ApplicationWindow {
                 }
 
                 Rectangle {
-                    width: 36; height: 36; radius: 8; color: stackView.depth > 1 ? "#1c2633" : "transparent"
-                    visible: stackView.depth > 1
+                    width: 36; height: 36; radius: 8
+                    color: (navigationHistory.length > 0 || stackView.depth > 1) ? "#1c2633" : "transparent"
+                    visible: navigationHistory.length > 0 || stackView.depth > 1
                     MouseArea {
                         anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: stackView.pop()
+                        onClicked: appWindow.goBack()
                     }
                     Text {
                         anchors.centerIn: parent; text: "◂"; color: "#dfe6ef"; font.pixelSize: 16
@@ -296,7 +333,9 @@ ApplicationWindow {
                                 color: "transparent"
                                 MouseArea {
                                     anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                    onClicked: console.log("Section:", modelData.title, modelData.key)
+                                    onClicked: {
+                                        appWindow.navigateTo("sectiondetail", modelData.key)
+                                    }
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -431,8 +470,7 @@ ApplicationWindow {
                                             MouseArea {
                                                 anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
-                                                    appState.selectHub(index)
-                                                    appWindow.navigateTo("hubdetail")
+                                                    appWindow.navigateTo("hubdetail", index)
                                                 }
                                             }
                                             Text {
@@ -460,7 +498,7 @@ ApplicationWindow {
 
                                                         Image {
                                                             anchors.fill: parent
-                                                            source: appWindow.plexImageUrl(modelData.thumb, 240, 360)
+                                                            source: plexImageUrl(modelData.thumb, 240, 360)
                                                             fillMode: Image.PreserveAspectCrop
                                                             visible: modelData.thumb && modelData.thumb.length > 0
                                                         }
@@ -505,9 +543,100 @@ ApplicationWindow {
                 }
 
                 Component {
+                    id: sectionDetailPage
+                    Rectangle {
+                        objectName: "sectionDetailPage"
+                        color: "transparent"
+
+                        property string sectionKey: ""
+                        property var contents: {
+                            try { return JSON.parse(appState.sectionContentsJson) } catch (e) { return [] }
+                        }
+
+                        ColumnLayout {
+                            anchors.fill: parent; anchors.margins: 24; spacing: 16
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: "Library"; color: "#eef2f7"; font.pixelSize: 24; font.weight: Font.DemiBold
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+
+                            Flickable {
+                                Layout.fillWidth: true; Layout.fillHeight: true
+                                contentWidth: width; contentHeight: sectionGrid.implicitHeight + 20
+                                clip: true
+
+                                GridView {
+                                    id: sectionGrid
+                                    anchors.fill: parent
+                                    model: contents
+                                    cellWidth: 160; cellHeight: 260
+                                    delegate: Item {
+                                        width: 140; height: 250
+                                        Rectangle {
+                                            id: secCard
+                                            anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter
+                                            width: 140; height: 210; radius: 16; color: "#1a2331"
+                                            border.color: "#2a3545"; border.width: 1; clip: true
+
+                                            Image {
+                                                anchors.fill: parent
+                                                source: plexImageUrl(modelData.thumb, 280, 420)
+                                                fillMode: Image.PreserveAspectCrop
+                                                visible: modelData.thumb && modelData.thumb.length > 0
+                                            }
+
+                                            Rectangle {
+                                                width: parent.width; height: 42; anchors.bottom: parent.bottom; radius: 16
+                                                color: "#0f141b"; opacity: 0.7
+                                            }
+                                            Text {
+                                                anchors.left: parent.left; anchors.bottom: parent.bottom
+                                                anchors.leftMargin: 10; anchors.bottomMargin: 12
+                                                text: {
+                                                    var ep = appWindow.formatEpisodeInfo(modelData)
+                                                    if (ep) return ep
+                                                    if (modelData.year) return modelData.year.toString()
+                                                    return modelData.type || modelData.media_type || ""
+                                                }
+                                                color: "#dbe3ed"; font.pixelSize: 12
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: console.log("Item", modelData.title, modelData.ratingKey || modelData.rating_key)
+                                            }
+                                        }
+                                        Column {
+                                            anchors.top: secCard.bottom; anchors.topMargin: 8
+                                            anchors.left: secCard.left; anchors.right: secCard.right; spacing: 4
+                                            Text {
+                                                text: modelData.title || ""; color: "#dbe3ed"; font.pixelSize: 13
+                                                elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
+                                                width: parent.width
+                                            }
+                                            Text {
+                                                text: appWindow.formatDuration(modelData.duration || modelData.durationMs)
+                                                color: "#6b7f96"; font.pixelSize: 11
+                                                visible: (modelData.duration || modelData.durationMs) > 0
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Component {
                     id: hubDetailPage
                     Rectangle {
-                        anchors.fill: parent; color: "transparent"
+                        objectName: "hubDetailPage"
+                        color: "transparent"
+
+                        property int hubIndex: -1
 
                         property var hubData: {
                             try { return JSON.parse(appState.currentHubJson) } catch (e) { return null }
@@ -518,17 +647,6 @@ ApplicationWindow {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                Rectangle {
-                                    width: 70; height: 32; radius: 8; color: "#1c2633"
-                                    border.color: "#2c3949"; border.width: 1
-                                    MouseArea {
-                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: stackView.pop()
-                                    }
-                                    Text {
-                                        anchors.centerIn: parent; text: "◂ Back"; color: "#dfe6ef"; font.pixelSize: 12
-                                    }
-                                }
                                 Text {
                                     text: hubData ? hubData.title : "Loading..."
                                     color: "#eef2f7"; font.pixelSize: 24; font.weight: Font.DemiBold
@@ -556,7 +674,7 @@ ApplicationWindow {
 
                                             Image {
                                                 anchors.fill: parent
-                                                source: appWindow.plexImageUrl(modelData.thumb, 280, 420)
+                                                source: plexImageUrl(modelData.thumb, 280, 420)
                                                 fillMode: Image.PreserveAspectCrop
                                                 visible: modelData.thumb && modelData.thumb.length > 0
                                             }

@@ -32,6 +32,7 @@ public:
     void fetchResources(QNetworkAccessManager *nam, const QString &token, ServersCallback callback);
     void fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, HubsCallback callback);
     void fetchLibrarySections(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, SectionsCallback callback);
+    void fetchSectionContents(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback);
 
 private:
     QNetworkRequest buildRequest(const QUrl &url, const QString &token = {}) const;

@@ -5,6 +5,8 @@
 #include <QTimer>
 #include <QJsonDocument>
 #include <QJsonArray>
+#include <QJsonObject>
+#include <QMap>
 #include <QtQml/qqmlregistration.h>
 
 #include "PlexClient.h"
@@ -24,6 +26,7 @@ class AppContext : public QObject {
     Q_PROPERTY(QString serverName READ serverName WRITE setServerName NOTIFY serverNameChanged)
     Q_PROPERTY(QString serversJson READ serversJson WRITE setServersJson NOTIFY serversJsonChanged)
     Q_PROPERTY(QString sectionsJson READ sectionsJson WRITE setSectionsJson NOTIFY sectionsJsonChanged)
+    Q_PROPERTY(QString sectionContentsJson READ sectionContentsJson WRITE setSectionContentsJson NOTIFY sectionContentsJsonChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -38,6 +41,7 @@ public:
     QString serverName() const { return m_serverName; }
     QString serversJson() const { return m_serversJson; }
     QString sectionsJson() const { return m_sectionsJson; }
+    QString sectionContentsJson() const { return m_sectionContentsJson; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -49,12 +53,15 @@ public:
     void setServerName(const QString &v);
     void setServersJson(const QString &v);
     void setSectionsJson(const QString &v);
+    void setSectionContentsJson(const QString &v);
 
     Q_INVOKABLE void startDeviceLogin();
     Q_INVOKABLE void trySavedAuth();
     Q_INVOKABLE void pollDeviceLogin();
     Q_INVOKABLE void refreshHubs();
     Q_INVOKABLE void refreshSections();
+    Q_INVOKABLE void browseSection(const QString &sectionKey);
+    Q_INVOKABLE QString sectionDataJson(const QString &sectionKey) const;
     Q_INVOKABLE void fetchServers();
     Q_INVOKABLE void selectHub(int hubIndex);
 
@@ -69,6 +76,7 @@ signals:
     void serverNameChanged();
     void serversJsonChanged();
     void sectionsJsonChanged();
+    void sectionContentsJsonChanged();
 
 private:
     void autoSelectServer(const QVector<MediaServer> &servers);
@@ -83,10 +91,12 @@ private:
     QString m_serverName;
     QString m_serversJson{"[]"};
     QString m_sectionsJson{"[]"};
+    QString m_sectionContentsJson{"[]"};
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;
     QNetworkAccessManager *m_nam;
     PlexClient *m_client;
     QVector<HubInfo> m_hubs;
+    QMap<QString, QJsonArray> m_sectionCache;
 };
