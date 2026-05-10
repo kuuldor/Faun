@@ -47,6 +47,78 @@ ApplicationWindow {
     property var navigationHistory: []
     property int historyDepth: 0
 
+    Component {
+        id: posterCardDelegate
+        Item {
+            width: 120; height: 190
+            Rectangle {
+                id: posterRect
+                anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                height: 170; radius: 16; color: "#1a2331"
+                border.color: hoverHandler.hovered ? "#4a6580" : "#2a3545"; border.width: 1
+                clip: true
+                scale: hoverHandler.hovered ? 1.05 : 1.0
+
+                Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+                Behavior on border.color { ColorAnimation { duration: 200 } }
+
+                Image {
+                    anchors.fill: parent
+                    source: posterUrl(modelData)
+                    fillMode: Image.PreserveAspectCrop
+                }
+
+                Rectangle {
+                    width: parent.width; height: 48; anchors.bottom: parent.bottom; radius: 16
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "transparent" }
+                        GradientStop { position: 1.0; color: "#0a0f16" }
+                    }
+                }
+
+                Rectangle {
+                    id: playOverlay
+                    anchors.centerIn: parent
+                    width: 48; height: 48; radius: 24; color: "#f1b66a"
+                    opacity: hoverHandler.hovered ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                    Text {
+                        anchors.centerIn: parent; text: "▶"; color: "#1d1406"; font.pixelSize: 18
+                    }
+                }
+
+                HoverHandler { id: hoverHandler }
+
+                Text {
+                    anchors.left: parent.left; anchors.bottom: parent.bottom
+                    anchors.leftMargin: 10; anchors.bottomMargin: 12
+                    text: {
+                        var ep = appWindow.formatEpisodeInfo(modelData)
+                        if (ep) return ep
+                        if (modelData.year) return modelData.year.toString()
+                        return modelData.media_type || modelData.type || ""
+                    }
+                    color: "#dbe3ed"; font.pixelSize: 12
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        var key = modelData.rating_key || modelData.ratingKey
+                        if (key) appWindow.navigateTo("itemdetail", key)
+                    }
+                }
+            }
+            Text {
+                anchors.top: posterRect.bottom; anchors.topMargin: 8
+                anchors.left: parent.left; anchors.right: parent.right
+                text: modelData.title || ""; color: "#b8c4d2"; font.pixelSize: 12
+                elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
+            }
+        }
+    }
+
     function updateHistoryDepth() {
         historyDepth = navigationHistory.length
     }
@@ -56,6 +128,7 @@ ApplicationWindow {
         if (!item) return { view: "home" }
         if (item.objectName === "sectionDetailPage") return { view: "sectiondetail", key: item.sectionKey }
         if (item.objectName === "hubDetailPage") return { view: "hubdetail", key: item.hubIndex }
+        if (item.objectName === "itemDetailPage") return { view: "itemdetail" }
         return { view: "home" }
     }
 
@@ -97,6 +170,11 @@ ApplicationWindow {
             updateHistoryDepth()
             appState.selectHub(key)
             stackView.replace(null, hubDetailPage, { hubIndex: key }, StackView.Immediate)
+        } else if (view === "itemdetail") {
+            navigationHistory.push(currentHistoryEntry())
+            updateHistoryDepth()
+            appState.showItemDetail(key)
+            stackView.replace(null, itemDetailPage, {}, StackView.Immediate)
         }
     }
 
@@ -105,6 +183,7 @@ ApplicationWindow {
         var base = appState.serverUrl.replace(/\/+$/, "")
         var dims = ""
         if (width > 0 || height > 0) dims = "&width=" + width + "&height=" + height
+        else dims = "&width=1920&height=1080"
         return base + "/photo/:/transcode?url=" + encodeURIComponent(path) + dims + "&X-Plex-Token=" + encodeURIComponent(appState.authToken)
     }
 
@@ -393,6 +472,19 @@ ApplicationWindow {
                                 Layout.preferredHeight: 260; Layout.fillWidth: true
                                 Layout.leftMargin: 24; Layout.rightMargin: 24
                                 radius: 26; color: "#192536"
+                                clip: true
+
+                                Image {
+                                    anchors.fill: parent
+                                    source: {
+                                        if (appWindow.heroItem && appWindow.heroItem.art)
+                                            return plexImageUrl(appWindow.heroItem.art, 0, 0)
+                                        return ""
+                                    }
+                                    fillMode: Image.PreserveAspectCrop
+                                    visible: source != undefined && source != ""
+                                    opacity: 0.7
+                                }
 
                                 Rectangle {
                                     anchors.fill: parent; radius: 26
@@ -401,6 +493,7 @@ ApplicationWindow {
                                         GradientStop { position: 0.6; color: "#111a26" }
                                         GradientStop { position: 1.0; color: "#0c1118" }
                                     }
+                                    opacity: 0.55
                                 }
 
                                 Rectangle {
@@ -451,7 +544,7 @@ ApplicationWindow {
                                             border.color: "#2c3949"; border.width: 1
                                             MouseArea {
                                                 anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                onClicked: if (appWindow.heroItem) console.log("Details", appWindow.heroItem.rating_key)
+                                                onClicked: if (appWindow.heroItem) appWindow.navigateTo("itemdetail", appWindow.heroItem.rating_key)
                                             }
                                             Text {
                                                 anchors.centerIn: parent; color: "#dfe6ef"; font.pixelSize: 14; text: "Details"
@@ -507,49 +600,7 @@ ApplicationWindow {
                                             id: listRow; spacing: 16
                                             Repeater {
                                                 model: modelData.items
-                                                delegate: Item {
-                                                    width: 120; height: 190
-                                                    Rectangle {
-                                                        id: card
-                                                        anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
-                                                        height: 170; radius: 16; color: "#1a2331"
-                                                        border.color: "#2a3545"; border.width: 1; clip: true
-
-                                                        Image {
-                                                            anchors.fill: parent
-                                                            source: posterUrl(modelData)
-                                                            fillMode: Image.PreserveAspectCrop
-                                                            visible: modelData.thumb && modelData.thumb.length > 0
-                                                        }
-
-                                                        Rectangle {
-                                                            width: parent.width; height: 36
-                                                            anchors.bottom: parent.bottom; radius: 16
-                                                            color: "#0f141b"; opacity: 0.65
-                                                        }
-                                                        Text {
-                                                            anchors.left: parent.left; anchors.bottom: parent.bottom
-                                                            anchors.leftMargin: 10; anchors.bottomMargin: 10
-                                                            text: {
-                                                                var ep = appWindow.formatEpisodeInfo(modelData)
-                                                                if (ep) return ep
-                                                                if (modelData.year) return modelData.year.toString()
-                                                                return modelData.media_type || ""
-                                                            }
-                                                            color: "#dbe3ed"; font.pixelSize: 12
-                                                        }
-                                                        MouseArea {
-                                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                            onClicked: console.log("Item", modelData.title, modelData.rating_key)
-                                                        }
-                                                    }
-                                                    Text {
-                                                        anchors.top: card.bottom; anchors.topMargin: 8
-                                                        anchors.left: parent.left; anchors.right: parent.right
-                                                        text: modelData.title || ""; color: "#b8c4d2"; font.pixelSize: 12
-                                                        elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
-                                                    }
-                                                }
+                                                delegate: posterCardDelegate
                                             }
                                         }
                                     }
@@ -563,9 +614,8 @@ ApplicationWindow {
 
                 Component {
                     id: sectionDetailPage
-                    Rectangle {
+                    Item {
                         objectName: "sectionDetailPage"
-                        color: "transparent"
 
                         property string sectionKey: ""
                         property var contents: {
@@ -573,7 +623,10 @@ ApplicationWindow {
                         }
 
                         ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 24; spacing: 16
+                            width: parent.width; height: parent.height
+                            spacing: 16
+                            anchors.top: parent.top; anchors.topMargin: 24
+                            anchors.left: parent.left; anchors.leftMargin: 24
 
                             RowLayout {
                                 Layout.fillWidth: true
@@ -599,19 +652,36 @@ ApplicationWindow {
                                             id: secCard
                                             anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter
                                             width: 140; height: 210; radius: 16; color: "#1a2331"
-                                            border.color: "#2a3545"; border.width: 1; clip: true
+                                            border.color: secHover.hovered ? "#4a6580" : "#2a3545"; border.width: 1; clip: true
+                                            scale: secHover.hovered ? 1.05 : 1.0
+
+                                            Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+                                            Behavior on border.color { ColorAnimation { duration: 200 } }
 
                                             Image {
                                                 anchors.fill: parent
                                                 source: posterUrl(modelData)
                                                 fillMode: Image.PreserveAspectCrop
-                                                visible: modelData.thumb && modelData.thumb.length > 0
                                             }
 
                                             Rectangle {
-                                                width: parent.width; height: 42; anchors.bottom: parent.bottom; radius: 16
-                                                color: "#0f141b"; opacity: 0.7
+                                                width: parent.width; height: 54; anchors.bottom: parent.bottom; radius: 16
+                                                gradient: Gradient {
+                                                    GradientStop { position: 0.0; color: "transparent" }
+                                                    GradientStop { position: 1.0; color: "#0a0f16" }
+                                                }
                                             }
+
+                                            Rectangle {
+                                                anchors.centerIn: parent
+                                                width: 48; height: 48; radius: 24; color: "#f1b66a"
+                                                opacity: secHover.hovered ? 1.0 : 0.0
+                                                Behavior on opacity { NumberAnimation { duration: 150 } }
+                                                Text { anchors.centerIn: parent; text: "▶"; color: "#1d1406"; font.pixelSize: 18 }
+                                            }
+
+                                            HoverHandler { id: secHover }
+
                                             Text {
                                                 anchors.left: parent.left; anchors.bottom: parent.bottom
                                                 anchors.leftMargin: 10; anchors.bottomMargin: 12
@@ -625,7 +695,7 @@ ApplicationWindow {
                                             }
                                             MouseArea {
                                                 anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                onClicked: console.log("Item", modelData.title, modelData.ratingKey || modelData.rating_key)
+                                                onClicked: appWindow.navigateTo("itemdetail", modelData.ratingKey)
                                             }
                                         }
                                         Column {
@@ -651,9 +721,8 @@ ApplicationWindow {
 
                 Component {
                     id: hubDetailPage
-                    Rectangle {
+                    Item {
                         objectName: "hubDetailPage"
-                        color: "transparent"
 
                         property int hubIndex: -1
 
@@ -662,7 +731,10 @@ ApplicationWindow {
                         }
 
                         ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 24; spacing: 16
+                            width: parent.width; height: parent.height
+                            spacing: 16
+                            anchors.top: parent.top; anchors.topMargin: 24
+                            anchors.left: parent.left; anchors.leftMargin: 24
 
                             RowLayout {
                                 Layout.fillWidth: true
@@ -689,19 +761,36 @@ ApplicationWindow {
                                             id: posterCard
                                             anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter
                                             width: 140; height: 210; radius: 16; color: "#1a2331"
-                                            border.color: "#2a3545"; border.width: 1; clip: true
+                                            border.color: hubHover.hovered ? "#4a6580" : "#2a3545"; border.width: 1; clip: true
+                                            scale: hubHover.hovered ? 1.05 : 1.0
+
+                                            Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+                                            Behavior on border.color { ColorAnimation { duration: 200 } }
 
                                             Image {
                                                 anchors.fill: parent
                                                 source: posterUrl(modelData)
                                                 fillMode: Image.PreserveAspectCrop
-                                                visible: modelData.thumb && modelData.thumb.length > 0
                                             }
 
                                             Rectangle {
-                                                width: parent.width; height: 42; anchors.bottom: parent.bottom; radius: 16
-                                                color: "#0f141b"; opacity: 0.7
+                                                width: parent.width; height: 54; anchors.bottom: parent.bottom; radius: 16
+                                                gradient: Gradient {
+                                                    GradientStop { position: 0.0; color: "transparent" }
+                                                    GradientStop { position: 1.0; color: "#0a0f16" }
+                                                }
                                             }
+
+                                            Rectangle {
+                                                anchors.centerIn: parent
+                                                width: 48; height: 48; radius: 24; color: "#f1b66a"
+                                                opacity: hubHover.hovered ? 1.0 : 0.0
+                                                Behavior on opacity { NumberAnimation { duration: 150 } }
+                                                Text { anchors.centerIn: parent; text: "▶"; color: "#1d1406"; font.pixelSize: 18 }
+                                            }
+
+                                            HoverHandler { id: hubHover }
+
                                             Text {
                                                 anchors.left: parent.left; anchors.bottom: parent.bottom
                                                 anchors.leftMargin: 10; anchors.bottomMargin: 12
@@ -715,7 +804,7 @@ ApplicationWindow {
                                             }
                                             MouseArea {
                                                 anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                onClicked: console.log("Item", modelData.title, modelData.rating_key)
+                                                onClicked: appWindow.navigateTo("itemdetail", modelData.rating_key)
                                             }
                                         }
                                         Column {
@@ -739,159 +828,314 @@ ApplicationWindow {
                 }
 
                 Component {
-                    id: settingsPage
-                    Rectangle {
-                        anchors.fill: parent; color: "transparent"
+                    id: itemDetailPage
+                    Item {
+                        objectName: "itemDetailPage"
+
+                        property var detail: {
+                            try { return JSON.parse(appState.itemDetailJson) } catch (e) { return null }
+                        }
+                        property string sourceKey: ""
+
+                        Item {
+                            id: backdropLayer
+                            width: parent.width; height: parent.height
+                            Rectangle { width: parent.width; height: parent.height; color: "#090c10" }
+                            Image {
+                                width: parent.width; height: parent.height
+                                source: {
+                                    if (detail && detail.art)
+                                        return plexImageUrl(detail.art, 1920, 1080)
+                                    return ""
+                                }
+                                fillMode: Image.PreserveAspectCrop
+                                opacity: source != undefined && source != "" ? 0.35 : 0
+                            }
+                            Rectangle {
+                                width: parent.width; height: parent.height
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: "#000b14" }
+                                    GradientStop { position: 0.4; color: "#0a0f18" }
+                                    GradientStop { position: 1.0; color: "#070a0e" }
+                                }
+                                opacity: 0.7
+                            }
+                        }
 
                         Flickable {
-                            anchors.fill: parent; contentWidth: width; contentHeight: settingsColumn.implicitHeight + 40
+                            width: parent.width; height: parent.height
+                            contentWidth: width; contentHeight: detailColumn.implicitHeight + 40
                             clip: true
 
                             ColumnLayout {
-                                id: settingsColumn
-                                anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 24
-                                anchors.top: parent.top; anchors.topMargin: 20; spacing: 20
+                                id: detailColumn
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 28
+                                anchors.top: parent.top; anchors.topMargin: 24
+                                spacing: 24
 
                                 RowLayout {
-                                    Layout.fillWidth: true
-                                    Rectangle {
-                                        width: 70; height: 32; radius: 8; color: "#1c2633"
-                                        border.color: "#2c3949"; border.width: 1
-                                        MouseArea {
-                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: stackView.pop()
-                                        }
-                                        Text {
-                                            anchors.centerIn: parent; text: "◂ Back"; color: "#dfe6ef"; font.pixelSize: 12
-                                        }
-                                    }
-                                    Text {
-                                        text: "Settings"; color: "#eef2f7"; font.pixelSize: 24; font.weight: Font.DemiBold
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                }
-
-                                ColumnLayout { spacing: 12
-                                    Text { text: "Account"; color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold }
-                                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
-
-                                    Text {
-                                        text: "Status: " + appState.loginStatus
-                                        color: appWindow.isAuthenticated ? "#7eb87e" : "#9fb0c4"; font.pixelSize: 14
-                                    }
+                                    Layout.fillWidth: true; spacing: 28
 
                                     Rectangle {
-                                        Layout.fillWidth: true; Layout.preferredHeight: 40; radius: 10; color: "#0f1621"
-                                        border.color: "#243041"; border.width: 1
-                                        RowLayout {
-                                            anchors.fill: parent; anchors.margins: 12; spacing: 10
-                                            Text { text: "Token:"; color: "#9fb0c4"; font.pixelSize: 13 }
-                                            Text {
-                                                text: appState.authToken.length > 0 ? appState.authToken.substring(0, 20) + "..." : "—"
-                                                color: "#e6edf6"; font.pixelSize: 13
-                                                Layout.fillWidth: true; elide: Text.ElideMiddle
-                                            }
-                                        }
-                                    }
+                                        width: 220; height: 330; radius: 16; color: "#1a2331"
+                                        border.color: "#2a3545"; border.width: 1; clip: true
 
-                                    Rectangle {
-                                        width: 100; height: 32; radius: 8; color: "#1c2633"
-                                        border.color: "#2c3949"; border.width: 1
-                                        MouseArea {
-                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: appState.startDeviceLogin()
-                                        }
-                                        Text {
-                                            anchors.centerIn: parent; text: "Re-auth"; color: "#dfe6ef"; font.pixelSize: 12
-                                        }
-                                    }
-                                }
-
-                                ColumnLayout { spacing: 12
-                                    Text { text: "Servers"; color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold }
-                                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
-
-                                    RowLayout { spacing: 12
-                                        TextField {
-                                            id: manualServerField
-                                            Layout.fillWidth: true
-                                            text: appState.serverUrl
-                                            placeholderText: "http://host:32400"
-                                            onEditingFinished: appState.serverUrl = text
-                                            background: Rectangle {
-                                                radius: 8; color: "#101720"; border.color: "#273244"; border.width: 1
-                                            }
-                                            color: "#dbe3ed"; font.pixelSize: 13; padding: 10
-                                        }
-                                        Rectangle {
-                                            width: 90; height: 36; radius: 8; color: "#f1b66a"
-                                            MouseArea {
-                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    if (manualServerField.text.length > 0) {
-                                                        appState.serverUrl = manualServerField.text
-                                                        appState.refreshHubs()
-                                                        stackView.pop()
-                                                    }
-                                                }
-                                            }
-                                            Text {
-                                                anchors.centerIn: parent; text: "Connect"; color: "#1d1406"
-                                                font.pixelSize: 12; font.weight: Font.DemiBold
-                                            }
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        width: 110; height: 32; radius: 8; color: "#1c2633"
-                                        border.color: "#2c3949"; border.width: 1
-                                        MouseArea {
-                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: appState.fetchServers()
-                                        }
-                                        Text {
-                                            anchors.centerIn: parent; text: "Refresh list"; color: "#dfe6ef"; font.pixelSize: 12
+                                        Image {
+                                            anchors.fill: parent
+                                            source: detail ? posterUrl(detail) : ""
+                                            fillMode: Image.PreserveAspectCrop
                                         }
                                     }
 
                                     ColumnLayout {
-                                        Layout.fillWidth: true; spacing: 6
-                                        visible: appWindow.serverList.length > 0
+                                        Layout.fillWidth: true; spacing: 10
 
-                                        Repeater {
-                                            model: appWindow.serverList
-                                            delegate: Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 48; radius: 10
-                                                color: appState.serverUrl === modelData.uri ? "#1a2d3d" : "#0f1621"
-                                                border.color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#243041"; border.width: 1
+                                        Text {
+                                            text: detail ? detail.title : ""
+                                            color: "#f2f5f9"; font.pixelSize: 28; font.weight: Font.DemiBold
+                                            Layout.fillWidth: true; wrapMode: Text.WordWrap
+                                        }
 
-                                                RowLayout {
-                                                    anchors.fill: parent; anchors.margins: 12; spacing: 12
-                                                    ColumnLayout { spacing: 2
-                                                        Text { text: modelData.name; color: "#e6edf6"; font.pixelSize: 13; font.weight: Font.DemiBold }
-                                                        Text { text: modelData.uri; color: "#6b7f96"; font.pixelSize: 11; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                                        Text {
+                                            visible: detail && detail.tagline && detail.tagline.length > 0
+                                            text: detail ? detail.tagline : ""
+                                            color: "#7b8fa3"; font.pixelSize: 13; font.italic: true
+                                        }
+
+                                        Text {
+                                            text: {
+                                                if (!detail) return ""
+                                                var parts = []
+                                                if (detail.year) parts.push(detail.year + "")
+                                                var dur = appWindow.formatDuration(detail.duration_ms || detail.duration)
+                                                if (dur) parts.push(dur)
+                                                if (detail.contentRating) parts.push(detail.contentRating)
+                                                if (detail.rating && detail.rating > 0) parts.push("★ " + detail.rating.toFixed(1))
+                                                return parts.join("  •  ")
+                                            }
+                                            color: "#9fb0c4"; font.pixelSize: 14
+                                        }
+
+                                        Flow {
+                                            Layout.fillWidth: true; spacing: 8
+                                            visible: detail && detail.Genre && detail.Genre.length > 0
+                                            Repeater {
+                                                model: detail ? (detail.Genre || []) : []
+                                                delegate: Rectangle {
+                                                    width: labelText.implicitWidth + 20; height: 28; radius: 14
+                                                    color: "#1a2636"; border.color: "#2a3a50"; border.width: 1
+                                                    Text {
+                                                        id: labelText
+                                                        anchors.centerIn: parent
+                                                        text: modelData.tag || ""
+                                                        color: "#b4ccde"; font.pixelSize: 12
                                                     }
-                                                    Item { Layout.fillWidth: true }
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            visible: detail && detail.Director && detail.Director.length > 0
+                                            text: {
+                                                if (!detail || !detail.Director) return ""
+                                                var names = []
+                                                for (var i = 0; i < detail.Director.length; i++)
+                                                    names.push(detail.Director[i].tag)
+                                                return "Directed by " + names.join(", ")
+                                            }
+                                            color: "#9fb0c4"; font.pixelSize: 13
+                                            Layout.fillWidth: true; wrapMode: Text.WordWrap
+                                        }
+
+                                        Text {
+                                            visible: detail && detail.studio && detail.studio.length > 0
+                                            text: detail ? detail.studio : ""
+                                            color: "#6b7f96"; font.pixelSize: 13
+                                        }
+
+                                        Row { spacing: 8
+                                            Rectangle {
+                                                width: 100; height: 36; radius: 8; color: "#f1b66a"
+                                                visible: detail != null
+                                                MouseArea {
+                                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: console.log("Play", detail ? detail.rating_key || detail.ratingKey : "")
+                                                }
+                                                Text {
+                                                    anchors.centerIn: parent; color: "#1d1406"; font.pixelSize: 14; font.weight: Font.DemiBold
+                                                    text: "▶  Play"
+                                                }
+                                            }
+                                            Rectangle {
+                                                width: 36; height: 36; radius: 8; color: "#1c2633"
+                                                border.color: "#2c3949"; border.width: 1; visible: detail != null
+                                                MouseArea {
+                                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: console.log("Watched", detail ? detail.rating_key || detail.ratingKey : "")
+                                                }
+                                                Text {
+                                                    anchors.centerIn: parent; text: "✓"; color: "#dfe6ef"; font.pixelSize: 16
+                                                }
+                                            }
+                                            Rectangle {
+                                                width: 36; height: 36; radius: 8; color: "#1c2633"
+                                                border.color: "#2c3949"; border.width: 1; visible: detail != null
+                                                MouseArea {
+                                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: console.log("More", detail ? detail.rating_key || detail.ratingKey : "")
+                                                }
+                                                Text {
+                                                    anchors.centerIn: parent; text: "⋯"; color: "#dfe6ef"; font.pixelSize: 16
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            visible: detail && detail.summary && detail.summary.length > 0
+                                            text: detail ? detail.summary : ""
+                                            color: "#8b9bb5"; font.pixelSize: 13
+                                            Layout.fillWidth: true; wrapMode: Text.WordWrap
+                                            maximumLineCount: 6; elide: Text.ElideRight
+                                            Layout.topMargin: 4
+                                        }
+                                    }
+                                }
+
+                                // Cast & Crew
+                                ColumnLayout {
+                                    visible: detail && ((detail.Role && detail.Role.length > 0) || (detail.Director && detail.Director.length > 0))
+                                    Layout.fillWidth: true; spacing: 12
+                                    Text {
+                                        text: "Cast & Crew"; color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold
+                                    }
+                                    Flickable {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 160
+                                        contentWidth: castRow.implicitWidth; contentHeight: 160
+                                        clip: true; interactive: true
+                                        Row {
+                                            id: castRow; spacing: 14
+                                            Repeater {
+                                                model: {
+                                                    var list = []
+                                                    if (detail && detail.Director) {
+                                                        for (var i = 0; i < detail.Director.length; i++)
+                                                            list.push({ tag: detail.Director[i].tag, role: "Director", thumb: detail.Director[i].thumb || "" })
+                                                    }
+                                                    if (detail && detail.Role) {
+                                                        for (var i = 0; i < Math.min(detail.Role.length, 15); i++)
+                                                            list.push({ tag: detail.Role[i].tag, role: detail.Role[i].role || "", thumb: detail.Role[i].thumb || "" })
+                                                    }
+                                                    return list
+                                                }
+                                                delegate: Item {
+                                                    width: 80; height: 150
                                                     Rectangle {
-                                                        width: 70; height: 28; radius: 8
-                                                        color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#f1b66a"
-                                                        MouseArea {
-                                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                            onClicked: {
-                                                                appState.serverUrl = modelData.uri
-                                                                appState.serverName = modelData.name
-                                                                appState.refreshHubs()
-                                                                stackView.pop()
-                                                            }
+                                                        anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter
+                                                        width: 70; height: 70; radius: 35; color: "#1a2331"
+                                                        border.color: "#2a3545"; border.width: 1; clip: true
+                                                        Image {
+                                                            anchors.fill: parent
+                                                            source: modelData.thumb ? plexImageUrl(modelData.thumb, 140, 140) : ""
+                                                            fillMode: Image.PreserveAspectCrop
+                                                            visible: modelData.thumb && modelData.thumb.length > 0
                                                         }
                                                         Text {
                                                             anchors.centerIn: parent
-                                                            text: appState.serverUrl === modelData.uri ? "Selected" : "Connect"
-                                                            color: appState.serverUrl === modelData.uri ? "#c0d0e6" : "#1d1406"
-                                                            font.pixelSize: 11; font.weight: Font.DemiBold
+                                                            text: modelData.tag ? modelData.tag.charAt(0).toUpperCase() : "?"
+                                                            color: "#5a6b7f"; font.pixelSize: 24; font.weight: Font.DemiBold
+                                                            visible: !modelData.thumb || modelData.thumb.length === 0
                                                         }
                                                     }
+                                                    Text {
+                                                        anchors.top: parent.top; anchors.topMargin: 78
+                                                        anchors.horizontalCenter: parent.horizontalCenter
+                                                        text: modelData.tag || ""; color: "#dbe3ed"; font.pixelSize: 11
+                                                        elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
+                                                        width: 76; horizontalAlignment: Text.AlignHCenter
+                                                    }
+                                                    Text {
+                                                        anchors.top: parent.top; anchors.topMargin: 112
+                                                        anchors.horizontalCenter: parent.horizontalCenter
+                                                        text: modelData.role || ""; color: "#6b7f96"; font.pixelSize: 10
+                                                        elide: Text.ElideRight; maximumLineCount: 1
+                                                        width: 76; horizontalAlignment: Text.AlignHCenter
+                                                    }
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Media info
+                                ColumnLayout {
+                                    visible: detail && detail.Media && detail.Media.length > 0
+                                    Layout.fillWidth: true; spacing: 12
+                                    Text {
+                                        text: "Media Info"; color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold
+                                    }
+                                    Flow {
+                                        Layout.fillWidth: true; spacing: 8
+                                        Repeater {
+                                            model: {
+                                                if (!detail || !detail.Media) return []
+                                                var tags = []
+                                                var m = detail.Media[0]
+                                                if (m.videoResolution) tags.push({ tag: m.videoResolution, type: "video" })
+                                                if (m.videoCodec) tags.push({ tag: m.videoCodec.toUpperCase(), type: "video" })
+                                                if (m.audioCodec) tags.push({ tag: m.audioCodec.toUpperCase(), type: "audio" })
+                                                if (m.audioChannels) tags.push({ tag: m.audioChannels + " ch", type: "audio" })
+                                                if (m.Part && m.Part.length > 0 && m.Part[0].Stream) {
+                                                    var subs = []
+                                                    for (var s = 0; s < m.Part[0].Stream.length; s++) {
+                                                        var stream = m.Part[0].Stream[s]
+                                                        if (stream.streamType === 3 && stream.title)
+                                                            subs.push(stream.title)
+                                                    }
+                                                    if (subs.length > 0) tags.push({ tag: "Sub: " + subs.join(", "), type: "sub" })
+                                                }
+                                                return tags
+                                            }
+                                            delegate: Rectangle {
+                                                height: 26; radius: 6
+                                                width: tagText.implicitWidth + 16
+                                                color: modelData.type === "video" ? "#16202e" : (modelData.type === "audio" ? "#1e2218" : "#1e1a22")
+                                                border.color: modelData.type === "video" ? "#2a3a50" : (modelData.type === "audio" ? "#3a4020" : "#2a2036")
+                                                border.width: 1
+                                                Text {
+                                                    id: tagText
+                                                    anchors.centerIn: parent
+                                                    text: modelData.tag; color: "#b4c4d6"; font.pixelSize: 11
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // More Like This
+                                ColumnLayout {
+                                    visible: sourceKey.length > 0
+                                    Layout.fillWidth: true; spacing: 14
+                                    Text {
+                                        text: "More Like This"
+                                        color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold
+                                    }
+                                    Flickable {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 200
+                                        contentWidth: relatedRow.implicitWidth; contentHeight: 200
+                                        clip: true; interactive: true
+                                        Row {
+                                            id: relatedRow; spacing: 16
+                                            Repeater {
+                                                model: {
+                                                    if (!sourceKey) return []
+                                                    for (var i = 0; i < appWindow.hubData.length; i++) {
+                                                        var hub = appWindow.hubData[i]
+                                                        if (hub.title && hub.title.toLowerCase().includes(sourceKey.toLowerCase()))
+                                                            return hub.items || []
+                                                    }
+                                                    return []
+                                                }
+                                                delegate: posterCardDelegate
                                             }
                                         }
                                     }
@@ -900,7 +1144,7 @@ ApplicationWindow {
                         }
                     }
                 }
+                }
             }
         }
     }
-}

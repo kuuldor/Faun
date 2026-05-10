@@ -27,6 +27,7 @@ class AppContext : public QObject {
     Q_PROPERTY(QString serversJson READ serversJson WRITE setServersJson NOTIFY serversJsonChanged)
     Q_PROPERTY(QString sectionsJson READ sectionsJson WRITE setSectionsJson NOTIFY sectionsJsonChanged)
     Q_PROPERTY(QString sectionContentsJson READ sectionContentsJson WRITE setSectionContentsJson NOTIFY sectionContentsJsonChanged)
+    Q_PROPERTY(QString itemDetailJson READ itemDetailJson WRITE setItemDetailJson NOTIFY itemDetailJsonChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -42,6 +43,7 @@ public:
     QString serversJson() const { return m_serversJson; }
     QString sectionsJson() const { return m_sectionsJson; }
     QString sectionContentsJson() const { return m_sectionContentsJson; }
+    QString itemDetailJson() const { return m_itemDetailJson; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -54,6 +56,7 @@ public:
     void setServersJson(const QString &v);
     void setSectionsJson(const QString &v);
     void setSectionContentsJson(const QString &v);
+    void setItemDetailJson(const QString &v);
 
     Q_INVOKABLE void startDeviceLogin();
     Q_INVOKABLE void trySavedAuth();
@@ -61,6 +64,7 @@ public:
     Q_INVOKABLE void refreshHubs();
     Q_INVOKABLE void refreshSections();
     Q_INVOKABLE void browseSection(const QString &sectionKey);
+    Q_INVOKABLE void showItemDetail(const QString &ratingKey);
     Q_INVOKABLE QString sectionDataJson(const QString &sectionKey) const;
     Q_INVOKABLE void fetchServers();
     Q_INVOKABLE void selectHub(int hubIndex);
@@ -77,6 +81,7 @@ signals:
     void serversJsonChanged();
     void sectionsJsonChanged();
     void sectionContentsJsonChanged();
+    void itemDetailJsonChanged();
 
 private:
     void autoSelectServer(const QVector<MediaServer> &servers);
@@ -92,6 +97,7 @@ private:
     QString m_serversJson{"[]"};
     QString m_sectionsJson{"[]"};
     QString m_sectionContentsJson{"[]"};
+    QString m_itemDetailJson{"{}"};
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;

@@ -25,6 +25,7 @@ void AppContext::setServerName(const QString &v) { if (m_serverName != v) { m_se
 void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_serversJson = v; emit serversJsonChanged(); } }
 void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { m_sectionsJson = v; emit sectionsJsonChanged(); } }
 void AppContext::setSectionContentsJson(const QString &v) { if (m_sectionContentsJson != v) { m_sectionContentsJson = v; emit sectionContentsJsonChanged(); } }
+void AppContext::setItemDetailJson(const QString &v) { if (m_itemDetailJson != v) { m_itemDetailJson = v; emit itemDetailJsonChanged(); } }
 
 void AppContext::trySavedAuth() {
     if (m_authToken.isEmpty()) {
@@ -155,6 +156,14 @@ void AppContext::browseSection(const QString &sectionKey) {
             m_sectionCache[sectionKey] = contents;
             setSectionContentsJson(QString::fromUtf8(QJsonDocument(contents).toJson(QJsonDocument::Compact)));
         }
+    });
+}
+
+void AppContext::showItemDetail(const QString &ratingKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this](bool ok, const QString &, const QJsonArray &metadata) {
+        if (ok && !metadata.isEmpty())
+            setItemDetailJson(QString::fromUtf8(QJsonDocument(metadata.first().toObject()).toJson(QJsonDocument::Compact)));
     });
 }
 
