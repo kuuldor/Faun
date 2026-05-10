@@ -46,13 +46,25 @@
 
 ### Item detail page
 - [x] Backdrop art background with gradient overlay
-- [x] Poster + metadata (title, tagline, year, duration, rating, genre pills)
+- [x] Poster + metadata (title, year, duration, rating, genre pills)
 - [x] Director info
 - [x] Cast & Crew rail with round photo avatars, names, roles
 - [x] Media Info section (video/audio codecs, channels, subtitles)
 - [x] Play text button + icon buttons (Watched, More)
-- [x] Summary text
+- [x] Summary text (capped at 600px max width)
 - [x] "More Like This" related items rail
+
+### TV show navigation
+- [x] Show detail page detects TV shows and fetches season children
+- [x] Seasons grid with poster cards (hover effects, clickable titles)
+- [x] Season detail page: poster, episode count, summary, episode list
+- [x] Episode list with numbered thumbnails, titles, durations, watched status
+- [x] Show name on season page is a clickable link back to show detail
+- [x] Episode click navigates to existing itemDetailPage (reuses show/movie layout)
+- [x] `PlexClient::fetchChildren` fetches `/library/metadata/{key}/children`
+- [x] Children response reads from `["MediaContainer"]["Directory"]` (Plex API seasons container)
+- [x] `AppContext::browseChildren` with per-key cache
+- [x] Three-level hierarchy: Show → Season → Episode navigation
 
 ### Poster cards
 - [x] Plex image proxy (`plexImageUrl` + `posterUrl` helpers)
@@ -60,12 +72,16 @@
 - [x] Hover effects: scale 1.05×, play button overlay, border highlight
 - [x] Shared `posterCardDelegate` component
 - [x] Rounded corners via `clip: true`
+- [x] Clickable item titles with hover underline (all 3 poster card variants)
 
 ### Navigation
 - [x] History-aware replace-based navigation (no push animation)
 - [x] `historyDepth` reactive counter for back button state
 - [x] Global cross-library navigation history
 - [x] Immediate transitions (`StackView.Immediate`)
+- [x] Settings page uses replace (no push animation), full history tracking
+- [x] Status button (✓) no longer opens settings — only gear button does
+- [x] Back button refetches item detail data via cached keys
 
 ## Phase 2: libmpv integration
 

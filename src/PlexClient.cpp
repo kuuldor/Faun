@@ -194,7 +194,9 @@ void PlexClient::fetchSectionContents(QNetworkAccessManager *nam, const QString 
             return;
         }
         QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        QJsonArray metadata = doc.object()["MediaContainer"].toObject()["Metadata"].toArray();
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray metadata = container["Directory"].toArray();
+        if (metadata.isEmpty()) metadata = container["Metadata"].toArray();
         callback(true, {}, metadata);
     });
 }
@@ -215,6 +217,28 @@ void PlexClient::fetchItemDetails(QNetworkAccessManager *nam, const QString &bas
         }
         QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
         QJsonArray metadata = doc.object()["MediaContainer"].toObject()["Metadata"].toArray();
+        callback(true, {}, metadata);
+    });
+}
+
+void PlexClient::fetchChildren(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback) {
+    QString urlStr = baseUrl;
+    while (urlStr.endsWith('/')) urlStr.chop(1);
+    urlStr += "/library/metadata/" + ratingKey + "/children";
+    QUrl url(urlStr);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray metadata = container["Directory"].toArray();
+        if (metadata.isEmpty()) metadata = container["Metadata"].toArray();
         callback(true, {}, metadata);
     });
 }

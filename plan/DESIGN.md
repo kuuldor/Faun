@@ -41,21 +41,23 @@ Faun/
 - QML-visible properties via `Q_PROPERTY`:
   - `authToken`, `loginCode`, `loginStatus`, `serverUrl`, `serverName`
   - `hubDataJson`, `heroItemJson`, `serversJson`, `sectionsJson`
-  - `currentHubJson`, `sectionContentsJson`, `itemDetailJson`
+  - `currentHubJson`, `sectionContentsJson`, `itemDetailJson`, `childrenJson`
 - QML-invokable methods:
   - `trySavedAuth()` — auto-login with saved token
   - `startDeviceLogin()`, `pollDeviceLogin()` — PIN-based auth
   - `refreshHubs()`, `refreshSections()` — data fetching
   - `fetchServers()` — server discovery
   - `selectHub(int)`, `browseSection(key)`, `showItemDetail(key)` — navigation data
-  - `sectionDataJson(key)` — cached section lookup
+  - `browseChildren(key)` — fetch children (seasons/episodes)
+  - `sectionDataJson(key)`, `childrenDataJson(key)` — cached lookups
 - Owns a `QNetworkAccessManager` for HTTP requests
 - Token, server URL, and server name persisted via `QSettings`
 - Section content cached per key in `m_sectionCache`
+- Children content cached per key in `m_childrenCache`
 
 ### `PlexClient`
 - Stateless HTTP helper wrapping `QNetworkAccessManager`
-- Methods: `requestPin()`, `checkPin()`, `fetchResources()`, `fetchHubs()`, `fetchLibrarySections()`, `fetchSectionContents()`, `fetchItemDetails()`
+- Methods: `requestPin()`, `checkPin()`, `fetchResources()`, `fetchHubs()`, `fetchLibrarySections()`, `fetchSectionContents()`, `fetchItemDetails()`, `fetchChildren()`
 - All calls are async — results delivered via `std::function` callbacks
 - Handles Plex-specific headers (`X-Plex-Token`, `X-Plex-Client-Identifier`, etc.)
 
@@ -105,18 +107,18 @@ Faun/
 | Section Detail | Replace + history | Grid of all items in a library section |
 | Hub Detail | Replace + history | Grid of items in a hub |
 | Item Detail | Replace + history | Poster, backdrop, metadata, Cast & Crew, Media Info, Related |
-| Settings | Push (modal) | Server list, manual URL, token, re-auth |
+| Settings | Replace + history | Server list, manual URL, token, re-auth |
+| Season Detail | Replace + history | Season poster, episode count, episode list with thumbnails |
 
-### Item Detail Page
+### Item Detail Page (Movie)
 
 ```
 ┌──────────────────────────────────────────────┐
 │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│ Backdrop art (dimmed)
 │ ┌──────┐  Title                              │
-│ │Poster│  Tagline (italic)                   │
-│ │      │  Year • Duration • Rating • ★ score  │
-│ └──────┘  [Genre] [Genre] [Genre]            │
-│          Directed by ...                     │
+│ │Poster│  Year • Duration • Rating • ★ score  │
+│ │      │  [Genre] [Genre] [Genre]            │
+│ └──────┘  Directed by ...                    │
 │          Studio                              │
 │          [▶ Play] [✓] [⋯]                    │
 │          Summary text...                     │
@@ -134,6 +136,54 @@ Faun/
 └──────────────────────────────────────────────┘
 ```
 
+### Item Detail Page (TV Show)
+
+```
+┌──────────────────────────────────────────────┐
+│ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│ Backdrop art (dimmed)
+│ ┌──────┐  Title                              │
+│ │Poster│  Year • Duration • Rating • ★ score  │
+│ │      │  [Genre] [Genre] [Genre]            │
+│ └──────┘  Directed by ...                    │
+│          Studio                              │
+│          [▶ Play] [✓] [⋯]                    │
+│          Summary text...                     │
+│                                              │
+│ Cast & Crew ─────────────────────────────────│
+│ [photo] [photo] [photo] [photo] →            │
+│                                              │
+│ Seasons ─────────────────────────────────────│
+│ [S1 poster] [S2 poster] [S3 poster] →        │
+│ Season 1    Season 2    Season 3             │
+│                                              │
+│ Media Info ──────────────────────────────────│
+│ [1080p] [H264] [AAC] [5.1 ch] [Sub: English]│
+│                                              │
+│ More Like This ──────────────────────────────│
+│ [poster] [poster] [poster] →                 │
+└──────────────────────────────────────────────┘
+```
+
+### Season Detail Page
+
+```
+┌──────────────────────────────────────────────┐
+│ Show Name (clickable link)                    │
+│ Season 1                                      │
+│ ┌─────────┐  10 episodes                      │
+│ │Season   │  Summary text...                  │
+│ │Poster   │                                   │
+│ └─────────┘                                   │
+│ ───────────────────────────────────────────── │
+│ Episodes                                      │
+│                                               │
+│ 1 [thumb] Episode Title        42 min    ✓    │
+│ 2 [thumb] Episode Title        38 min    ✓    │
+│ 3 [thumb] Episode Title        45 min         │
+│ ...                                           │
+└──────────────────────────────────────────────┘
+```
+
 ### Poster Card Hover Effects
 
 - Scale up to 1.05× with spring animation
@@ -141,6 +191,7 @@ Faun/
 - Border color lightens
 - Bottom gradient for label readability
 - Shared `posterCardDelegate` component for home rails
+- Clickable item titles with hover underline and hand cursor
 
 ## AppContext → QML Contract
 
@@ -160,6 +211,7 @@ Faun/
 | `sectionContentsJson` | JSON array — items in browsed section |
 | `currentHubJson` | JSON object — hub selected via `selectHub()` |
 | `itemDetailJson` | JSON object — full metadata for selected item |
+| `childrenJson` | JSON array — children (seasons/episodes) fetched via browseChildren |
 
 ### Methods
 
@@ -174,7 +226,9 @@ Faun/
 | `selectHub(int)` | Set `currentHubJson` for hub detail |
 | `browseSection(key)` | Fetch and cache section contents |
 | `showItemDetail(key)` | Fetch full item metadata |
+| `browseChildren(key)` | Fetch children (seasons or episodes) |
 | `sectionDataJson(key)` | Return cached section data |
+| `childrenDataJson(key)` | Return cached children data |
 
 ## Data Flow
 
@@ -220,9 +274,31 @@ Left panel section click
 ```
 Poster card click
   → AppContext::showItemDetail(key)  ──→ Plex PMS /library/metadata/{key}
+  → AppContext::browseChildren(key)  ──→ Plex PMS /library/metadata/{key}/children
   ← itemDetailJson (full metadata: genres, director, cast, art, media info)
+  ← childrenJson (seasons for shows, episodes for seasons)
   ← itemDetailPage renders with backdrop, poster, Cast & Crew, Media Info
+  ← If type is "show": seasons grid displayed between Cast & Crew and Media Info
 ```
+
+### TV Show Navigation
+
+```
+Season poster click (from show's seasons grid)
+  → navigateTo("seasondetail", seasonKey)
+  → seasonDetailPage sets seasonKey → triggers onSeasonKeyChanged
+    → showItemDetail(seasonKey)     ──→ Plex PMS /library/metadata/{seasonKey}
+    → browseChildren(seasonKey)     ──→ Plex PMS /library/metadata/{seasonKey}/children
+    ← season metadata + episode list
+    ← seasonDetailPage renders poster, episode count, episode rows
+
+Episode click (from season detail)
+  → navigateTo("itemdetail", episodeKey) → reuses itemDetailPage
+  → showItemDetail + browseChildren → episode metadata + media info
+  → itemDetailPage renders backup, poster, play button, Cast & Crew, Media Info
+```
+
+Back navigation between Show → Season → Episode is tracked via `navigationHistory` with `currentHistoryEntry()` storing view + key pairs.
 
 ## QML Image Proxy
 
@@ -237,13 +313,13 @@ Auth token, server URL, and server name are saved to `QSettings` on change and l
 
 ## Navigation
 
-Uses a `StackView` with history-managed replacement (no push animation for detail pages):
+Uses a `StackView` with history-managed replacement (no push animation for all pages):
 
 - `navigationHistory` stores `{view, key}` pairs
-- `historyDepth` (reactive `int`) drives back button state
+- `historyDepth` (reactive `int`) drives back button state (dim when no history)
 - `goBack()` pops from history, re-fetches data from cache, replaces page instantly
 - `goHome()` clears history, replaces to home
-- Settings page still uses `push()` (modal overlay)
+- All pages use `replace()` with `StackView.Immediate` — StackView depth stays at 1
 
 ## Threading Model (mpv + Qt)
 

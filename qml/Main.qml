@@ -115,6 +115,14 @@ ApplicationWindow {
                 anchors.left: parent.left; anchors.right: parent.right
                 text: modelData.title || ""; color: "#b8c4d2"; font.pixelSize: 12
                 elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
+                font.underline: pcdHover.hovered
+                HoverHandler { id: pcdHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler {
+                    onTapped: {
+                        var key = modelData.rating_key || modelData.ratingKey
+                        if (key) appWindow.navigateTo("itemdetail", key)
+                    }
+                }
             }
         }
     }
@@ -128,7 +136,11 @@ ApplicationWindow {
         if (!item) return { view: "home" }
         if (item.objectName === "sectionDetailPage") return { view: "sectiondetail", key: item.sectionKey }
         if (item.objectName === "hubDetailPage") return { view: "hubdetail", key: item.hubIndex }
-        if (item.objectName === "itemDetailPage") return { view: "itemdetail" }
+        if (item.objectName === "itemDetailPage") {
+            var d = item.detail
+            return { view: "itemdetail", key: d ? (d.ratingKey || d.key || "") : "" }
+        }
+        if (item.objectName === "seasonDetailPage") return { view: "seasondetail", key: item.seasonKey }
         return { view: "home" }
     }
 
@@ -148,6 +160,11 @@ ApplicationWindow {
             } else if (entry.view === "hubdetail") {
                 appState.selectHub(entry.key)
                 stackView.replace(null, hubDetailPage, { hubIndex: entry.key }, StackView.Immediate)
+            } else if (entry.view === "itemdetail") {
+                if (entry.key) appState.showItemDetail(entry.key)
+                stackView.replace(null, itemDetailPage, {}, StackView.Immediate)
+            } else if (entry.view === "seasondetail") {
+                stackView.replace(null, seasonDetailPage, { seasonKey: entry.key }, StackView.Immediate)
             } else {
                 stackView.replace(null, homePage, {}, StackView.Immediate)
             }
@@ -159,7 +176,9 @@ ApplicationWindow {
     function navigateTo(view, key) {
         if (view === "settings") {
             appState.fetchServers()
-            stackView.push(settingsPage)
+            navigationHistory.push(currentHistoryEntry())
+            updateHistoryDepth()
+            stackView.replace(null, settingsPage, {}, StackView.Immediate)
         } else if (view === "sectiondetail") {
             navigationHistory.push(currentHistoryEntry())
             updateHistoryDepth()
@@ -174,7 +193,12 @@ ApplicationWindow {
             navigationHistory.push(currentHistoryEntry())
             updateHistoryDepth()
             appState.showItemDetail(key)
+            appState.browseChildren(key)
             stackView.replace(null, itemDetailPage, {}, StackView.Immediate)
+        } else if (view === "seasondetail") {
+            navigationHistory.push(currentHistoryEntry())
+            updateHistoryDepth()
+            stackView.replace(null, seasonDetailPage, { seasonKey: key }, StackView.Immediate)
         }
     }
 
@@ -297,8 +321,7 @@ ApplicationWindow {
                     MouseArea {
                         anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (appWindow.isAuthenticated) appWindow.navigateTo("settings")
-                            else appState.startDeviceLogin()
+                            if (!appWindow.isAuthenticated) appState.startDeviceLogin()
                         }
                     }
                     Text {
@@ -705,6 +728,11 @@ ApplicationWindow {
                                                 text: modelData.title || ""; color: "#dbe3ed"; font.pixelSize: 13
                                                 elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
                                                 width: parent.width
+                                                font.underline: secThHover.hovered
+                                                HoverHandler { id: secThHover; cursorShape: Qt.PointingHandCursor }
+                                                TapHandler {
+                                                    onTapped: appWindow.navigateTo("itemdetail", modelData.ratingKey)
+                                                }
                                             }
                                             Text {
                                                 text: appWindow.formatDuration(modelData.duration || modelData.durationMs)
@@ -814,6 +842,11 @@ ApplicationWindow {
                                                 text: modelData.title || ""; color: "#dbe3ed"; font.pixelSize: 13
                                                 elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
                                                 width: parent.width
+                                                font.underline: hubThHover.hovered
+                                                HoverHandler { id: hubThHover; cursorShape: Qt.PointingHandCursor }
+                                                TapHandler {
+                                                    onTapped: appWindow.navigateTo("itemdetail", modelData.rating_key)
+                                                }
                                             }
                                             Text {
                                                 text: appWindow.formatDuration(modelData.duration_ms)
@@ -835,7 +868,25 @@ ApplicationWindow {
                         property var detail: {
                             try { return JSON.parse(appState.itemDetailJson) } catch (e) { return null }
                         }
+                        property var children: {
+                            try { return JSON.parse(appState.childrenJson) } catch (e) { return [] }
+                        }
                         property string sourceKey: ""
+
+                        Component.onCompleted: {
+                            if (detail && detail.type && (detail.type === "show" || detail.type === 2) && detail.ratingKey) {
+                                appState.browseChildren(detail.ratingKey)
+                            }
+                        }
+
+                        Connections {
+                            target: appState
+                            function onItemDetailJsonChanged() {
+                                if (detail && detail.type && (detail.type === "show" || detail.type === 2) && detail.ratingKey) {
+                                    appState.browseChildren(detail.ratingKey)
+                                }
+                            }
+                        }
 
                         Item {
                             id: backdropLayer
@@ -894,12 +945,6 @@ ApplicationWindow {
                                             text: detail ? detail.title : ""
                                             color: "#f2f5f9"; font.pixelSize: 28; font.weight: Font.DemiBold
                                             Layout.fillWidth: true; wrapMode: Text.WordWrap
-                                        }
-
-                                        Text {
-                                            visible: detail && detail.tagline && detail.tagline.length > 0
-                                            text: detail ? detail.tagline : ""
-                                            color: "#7b8fa3"; font.pixelSize: 13; font.italic: true
                                         }
 
                                         Text {
@@ -1066,12 +1111,67 @@ ApplicationWindow {
                                     }
                                 }
 
+                                // Seasons
+                                ColumnLayout {
+                                    visible: detail && detail.type && (detail.type === "show" || detail.type === 2) && children.length > 0
+                                    Layout.fillWidth: true; spacing: 12
+                                    Text {
+                                        text: "Seasons"; color: "#eef2f7"; font.pixelSize: 22; font.weight: Font.DemiBold
+                                    }
+                                    Flickable {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 210
+                                        contentWidth: seasonsRow.implicitWidth; contentHeight: 210
+                                        clip: true; interactive: true
+                                        Row {
+                                            id: seasonsRow; spacing: 16
+                                            Repeater {
+                                                model: children
+                                                delegate: Item {
+                                                    width: 140; height: 200
+                                                    Rectangle {
+                                                        id: seasonCard
+                                                        anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter
+                                                        width: 140; height: 190; radius: 14; color: "#1a2331"
+                                                        border.color: seasonHover.hovered ? "#4a6580" : "#2a3545"; border.width: 1; clip: true
+                                                        scale: seasonHover.hovered ? 1.05 : 1.0
+                                                        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+                                                        Behavior on border.color { ColorAnimation { duration: 200 } }
+                                                        Image {
+                                                            anchors.fill: parent
+                                                            source: modelData.thumb ? plexImageUrl(modelData.thumb, 280, 380) : ""
+                                                            fillMode: Image.PreserveAspectCrop
+                                                        }
+                                                        HoverHandler { id: seasonHover }
+                                                        MouseArea {
+                                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: appWindow.navigateTo("seasondetail", modelData.ratingKey)
+                                                        }
+                                                    }
+                                                    Text {
+                                                        anchors.top: seasonCard.bottom; anchors.topMargin: 6
+                                                        anchors.left: parent.left; anchors.right: parent.right
+                                                        text: modelData.title || modelData.tag || ""
+                                                        color: "#b8c4d2"; font.pixelSize: 12
+                                                        elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        font.underline: snThHover.hovered
+                                                        HoverHandler { id: snThHover; cursorShape: Qt.PointingHandCursor }
+                                                        TapHandler {
+                                                            onTapped: appWindow.navigateTo("seasondetail", modelData.ratingKey)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // Media info
                                 ColumnLayout {
                                     visible: detail && detail.Media && detail.Media.length > 0
                                     Layout.fillWidth: true; spacing: 12
                                     Text {
-                                        text: "Media Info"; color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold
+                                        text: "Media Info"; color: "#eef2f7"; font.pixelSize: 22; font.weight: Font.DemiBold
                                     }
                                     Flow {
                                         Layout.fillWidth: true; spacing: 8
@@ -1117,7 +1217,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true; spacing: 14
                                     Text {
                                         text: "More Like This"
-                                        color: "#eef2f7"; font.pixelSize: 18; font.weight: Font.DemiBold
+                                        color: "#eef2f7"; font.pixelSize: 22; font.weight: Font.DemiBold
                                     }
                                     Flickable {
                                         Layout.fillWidth: true; Layout.preferredHeight: 200
@@ -1144,7 +1244,279 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                Component {
+                    id: seasonDetailPage
+                    Item {
+                        objectName: "seasonDetailPage"
+
+                        property var seasonDetail: {
+                            try { return JSON.parse(appState.itemDetailJson) } catch (e) { return null }
+                        }
+                        property var episodes: {
+                            try { return JSON.parse(appState.childrenJson) } catch (e) { return [] }
+                        }
+                        property string seasonKey: ""
+                        property string sourceKey: ""
+
+                        onSeasonKeyChanged: {
+                            if (seasonKey) {
+                                appState.showItemDetail(seasonKey)
+                                appState.browseChildren(seasonKey)
+                            }
+                        }
+                        onSeasonDetailChanged: {
+                            if (seasonDetail && seasonDetail.parentRatingKey && sourceKey.length === 0) {
+                                sourceKey = seasonDetail.parentTitle || ""
+                            }
+                        }
+
+                        Flickable {
+                            width: parent.width; height: parent.height
+                            contentWidth: width; contentHeight: seasonColumn.implicitHeight + 40
+                            clip: true
+
+                            ColumnLayout {
+                                id: seasonColumn
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 28
+                                anchors.top: parent.top; anchors.topMargin: 24; spacing: 20
+
+                                Text {
+                                    text: seasonDetail ? seasonDetail.parentTitle || "" : ""
+                                    color: "#6b7f96"; font.pixelSize: 16
+                                    visible: text.length > 0
+                                    font.underline: snLinkHover.hovered
+                                    HoverHandler { id: snLinkHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { onTapped: { if (seasonDetail && seasonDetail.parentRatingKey) appWindow.navigateTo("itemdetail", seasonDetail.parentRatingKey) } }
+                                }
+                                Text {
+                                    text: seasonDetail ? seasonDetail.title || "" : "Loading..."
+                                    color: "#eef2f7"; font.pixelSize: 28; font.weight: Font.DemiBold
+                                }
+
+                                RowLayout {
+                                    visible: seasonDetail != null; spacing: 24; Layout.fillWidth: true
+                                    Rectangle {
+                                        width: 160; height: 240; radius: 14; color: "#1a2331"
+                                        border.color: "#2a3545"; border.width: 1; clip: true
+                                        Image {
+                                            anchors.fill: parent
+                                            source: seasonDetail && seasonDetail.thumb ? plexImageUrl(seasonDetail.thumb, 320, 480) : ""
+                                            fillMode: Image.PreserveAspectCrop
+                                        }
+                                    }
+                                    ColumnLayout { spacing: 8
+                                        Text {
+                                            text: seasonDetail ? (seasonDetail.leafCount || 0) + " episodes" : ""
+                                            color: "#9fb0c4"; font.pixelSize: 16
+                                        }
+                                        Text {
+                                            visible: seasonDetail && seasonDetail.summary && seasonDetail.summary.length > 0
+                                            text: seasonDetail ? seasonDetail.summary : ""
+                                            color: "#8b9bb5"; font.pixelSize: 15; wrapMode: Text.WordWrap
+                                            Layout.maximumWidth: 500; Layout.fillWidth: true; maximumLineCount: 4; elide: Text.ElideRight
+                                        }
+                                        Item { Layout.fillHeight: true }
+                                    }
+                                }
+
+                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
+
+                                Text {
+                                    text: "Episodes"; color: "#eef2f7"; font.pixelSize: 22; font.weight: Font.DemiBold
+                                }
+
+                                Repeater {
+                                    model: episodes
+                                    delegate: Rectangle {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 90; radius: 10
+                                        color: epHover.hovered ? "#1a2430" : "transparent"
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.margins: 10; spacing: 14
+                                            Text {
+                                                text: modelData.index || ""; color: "#6b7f96"; font.pixelSize: 18
+                                                Layout.preferredWidth: 28; horizontalAlignment: Text.AlignRight
+                                            }
+                                            Rectangle {
+                                                width: 100; height: 60; radius: 8; color: "#0f1621"; clip: true
+                                                Image {
+                                                    anchors.fill: parent
+                                                    source: modelData.thumb ? plexImageUrl(modelData.thumb, 200, 120) : ""
+                                                    fillMode: Image.PreserveAspectCrop
+                                                }
+                                            }
+                                            ColumnLayout { spacing: 4; Layout.fillWidth: true
+                                                Text {
+                                                    text: modelData.title || ""; color: "#dbe3ed"; font.pixelSize: 15
+                                                    elide: Text.ElideRight; maximumLineCount: 1; Layout.fillWidth: true
+                                                    font.underline: epThHover.hovered
+                                                    HoverHandler { id: epThHover; cursorShape: Qt.PointingHandCursor }
+                                                    TapHandler {
+                                                        onTapped: appWindow.navigateTo("itemdetail", modelData.ratingKey)
+                                                    }
+                                                }
+                                                RowLayout { spacing: 12
+                                                    Text {
+                                                        text: appWindow.formatDuration(modelData.duration)
+                                                        color: "#6b7f96"; font.pixelSize: 12; visible: modelData.duration > 0
+                                                    }
+                                                    Text {
+                                                        visible: modelData.viewCount > 0
+                                                        text: "\u2713"; color: "#7eb87e"; font.pixelSize: 12
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        HoverHandler { id: epHover }
+                                        MouseArea {
+                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: appWindow.navigateTo("itemdetail", modelData.ratingKey)
+                                        }
+                                    }
+                                }
+
+                                Item { Layout.preferredHeight: 24 }
+                            }
+                        }
+                    }
+                }
+
+                Component {
+                    id: settingsPage
+                    Rectangle {
+                        anchors.fill: parent; color: "transparent"
+
+                        Flickable {
+                            anchors.fill: parent; contentWidth: width; contentHeight: settingsColumn.implicitHeight + 40
+                            clip: true
+
+                            ColumnLayout {
+                                id: settingsColumn
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 24
+                                anchors.top: parent.top; anchors.topMargin: 20; spacing: 20
+
+                                Text {
+                                    text: "Settings"; color: "#eef2f7"; font.pixelSize: 28; font.weight: Font.DemiBold
+                                }
+
+                                ColumnLayout { spacing: 12
+                                    Text { text: "Account"; color: "#eef2f7"; font.pixelSize: 22; font.weight: Font.DemiBold }
+                                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
+                                    Text {
+                                        text: "Status: " + appState.loginStatus
+                                        color: appWindow.isAuthenticated ? "#7eb87e" : "#9fb0c4"; font.pixelSize: 16
+                                    }
+                                    Rectangle {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 40; radius: 10; color: "#0f1621"
+                                        border.color: "#243041"; border.width: 1
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.margins: 12; spacing: 10
+                                            Text { text: "Token:"; color: "#9fb0c4"; font.pixelSize: 15 }
+                                            Text {
+                                                text: appState.authToken.length > 0 ? appState.authToken.substring(0, 20) + "..." : "\u2014"
+                                                color: "#e6edf6"; font.pixelSize: 15
+                                                Layout.fillWidth: true; elide: Text.ElideMiddle
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 100; height: 32; radius: 8; color: "#1c2633"
+                                        border.color: "#2c3949"; border.width: 1
+                                        MouseArea {
+                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: appState.startDeviceLogin()
+                                        }
+                                        Text { anchors.centerIn: parent; text: "Re-auth"; color: "#dfe6ef"; font.pixelSize: 14 }
+                                    }
+                                }
+
+                                ColumnLayout { spacing: 12
+                                    Text { text: "Servers"; color: "#eef2f7"; font.pixelSize: 22; font.weight: Font.DemiBold }
+                                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
+                                    RowLayout { spacing: 12
+                                        TextField {
+                                            id: manualServerField
+                                            Layout.fillWidth: true
+                                            text: appState.serverUrl
+                                            placeholderText: "http://host:32400"
+                                            onEditingFinished: appState.serverUrl = text
+                                            background: Rectangle {
+                                                radius: 8; color: "#101720"; border.color: "#273244"; border.width: 1
+                                            }
+                                            color: "#dbe3ed"; font.pixelSize: 15; padding: 10
+                                        }
+                                        Rectangle {
+                                            width: 90; height: 36; radius: 8; color: "#f1b66a"
+                                            MouseArea {
+                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (manualServerField.text.length > 0) {
+                                                        appState.serverUrl = manualServerField.text
+                                                        appState.refreshHubs()
+                                                        goBack()
+                                                    }
+                                                }
+                                            }
+                                            Text {
+                                                anchors.centerIn: parent; text: "Connect"; color: "#1d1406"
+                                                font.pixelSize: 14; font.weight: Font.DemiBold
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 110; height: 32; radius: 8; color: "#1c2633"
+                                        border.color: "#2c3949"; border.width: 1
+                                        MouseArea {
+                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: appState.fetchServers()
+                                        }
+                                        Text { anchors.centerIn: parent; text: "Refresh list"; color: "#dfe6ef"; font.pixelSize: 14 }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 6
+                                        visible: appWindow.serverList.length > 0
+                                        Repeater {
+                                            model: appWindow.serverList
+                                            delegate: Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 48; radius: 10
+                                                color: appState.serverUrl === modelData.uri ? "#1a2d3d" : "#0f1621"
+                                                border.color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#243041"; border.width: 1
+                                                RowLayout {
+                                                    anchors.fill: parent; anchors.margins: 12; spacing: 12
+                                                    ColumnLayout { spacing: 2
+                                                        Text { text: modelData.name; color: "#e6edf6"; font.pixelSize: 15; font.weight: Font.DemiBold }
+                                                        Text { text: modelData.uri; color: "#6b7f96"; font.pixelSize: 13; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                                                    }
+                                                    Item { Layout.fillWidth: true }
+                                                    Rectangle {
+                                                        width: 70; height: 28; radius: 8
+                                                        color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#f1b66a"
+                                                        MouseArea {
+                                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: {
+                                                                appState.serverUrl = modelData.uri
+                                                                appState.serverName = modelData.name
+                                                                appState.refreshHubs()
+                                                                goBack()
+                                                            }
+                                                        }
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: appState.serverUrl === modelData.uri ? "Selected" : "Connect"
+                                                            color: appState.serverUrl === modelData.uri ? "#c0d0e6" : "#1d1406"
+                                                            font.pixelSize: 13; font.weight: Font.DemiBold
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+}

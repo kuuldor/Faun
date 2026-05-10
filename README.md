@@ -14,6 +14,8 @@ A cross-platform C++ + Qt6 client for Plex Media Server, using libmpv for playba
 - Library sections populated from Plex server
 - Section and hub detail grids with poster art
 - Item detail page with backdrop art, Cast & Crew, Media Info, and related items
+- TV show support: seasons grid on show page, season detail with episode list
+- Clickable item titles with hover underline (all poster card variants)
 
 ### UI
 - Plex Web-style layout: top toolbar, collapsible left panel, dark theme

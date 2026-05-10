@@ -28,6 +28,7 @@ class AppContext : public QObject {
     Q_PROPERTY(QString sectionsJson READ sectionsJson WRITE setSectionsJson NOTIFY sectionsJsonChanged)
     Q_PROPERTY(QString sectionContentsJson READ sectionContentsJson WRITE setSectionContentsJson NOTIFY sectionContentsJsonChanged)
     Q_PROPERTY(QString itemDetailJson READ itemDetailJson WRITE setItemDetailJson NOTIFY itemDetailJsonChanged)
+    Q_PROPERTY(QString childrenJson READ childrenJson WRITE setChildrenJson NOTIFY childrenJsonChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -44,6 +45,7 @@ public:
     QString sectionsJson() const { return m_sectionsJson; }
     QString sectionContentsJson() const { return m_sectionContentsJson; }
     QString itemDetailJson() const { return m_itemDetailJson; }
+    QString childrenJson() const { return m_childrenJson; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -57,6 +59,7 @@ public:
     void setSectionsJson(const QString &v);
     void setSectionContentsJson(const QString &v);
     void setItemDetailJson(const QString &v);
+    void setChildrenJson(const QString &v);
 
     Q_INVOKABLE void startDeviceLogin();
     Q_INVOKABLE void trySavedAuth();
@@ -65,6 +68,8 @@ public:
     Q_INVOKABLE void refreshSections();
     Q_INVOKABLE void browseSection(const QString &sectionKey);
     Q_INVOKABLE void showItemDetail(const QString &ratingKey);
+    Q_INVOKABLE void browseChildren(const QString &ratingKey);
+    Q_INVOKABLE QString childrenDataJson(const QString &key) const;
     Q_INVOKABLE QString sectionDataJson(const QString &sectionKey) const;
     Q_INVOKABLE void fetchServers();
     Q_INVOKABLE void selectHub(int hubIndex);
@@ -82,6 +87,7 @@ signals:
     void sectionsJsonChanged();
     void sectionContentsJsonChanged();
     void itemDetailJsonChanged();
+    void childrenJsonChanged();
 
 private:
     void autoSelectServer(const QVector<MediaServer> &servers);
@@ -98,6 +104,7 @@ private:
     QString m_sectionsJson{"[]"};
     QString m_sectionContentsJson{"[]"};
     QString m_itemDetailJson{"{}"};
+    QString m_childrenJson{"[]"};
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;
@@ -105,4 +112,5 @@ private:
     PlexClient *m_client;
     QVector<HubInfo> m_hubs;
     QMap<QString, QJsonArray> m_sectionCache;
+    QMap<QString, QJsonArray> m_childrenCache;
 };

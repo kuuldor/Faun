@@ -26,6 +26,7 @@ void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_
 void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { m_sectionsJson = v; emit sectionsJsonChanged(); } }
 void AppContext::setSectionContentsJson(const QString &v) { if (m_sectionContentsJson != v) { m_sectionContentsJson = v; emit sectionContentsJsonChanged(); } }
 void AppContext::setItemDetailJson(const QString &v) { if (m_itemDetailJson != v) { m_itemDetailJson = v; emit itemDetailJsonChanged(); } }
+void AppContext::setChildrenJson(const QString &v) { if (m_childrenJson != v) { m_childrenJson = v; emit childrenJsonChanged(); } }
 
 void AppContext::trySavedAuth() {
     if (m_authToken.isEmpty()) {
@@ -165,6 +166,22 @@ void AppContext::showItemDetail(const QString &ratingKey) {
         if (ok && !metadata.isEmpty())
             setItemDetailJson(QString::fromUtf8(QJsonDocument(metadata.first().toObject()).toJson(QJsonDocument::Compact)));
     });
+}
+
+void AppContext::browseChildren(const QString &ratingKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey](bool ok, const QString &, const QJsonArray &children) {
+        if (ok) {
+            m_childrenCache[ratingKey] = children;
+            setChildrenJson(QString::fromUtf8(QJsonDocument(children).toJson(QJsonDocument::Compact)));
+        }
+    });
+}
+
+QString AppContext::childrenDataJson(const QString &key) const {
+    if (m_childrenCache.contains(key))
+        return QString::fromUtf8(QJsonDocument(m_childrenCache[key]).toJson(QJsonDocument::Compact));
+    return "[]";
 }
 
 QString AppContext::sectionDataJson(const QString &sectionKey) const {
