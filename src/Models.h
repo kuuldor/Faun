@@ -42,6 +42,7 @@ struct MediaItem {
     Q_PROPERTY(qint64 durationMs MEMBER durationMs)
     Q_PROPERTY(QString thumb MEMBER thumb)
     Q_PROPERTY(QString art MEMBER art)
+    Q_PROPERTY(QString grandparentThumb MEMBER grandparentThumb)
     Q_PROPERTY(QString mediaType MEMBER mediaType)
     Q_PROPERTY(int seasonNumber MEMBER seasonNumber)
     Q_PROPERTY(int episodeNumber MEMBER episodeNumber)
@@ -56,6 +57,7 @@ public:
     qint64 durationMs = 0;
     QString thumb;
     QString art;
+    QString grandparentThumb;
     QString mediaType;
     int seasonNumber = 0;
     int episodeNumber = 0;
@@ -71,6 +73,7 @@ public:
         if (durationMs) obj["duration_ms"] = durationMs;
         if (!thumb.isEmpty()) obj["thumb"] = thumb;
         if (!art.isEmpty()) obj["art"] = art;
+        if (!grandparentThumb.isEmpty()) obj["grandparent_thumb"] = grandparentThumb;
         obj["media_type"] = mediaType;
         if (seasonNumber) obj["season_number"] = seasonNumber;
         if (episodeNumber) obj["episode_number"] = episodeNumber;
@@ -88,6 +91,7 @@ public:
         item.durationMs = static_cast<qint64>(obj["duration"].toDouble());
         item.thumb = obj["thumb"].toString();
         item.art = obj["art"].toString();
+        item.grandparentThumb = obj["grandparentThumb"].toString();
         item.mediaType = obj["type"].toString();
         item.seasonNumber = obj["parentIndex"].toInt();
         item.episodeNumber = obj["index"].toInt();

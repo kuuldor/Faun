@@ -45,6 +45,11 @@ ApplicationWindow {
     property bool isAuthenticated: appState.authToken.length > 0
     property bool leftPanelOpen: true
     property var navigationHistory: []
+    property int historyDepth: 0
+
+    function updateHistoryDepth() {
+        historyDepth = navigationHistory.length
+    }
 
     function currentHistoryEntry() {
         var item = stackView.currentItem
@@ -56,18 +61,20 @@ ApplicationWindow {
 
     function goHome() {
         navigationHistory = []
+        updateHistoryDepth()
         stackView.replace(null, homePage, {}, StackView.Immediate)
     }
 
     function goBack() {
         if (navigationHistory.length > 0) {
             var entry = navigationHistory.pop()
+            updateHistoryDepth()
             if (entry.view === "sectiondetail") {
                 appState.browseSection(entry.key)
                 stackView.replace(null, sectionDetailPage, { sectionKey: entry.key }, StackView.Immediate)
             } else if (entry.view === "hubdetail") {
                 appState.selectHub(entry.key)
-                stackView.replace(null, hubDetailPage, {}, StackView.Immediate)
+                stackView.replace(null, hubDetailPage, { hubIndex: entry.key }, StackView.Immediate)
             } else {
                 stackView.replace(null, homePage, {}, StackView.Immediate)
             }
@@ -82,10 +89,12 @@ ApplicationWindow {
             stackView.push(settingsPage)
         } else if (view === "sectiondetail") {
             navigationHistory.push(currentHistoryEntry())
+            updateHistoryDepth()
             appState.browseSection(key)
             stackView.replace(null, sectionDetailPage, { sectionKey: key }, StackView.Immediate)
         } else if (view === "hubdetail") {
             navigationHistory.push(currentHistoryEntry())
+            updateHistoryDepth()
             appState.selectHub(key)
             stackView.replace(null, hubDetailPage, { hubIndex: key }, StackView.Immediate)
         }
@@ -97,6 +106,13 @@ ApplicationWindow {
         var dims = ""
         if (width > 0 || height > 0) dims = "&width=" + width + "&height=" + height
         return base + "/photo/:/transcode?url=" + encodeURIComponent(path) + dims + "&X-Plex-Token=" + encodeURIComponent(appState.authToken)
+    }
+
+    function posterUrl(item) {
+        var path = ""
+        if (item.grandparent_thumb && item.grandparent_thumb.length > 0) path = item.grandparent_thumb
+        else if (item.thumb && item.thumb.length > 0) path = item.thumb
+        return plexImageUrl(path, 240, 360)
     }
 
     function formatDuration(ms) {
@@ -152,11 +168,14 @@ ApplicationWindow {
 
                 Rectangle {
                     width: 36; height: 36; radius: 8
-                    color: (navigationHistory.length > 0 || stackView.depth > 1) ? "#1c2633" : "transparent"
-                    visible: navigationHistory.length > 0 || stackView.depth > 1
+                    color: (historyDepth > 0 || stackView.depth > 1) ? "#1c2633" : "#0f131a"
+                    opacity: (historyDepth > 0 || stackView.depth > 1) ? 1.0 : 0.4
                     MouseArea {
                         anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: appWindow.goBack()
+                        onClicked: {
+                            if (historyDepth > 0 || stackView.depth > 1)
+                                appWindow.goBack()
+                        }
                     }
                     Text {
                         anchors.centerIn: parent; text: "◂"; color: "#dfe6ef"; font.pixelSize: 16
@@ -498,7 +517,7 @@ ApplicationWindow {
 
                                                         Image {
                                                             anchors.fill: parent
-                                                            source: plexImageUrl(modelData.thumb, 240, 360)
+                                                            source: posterUrl(modelData)
                                                             fillMode: Image.PreserveAspectCrop
                                                             visible: modelData.thumb && modelData.thumb.length > 0
                                                         }
@@ -584,7 +603,7 @@ ApplicationWindow {
 
                                             Image {
                                                 anchors.fill: parent
-                                                source: plexImageUrl(modelData.thumb, 280, 420)
+                                                source: posterUrl(modelData)
                                                 fillMode: Image.PreserveAspectCrop
                                                 visible: modelData.thumb && modelData.thumb.length > 0
                                             }
@@ -674,7 +693,7 @@ ApplicationWindow {
 
                                             Image {
                                                 anchors.fill: parent
-                                                source: plexImageUrl(modelData.thumb, 280, 420)
+                                                source: posterUrl(modelData)
                                                 fillMode: Image.PreserveAspectCrop
                                                 visible: modelData.thumb && modelData.thumb.length > 0
                                             }
