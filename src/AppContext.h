@@ -33,6 +33,8 @@ class AppContext : public QObject {
     Q_PROPERTY(QString personDetailJson READ personDetailJson WRITE setPersonDetailJson NOTIFY personDetailJsonChanged)
     Q_PROPERTY(QString personMediaJson READ personMediaJson WRITE setPersonMediaJson NOTIFY personMediaJsonChanged)
     Q_PROPERTY(double uiScale READ uiScale WRITE setUiScale NOTIFY uiScaleChanged)
+    Q_PROPERTY(QString playbackStreamUrl READ playbackStreamUrl WRITE setPlaybackStreamUrl NOTIFY playbackStreamUrlChanged)
+    Q_PROPERTY(QString playbackItemJson READ playbackItemJson WRITE setPlaybackItemJson NOTIFY playbackItemJsonChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -53,6 +55,8 @@ public:
     QString personDetailJson() const { return m_personDetailJson; }
     QString personMediaJson() const { return m_personMediaJson; }
     double uiScale() const { return m_uiScale; }
+    QString playbackStreamUrl() const { return m_playbackStreamUrl; }
+    QString playbackItemJson() const { return m_playbackItemJson; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -70,6 +74,8 @@ public:
     void setPersonDetailJson(const QString &v);
     void setPersonMediaJson(const QString &v);
     void setUiScale(double v);
+    void setPlaybackStreamUrl(const QString &v);
+    void setPlaybackItemJson(const QString &v);
 
     Q_INVOKABLE void startDeviceLogin();
     Q_INVOKABLE void trySavedAuth();
@@ -84,6 +90,8 @@ public:
     Q_INVOKABLE QString sectionDataJson(const QString &sectionKey) const;
     Q_INVOKABLE void fetchServers();
     Q_INVOKABLE void selectHub(int hubIndex);
+    Q_INVOKABLE void preparePlayback(const QString &ratingKey);
+    Q_INVOKABLE void reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs);
 
 signals:
     void authTokenChanged();
@@ -102,6 +110,8 @@ signals:
     void personDetailJsonChanged();
     void personMediaJsonChanged();
     void uiScaleChanged();
+    void playbackStreamUrlChanged();
+    void playbackItemJsonChanged();
 
 private:
     void autoSelectServer(const QVector<MediaServer> &servers);
@@ -122,6 +132,8 @@ private:
     QString m_personDetailJson{"{}"};
     QString m_personMediaJson{"[]"};
     double m_uiScale = 1.0;
+    QString m_playbackStreamUrl;
+    QString m_playbackItemJson{"{}"};
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;

@@ -1,5 +1,6 @@
 #include "AppContext.h"
 #include <QSettings>
+#include <QUrlQuery>
 #include <algorithm>
 
 AppContext::AppContext(QObject *parent)
@@ -288,4 +289,58 @@ void AppContext::autoSelectServer(const QVector<MediaServer> &servers) {
         setServerUrl(servers.first().uri);
         setServerName(servers.first().name);
     }
+}
+
+void AppContext::setPlaybackStreamUrl(const QString &v) {
+    if (m_playbackStreamUrl != v) { m_playbackStreamUrl = v; emit playbackStreamUrlChanged(); }
+}
+
+void AppContext::setPlaybackItemJson(const QString &v) {
+    if (m_playbackItemJson != v) { m_playbackItemJson = v; emit playbackItemJsonChanged(); }
+}
+
+void AppContext::preparePlayback(const QString &ratingKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    setPlaybackStreamUrl("");
+
+    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this](bool ok, const QString &, const QJsonArray &metadata) {
+        if (!ok || metadata.isEmpty()) return;
+
+        QJsonObject item = metadata.first().toObject();
+        setPlaybackItemJson(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact)));
+
+        QJsonArray media = item["Media"].toArray();
+        if (media.isEmpty()) return;
+
+        QJsonArray parts = media.first().toObject()["Part"].toArray();
+        if (parts.isEmpty()) return;
+
+        QString partKey = parts.first().toObject()["key"].toString();
+        if (partKey.isEmpty()) return;
+
+        QString base = m_serverUrl;
+        while (base.endsWith('/')) base.chop(1);
+        setPlaybackStreamUrl(base + partKey + "?X-Plex-Token=" + m_authToken);
+    });
+}
+
+void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+
+    QString base = m_serverUrl;
+    while (base.endsWith('/')) base.chop(1);
+
+    QUrl url(base + "/:/timeline");
+    QUrlQuery query;
+    query.addQueryItem("state", state);
+    query.addQueryItem("time", QString::number(timeMs));
+    query.addQueryItem("duration", QString::number(durationMs));
+    query.addQueryItem("X-Plex-Token", m_authToken);
+    url.setQuery(query);
+
+    QNetworkRequest req(url);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+
+    auto *reply = m_nam->post(req, QByteArray());
+    connect(reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
 }

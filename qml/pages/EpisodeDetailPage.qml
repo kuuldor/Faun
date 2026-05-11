@@ -78,7 +78,7 @@ Item {
                     if (dur) parts.push(dur)
                     return parts.join("  •  ")
                 }
-                onPlayClicked: function(key) { console.log("Play", key) }
+                onPlayClicked: function(key) { appState.preparePlayback(key) }
                 onWatchedClicked: function(key) { console.log("Watched", key) }
             }
 

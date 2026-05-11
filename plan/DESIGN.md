@@ -95,7 +95,13 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 ### `VideoSurface`
 - C++ `QQuickFramebufferObject` subclass
 - Registered as QML type `com.faun.native` 1.0 `VideoSurface`
-- Renderer creates an OpenGL FBO — stub (no mpv wiring)
+- mpv handle created on construction, initialized with `vo=libmpv`, `gpu-api=vulkan`, `hwdec=auto-safe`
+- Renderer creates OpenGL FBO, renders mpv frames via `mpv_render_context_render()`
+- Q_PROPERTY: `source` (QUrl), `duration` (qint64), `position` (qint64), `playing` (bool), `volume` (int)
+- Q_INVOKABLE: `mpvPlay`, `mpvPause`, `mpvStop`, `mpvSeek(ms)`, `mpvSetVolume(vol)`, `mpvSkipBack(ms)`, `mpvSkipForward(ms)`
+- mpv property observation (duration, time-pos, pause, volume) via Q_INVOKABLE `onMpvEvents()` — dispatched by `mpv_set_wakeup_callback` → `QMetaObject::invokeMethod` on main thread
+- Frame-ready callback: `mpv_render_context_set_update_callback` → `QMetaObject::invokeMethod(surface, "update")` → triggers `render()`
+- Flip-Y: `mirrorVertically(false)` — mpv auto-flips for its OpenGL render API by default
 
 ## UI Layout
 
@@ -261,6 +267,31 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 └──────────────────────────────────────────────┘
 ```
 
+### Playback Overlay
+
+`PlayerOverlay.qml` — full-window overlay (z: 10 on ApplicationWindow):
+
+```
+┌──────────────────────────────────────────────────┐
+│ [▼]                                    [⛶]      │ Top bar (gradient #cc000000 → transparent)
+│                                                  │
+│              (VideoSurface area)                 │
+│                                                  │
+│ ───●──────────────────────────────────           │ Seek slider
+│                                                  │
+│ Title                          ◀◀ ⟲10 ▶⏸ ⟳30 ▶▶ ■ │
+│ Year / SxEx                                       │
+│ 0:42 / 1:30                         ⋯ 🔄 🔀 ⚙ 📖 📋 🔊 ─ │
+└──────────────────────────────────────────────────┘
+```
+
+- **Top bar**: minimize ▼ (closes player), fullscreen ⛶ (placeholder), auto-hides after 3s idle
+- **Bottom bar**: seek slider, 3-line video info (title, year/SxEx, timestamp), centered control buttons (⏮ prev placeholder, ↺10 skip back, ▶⏸ play/pause, ↻30 skip forward, ⏭ next placeholder, ■ stop/close), right menu (⋯ more, 🔄 repeat, 🔀 shuffle, ⚙ settings, 📖 chapters, 📋 playlist, 🔊 mute + volume slider — all placeholders except mute/volume)
+- Auto-hide controls after 3s idle, reappear on mouse movement
+- Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
+- Click video toggles play/pause
+- 10-second timeline reporting timer, auto-stops on pause/close
+
 ### Poster Card Hover Effects
 
 - Scale up to 1.05× with spring animation
@@ -292,6 +323,9 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 | `childrenJson` | JSON array — children (seasons/episodes) fetched via browseChildren |
 | `personDetailJson` | JSON object — local PMS person/artist detail |
 | `personMediaJson` | JSON array — local PMS person media or artist children |
+| `playbackStreamUrl` | Stream URL extracted from item's Part key + auth token |
+| `playbackItemJson` | JSON object — metadata for now-playing display (title, year, episode info) |
+| `uiScale` | UI scale factor (0.8–1.5) persisted in QSettings |
 
 ### Methods
 
@@ -310,6 +344,8 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 | `showPersonDetail(person)` | Fetch person/artist detail plus related media |
 | `sectionDataJson(key)` | Return cached section data |
 | `childrenDataJson(key)` | Return cached children data |
+| `preparePlayback(key)` | Fetch item detail, extract Part stream URL, load into VideoSurface |
+| `reportTimeline(state, timeMs, durationMs)` | POST to `/:/timeline` for Plex progress tracking |
 
 ## Data Flow
 

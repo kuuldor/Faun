@@ -105,19 +105,32 @@
 
 ## Phase 2: libmpv integration
 
-- [ ] Add libmpv to CMake (`find_package` / `pkg-config`)
-- [ ] Initialize mpv instance with OpenGL render context from `VideoSurfaceRenderer`
-- [ ] Implement `AppContext` playback methods: `loadUrl()`, `play()`, `pause()`, `seek()`
-- [ ] Connect `VideoSurfaceRenderer::render()` to `mpv_render_context_render()`
-- [ ] Frame-ready callback → `QMetaObject::invokeMethod`
-- [ ] Handle resize events — update FBO and mpv viewport
+- [x] Add libmpv to CMake (`PkgConfig::MPV`)
+- [x] `VideoSurface` (QQuickFramebufferObject) with QML properties: source, duration, position, playing, volume
+- [x] `VideoSurfaceRenderer` renders mpv frames via `mpv_render_context_render()` into OpenGL FBO
+- [x] mpv update callback → `QMetaObject::invokeMethod(surface, "update")` → triggers `render()`
+- [x] Q_INVOKABLE methods: mpvPlay, mpvPause, mpvStop, mpvSeek, mpvSetVolume, mpvSkipBack, mpvSkipForward
+- [x] mpv property observation (duration, time-pos, pause, volume) via Q_INVOKABLE `onMpvEvents()`
+- [x] mpv GPU processing: `gpu-api=vulkan` with automatic OpenGL fallback
+- [x] `setlocale(LC_NUMERIC, "C")` for mpv compatibility
+- [x] Flip-Y: `mirrorVertically(false)` — mpv auto-flips for OpenGL render API
+- [x] `preparePlayback(ratingKey)` extracts Part stream URL from item detail, loads into VideoSurface
+- [x] `reportTimeline(state, timeMs, durationMs)` POST to `/:/timeline`
 
-## Phase 3: Playback & queue
+## Phase 3: Playback UI
 
-- [ ] Add QML transport controls (play/pause, seek bar, volume)
-- [ ] Now-playing metadata display
+- [x] `PlayerOverlay` — full-window overlay with Plex Web-style two-toolbar layout
+- [x] Top bar: minimize (▼), fullscreen placeholder (⛶), gradient background
+- [x] Bottom bar: seek slider, video info (title, year/SxEx, timestamp), centered play/pause + skip buttons, right menu + volume slider/mute
+- [x] Auto-hide controls after 3s idle, reappear on mouse move/click
+- [x] Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
+- [x] 10-second timeline reporting timer (auto-stops on pause/close)
+- [x] Hero banner Play button wired to `preparePlayback`
+- [x] Detail page Play buttons wired to `preparePlayback`
+- [x] Player closes on back/home navigation, URL cleared for re-play
 - [ ] Play queue management (add, remove, reorder, auto-advance)
-- [ ] Plex timeline reporting (play, pause, stop, progress)
+- [ ] Chapter navigation
+- [ ] Audio track / subtitle track selection UI
 
 ## Phase 4: Polish & cross-platform
 

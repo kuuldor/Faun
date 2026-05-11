@@ -1,0 +1,496 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import com.faun.app 1.0
+import com.faun.native 1.0
+
+Rectangle {
+    id: playerRoot
+    anchors.fill: parent
+    color: "#000000"
+    visible: false
+
+    property string title: ""
+    property string posterUrl: ""
+    property var appState
+    property var helpers
+
+    signal closed
+
+    component PlayerControlIcon: Canvas {
+        id: iconCanvas
+        width: 20
+        height: 20
+        property string icon: ""
+        property string iconColor: "#c5c7cc"
+
+        onIconChanged: requestPaint()
+        onIconColorChanged: requestPaint()
+
+        function triangle(ctx, ax, ay, bx, by, cx, cy) {
+            ctx.beginPath()
+            ctx.moveTo(ax, ay)
+            ctx.lineTo(bx, by)
+            ctx.lineTo(cx, cy)
+            ctx.closePath()
+            ctx.fill()
+        }
+
+        function line(ctx, ax, ay, bx, by) {
+            ctx.beginPath()
+            ctx.moveTo(ax, ay)
+            ctx.lineTo(bx, by)
+            ctx.stroke()
+        }
+
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.fillStyle = iconColor
+            ctx.strokeStyle = iconColor
+            ctx.lineWidth = 2
+            ctx.lineCap = "round"
+            ctx.lineJoin = "round"
+
+            if (icon === "down") {
+                line(ctx, 5, 8, 10, 13)
+                line(ctx, 10, 13, 15, 8)
+            } else if (icon === "fullscreen") {
+                line(ctx, 4, 8, 4, 4); line(ctx, 4, 4, 8, 4)
+                line(ctx, 16, 8, 16, 4); line(ctx, 16, 4, 12, 4)
+                line(ctx, 4, 12, 4, 16); line(ctx, 4, 16, 8, 16)
+                line(ctx, 16, 12, 16, 16); line(ctx, 16, 16, 12, 16)
+            } else if (icon === "previous") {
+                ctx.fillRect(2, 4, 3, 12)
+                triangle(ctx, 17, 4, 7, 10, 17, 16)
+            } else if (icon === "next") {
+                triangle(ctx, 3, 4, 13, 10, 3, 16)
+                ctx.fillRect(15, 4, 3, 12)
+            } else if (icon === "play") {
+                triangle(ctx, 7, 4, 17, 11, 7, 18)
+            } else if (icon === "pause") {
+                ctx.fillRect(5, 4, 4, 14)
+                ctx.fillRect(13, 4, 4, 14)
+            } else if (icon === "stop") {
+                ctx.fillRect(6, 6, 9, 9)
+            } else if (icon === "replay10" || icon === "forward30") {
+                var back = icon === "replay10"
+                ctx.lineWidth = 2
+
+                if (back) {
+                    line(ctx, 13, 20, 22, 20)
+                    line(ctx, 22, 20, 22, 7)
+                    line(ctx, 22, 7, 3, 7)
+                    triangle(ctx, 3, 7, 8, 3.8, 8, 10.2)
+                } else {
+                    line(ctx, 11, 20, 2, 20)
+                    line(ctx, 2, 20, 2, 7)
+                    line(ctx, 2, 7, 21, 7)
+                    triangle(ctx, 21, 7, 16, 3.8, 16, 10.2)
+                }
+
+                ctx.font = "bold 8px sans-serif"
+                ctx.textAlign = "center"
+                ctx.textBaseline = "middle"
+                ctx.fillText(back ? "10" : "30", back ? 5 : 19, 19)
+            } else if (icon === "more") {
+                ctx.beginPath(); ctx.arc(10, 5, 1.4, 0, Math.PI * 2); ctx.fill()
+                ctx.beginPath(); ctx.arc(10, 10, 1.4, 0, Math.PI * 2); ctx.fill()
+                ctx.beginPath(); ctx.arc(10, 15, 1.4, 0, Math.PI * 2); ctx.fill()
+            } else if (icon === "repeat") {
+                line(ctx, 5, 6, 14, 6); line(ctx, 14, 6, 11, 3); line(ctx, 14, 6, 11, 9)
+                line(ctx, 15, 14, 6, 14); line(ctx, 6, 14, 9, 11); line(ctx, 6, 14, 9, 17)
+            } else if (icon === "shuffle") {
+                line(ctx, 4, 6, 8, 6); line(ctx, 8, 6, 13, 14); line(ctx, 13, 14, 17, 14)
+                line(ctx, 4, 14, 8, 14); line(ctx, 8, 14, 13, 6); line(ctx, 13, 6, 17, 6)
+                line(ctx, 15, 4, 17, 6); line(ctx, 15, 8, 17, 6)
+                line(ctx, 15, 12, 17, 14); line(ctx, 15, 16, 17, 14)
+            } else if (icon === "sliders") {
+                line(ctx, 4, 6, 16, 6); line(ctx, 4, 14, 16, 14)
+                ctx.beginPath(); ctx.arc(8, 6, 2, 0, Math.PI * 2); ctx.fill()
+                ctx.beginPath(); ctx.arc(13, 14, 2, 0, Math.PI * 2); ctx.fill()
+            } else if (icon === "playlist") {
+                line(ctx, 5, 5, 16, 5); line(ctx, 5, 10, 16, 10); line(ctx, 5, 15, 13, 15)
+                triangle(ctx, 15, 13, 18, 15, 15, 17)
+            } else if (icon === "queue") {
+                line(ctx, 5, 5, 16, 5); line(ctx, 5, 10, 16, 10); line(ctx, 5, 15, 16, 15)
+                ctx.fillRect(2, 4, 1.5, 1.5); ctx.fillRect(2, 9, 1.5, 1.5); ctx.fillRect(2, 14, 1.5, 1.5)
+            } else if (icon === "volume") {
+                ctx.beginPath()
+                ctx.moveTo(3, 8); ctx.lineTo(7, 8); ctx.lineTo(12, 4); ctx.lineTo(12, 16); ctx.lineTo(7, 12); ctx.lineTo(3, 12)
+                ctx.closePath(); ctx.fill()
+                ctx.beginPath(); ctx.arc(12, 10, 4, -0.65, 0.65); ctx.stroke()
+                ctx.beginPath(); ctx.arc(12, 10, 7, -0.55, 0.55); ctx.stroke()
+            } else if (icon === "muted") {
+                ctx.beginPath()
+                ctx.moveTo(3, 8); ctx.lineTo(7, 8); ctx.lineTo(12, 4); ctx.lineTo(12, 16); ctx.lineTo(7, 12); ctx.lineTo(3, 12)
+                ctx.closePath(); ctx.fill()
+                line(ctx, 15, 7, 19, 13); line(ctx, 19, 7, 15, 13)
+            }
+        }
+    }
+
+    function show() {
+        playerRoot.visible = true
+        playerRoot.forceActiveFocus()
+        resetAutoHide()
+    }
+
+    function close() {
+        playerRoot.visible = false
+        video.mpvStop()
+        closed()
+    }
+
+    function resetAutoHide() {
+        controlsContainer.opacity = 1.0
+        autoHideTimer.restart()
+    }
+
+    Timer {
+        id: autoHideTimer
+        interval: 3000
+        onTriggered: controlsContainer.opacity = 0.0
+    }
+
+    Timer {
+        id: timelineTimer
+        interval: 10000
+        repeat: true
+        running: video.playing
+        onTriggered: appState.reportTimeline("playing", video.position || 0, video.duration || 0)
+        onRunningChanged: {
+            if (!running) appState.reportTimeline("stopped", video.position || 0, video.duration || 0)
+        }
+    }
+
+    VideoSurface {
+        id: video
+        anchors.fill: parent
+    }
+
+    Connections {
+        target: appState
+        function onPlaybackStreamUrlChanged() {
+            if (appState.playbackStreamUrl !== "") {
+                video.source = appState.playbackStreamUrl
+                show()
+            }
+        }
+    }
+
+    MouseArea {
+        id: mouseMonitor
+        anchors.fill: parent
+        hoverEnabled: true
+        onPositionChanged: resetAutoHide()
+        onClicked: {
+            if (video.playing) video.mpvPause(); else video.mpvPlay()
+            resetAutoHide()
+        }
+    }
+
+    Item {
+        id: controlsContainer
+        anchors.fill: parent
+        opacity: 1.0
+        Behavior on opacity { NumberAnimation { duration: 300 } }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 64
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#d0000000" }
+                    GradientStop { position: 0.7; color: "#70000000" }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 22
+                    anchors.rightMargin: 22
+
+                    Rectangle {
+                        width: 34; height: 34; radius: 17; color: topLeftHover.hovered ? "#302f33" : "transparent"
+                        MouseArea {
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: close()
+                        }
+                        HoverHandler { id: topLeftHover }
+                        PlayerControlIcon { anchors.centerIn: parent; icon: "down"; iconColor: "#b9bcc1" }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        width: 34; height: 34; radius: 17; color: topRightHover.hovered ? "#302f33" : "transparent"
+                        HoverHandler { id: topRightHover }
+                        PlayerControlIcon { anchors.centerIn: parent; icon: "fullscreen"; iconColor: "#b9bcc1" }
+                    }
+                }
+            }
+
+            Item { Layout.fillHeight: true }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 104
+                color: "#d01f2024"
+                border.color: "#36373c"
+                border.width: 1
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#b81b1c20" }
+                    GradientStop { position: 1.0; color: "#e51b1c20" }
+                }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 18
+                    anchors.rightMargin: 18
+                    spacing: 4
+
+                    Slider {
+                        id: seekSlider
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 18
+                        Layout.topMargin: 0
+                        from: 0
+                        to: video.duration || 1
+                        value: video.position || 0
+                        enabled: video.duration > 0
+                        stepSize: 1000
+
+                        background: Rectangle {
+                            x: seekSlider.leftPadding
+                            y: seekSlider.topPadding + seekSlider.availableHeight / 2 - height / 2
+                            implicitWidth: 200; implicitHeight: 2
+                            width: seekSlider.availableWidth; height: implicitHeight
+                            radius: 1; color: "#404147"
+                            Rectangle {
+                                width: seekSlider.visualPosition * parent.width
+                                height: parent.height; radius: 1; color: "#e5a00d"
+                            }
+                        }
+                        handle: Rectangle {
+                            x: seekSlider.leftPadding + seekSlider.visualPosition * (seekSlider.availableWidth - width)
+                            y: seekSlider.topPadding + seekSlider.availableHeight / 2 - height / 2
+                            implicitWidth: seekSlider.pressed ? 12 : 10
+                            implicitHeight: implicitWidth
+                            radius: width / 2
+                            color: seekSlider.pressed ? "#f6b82f" : "#e5a00d"
+                        }
+                        onMoved: { video.mpvSeek(value); resetAutoHide() }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        ColumnLayout {
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(420, Math.max(260, parent.width * 0.26))
+                            spacing: 4
+
+                            Text {
+                                text: title || ""
+                                color: "#dddfe3"; font.pixelSize: 15; font.weight: Font.DemiBold
+                                elide: Text.ElideRight; Layout.fillWidth: true; maximumLineCount: 1
+                            }
+                            Text {
+                                text: videoInfo()
+                                color: "#92949a"; font.pixelSize: 13; Layout.fillWidth: true
+                            }
+                            Text {
+                                text: formatTime(video.position || 0) + " / " + formatTime(video.duration || 0)
+                                color: "#a6a8ad"; font.pixelSize: 13
+                            }
+                        }
+
+                        RowLayout {
+                            id: centerControls
+                            anchors.centerIn: parent
+                            spacing: 7
+
+                            Rectangle { width: 36; height: 36; radius: 8; color: "transparent"
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "previous"; iconColor: "#f5f6f8" }
+                            }
+                            Rectangle {
+                                width: 36; height: 36; radius: 8; color: "transparent"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { video.mpvSkipBack(10000); resetAutoHide() }
+                                }
+                                PlayerControlIcon { anchors.centerIn: parent; width: 24; height: 24; icon: "replay10"; iconColor: "#c5c7cc" }
+                            }
+                            Rectangle {
+                                width: 46; height: 46; radius: 23; color: "transparent"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (video.playing) video.mpvPause(); else video.mpvPlay()
+                                        resetAutoHide()
+                                    }
+                                }
+                                PlayerControlIcon {
+                                    anchors.centerIn: parent
+                                    width: 22
+                                    height: 22
+                                    icon: video.playing ? "pause" : "play"
+                                    iconColor: "#f5f6f8"
+                                }
+                            }
+                            Rectangle {
+                                width: 36; height: 36; radius: 8; color: "transparent"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { video.mpvSkipForward(30000); resetAutoHide() }
+                                }
+                                PlayerControlIcon { anchors.centerIn: parent; width: 24; height: 24; icon: "forward30"; iconColor: "#c5c7cc" }
+                            }
+                            Rectangle { width: 36; height: 36; radius: 8; color: "transparent"
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "next"; iconColor: "#f5f6f8" }
+                            }
+                            Rectangle {
+                                width: 36; height: 36; radius: 8; color: "transparent"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: close()
+                                }
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "stop"; iconColor: "#c5c7cc" }
+                            }
+                        }
+
+                        RowLayout {
+                            id: rightControls
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+
+                            Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "more"; iconColor: "#aeb1b7" }
+                            }
+                            Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "repeat"; iconColor: "#aeb1b7" }
+                            }
+                            Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "shuffle"; iconColor: "#aeb1b7" }
+                            }
+                            Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "sliders"; iconColor: "#aeb1b7" }
+                            }
+                            Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "playlist"; iconColor: "#aeb1b7" }
+                            }
+
+                            Rectangle {
+                                width: 32; height: 32; radius: 6; color: "transparent"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { video.mpvSetVolume(video.volume > 0 ? 0 : 100); resetAutoHide() }
+                                }
+                                PlayerControlIcon { anchors.centerIn: parent; icon: video.volume > 0 ? "volume" : "muted"; iconColor: "#c5c7cc" }
+                            }
+
+                            Item {
+                                id: volumeSlider
+                                Layout.preferredWidth: 18
+                                Layout.preferredHeight: 40
+                                Layout.alignment: Qt.AlignVCenter
+
+                                function setVolumeFromY(yPos) {
+                                    var clampedY = Math.max(0, Math.min(track.height, yPos - track.y))
+                                    var nextVolume = Math.round((1 - clampedY / track.height) * 100)
+                                    video.mpvSetVolume(nextVolume)
+                                    resetAutoHide()
+                                }
+
+                                Rectangle {
+                                    id: track
+                                    anchors.centerIn: parent
+                                    width: 3
+                                    height: 40
+                                    radius: 1
+                                    color: "#4a4b50"
+                                    Rectangle {
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width
+                                        height: Math.max(0, Math.min(100, video.volume || 0)) / 100 * parent.height
+                                        radius: 1; color: "#e5a00d"
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 9
+                                    height: 9
+                                    radius: 5
+                                    x: track.x + track.width / 2 - width / 2
+                                    y: track.y + (1 - Math.max(0, Math.min(100, video.volume || 0)) / 100) * track.height - height / 2
+                                    color: volumeMouse.pressed ? "#f6b82f" : "#e5a00d"
+                                }
+
+                                MouseArea {
+                                    id: volumeMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onPressed: volumeSlider.setVolumeFromY(mouse.y)
+                                    onPositionChanged: if (pressed) volumeSlider.setVolumeFromY(mouse.y)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    function videoInfo() {
+        try {
+            var item = JSON.parse(appState.playbackItemJson)
+            var info = ""
+            if (item.season_number && item.episode_number)
+                info += "S" + item.season_number + " E" + item.episode_number
+            if (item.year) {
+                if (info.length > 0) info += "  \u2022  "
+                info += item.year
+            }
+            return info
+        } catch (e) { return "" }
+    }
+
+    function formatTime(ms) {
+        var totalSec = Math.floor(ms / 1000)
+        var h = Math.floor(totalSec / 3600)
+        var m = Math.floor((totalSec % 3600) / 60)
+        var s = totalSec % 60
+        var mm = m < 10 ? "0" + m : "" + m
+        var ss = s < 10 ? "0" + s : "" + s
+        if (h > 0) {
+            var hh = h < 10 ? "0" + h : "" + h
+            return hh + ":" + mm + ":" + ss
+        }
+        return mm + ":" + ss
+    }
+
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_MediaPlay) {
+            event.accepted = true
+            if (video.playing) video.mpvPause(); else video.mpvPlay()
+        } else if (event.key === Qt.Key_Left) {
+            event.accepted = true
+            video.mpvSkipBack(10000)
+        } else if (event.key === Qt.Key_Right) {
+            event.accepted = true
+            video.mpvSkipForward(30000)
+        } else if (event.key === Qt.Key_Escape) {
+            event.accepted = true
+            close()
+        }
+        resetAutoHide()
+    }
+}

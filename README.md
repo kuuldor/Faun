@@ -21,6 +21,17 @@ A cross-platform C++ + Qt6 client for Plex Media Server, using libmpv for playba
 - Clickable item titles with hover underline (all poster card variants)
 - Typed detail pages for playable, collection, and person-style items
 
+### Playback
+- libmpv integration via `QQuickFramebufferObject` + OpenGL FBO
+- `gpu-api=vulkan` for hardware-accelerated video processing (auto-fallback to OpenGL)
+- Direct-play via Part stream URL (no transcode required — mpv handles all codecs)
+- Full-window playback overlay with Plex Web-style two-toolbar layout
+- Bottom toolbar: seek slider, video info (title, year/SxEx, timestamp), centered play/pause + skip buttons, right menu + volume slider/mute
+- Top toolbar: minimize button (▼), fullscreen placeholder (⛶)
+- Auto-hide controls after 3s idle, reappear on mouse movement
+- Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
+- 10-second Plex timeline reporting
+
 ### UI
 - Plex Web-style layout: top toolbar, collapsible left panel, dark theme
 - Poster card hover effects (scale, play button overlay)
@@ -38,8 +49,8 @@ A cross-platform C++ + Qt6 client for Plex Media Server, using libmpv for playba
 | `src/AppContext.h/.cpp` | QObject — QML-visible state (auth, hubs, servers, items) |
 | `src/PlexClient.h/.cpp` | Plex HTTP client via `QNetworkAccessManager` |
 | `src/Models.h` | Shared data structures (`MediaServer`, `HubInfo`, `MediaItem`) |
-| `src/VideoSurface.h/.cpp` | `QQuickFramebufferObject` video surface (stub) |
-| `qml/Main.qml` | Application shell, navigation, shared helpers |
+| `src/VideoSurface.h/.cpp` | `QQuickFramebufferObject` + mpv render context for video playback |
+| `qml/Main.qml` | Application shell, navigation, playback overlay, shared helpers |
 | `qml/components/` | Reusable QML controls |
 | `qml/pages/` | StackView pages and typed detail pages |
 

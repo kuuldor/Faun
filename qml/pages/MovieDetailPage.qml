@@ -65,7 +65,7 @@ Item {
                 detail: root.detail
                 helpers: root.helpers
                 showPlayableControls: true
-                onPlayClicked: function(key) { console.log("Play", key) }
+                onPlayClicked: function(key) { appState.preparePlayback(key) }
                 onWatchedClicked: function(key) { console.log("Watched", key) }
             }
 

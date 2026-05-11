@@ -1,5 +1,6 @@
 #include <QGuiApplication>
 #include <QDir>
+#include <clocale>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
 #include <QNetworkReply>
@@ -52,6 +53,9 @@ public:
 };
 
 int main(int argc, char *argv[]) {
+    qputenv("LC_NUMERIC", "C");
+    setlocale(LC_NUMERIC, "C");
+
     QGuiApplication app(argc, argv);
 
     QmlNetworkAccessManagerFactory networkFactory;

@@ -202,7 +202,7 @@ Flickable {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: if (root.heroItem) console.log("Play", root.heroItem.rating_key)
+                            onClicked: if (root.heroItem) appState.preparePlayback(root.heroItem.rating_key)
                         }
                         Text { anchors.centerIn: parent; color: "#1d1406"; font.pixelSize: root.helpers ? root.helpers.sp(14) : 14; font.weight: Font.DemiBold; text: "Play" }
                     }

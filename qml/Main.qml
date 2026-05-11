@@ -85,6 +85,7 @@ ApplicationWindow {
     }
 
     function goHome() {
+        if (playerOverlay.visible) playerOverlay.close()
         navigationHistory = []
         updateHistoryDepth()
         stackView.replace(null, homePage, {}, StackView.Immediate)
@@ -93,6 +94,7 @@ ApplicationWindow {
     function goBack() {
         if (navigationHistory.length === 0)
             return
+        if (playerOverlay.visible) playerOverlay.close()
         var entry = navigationHistory.pop()
         updateHistoryDepth()
         replaceFromHistory(entry)
@@ -475,12 +477,41 @@ ApplicationWindow {
                 }
             }
 
-            StackView {
-                id: stackView
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                initialItem: homePage
+
+                StackView {
+                    id: stackView
+                    anchors.fill: parent
+                    initialItem: homePage
+                }
             }
+        }
+    }
+
+    PlayerOverlay {
+        id: playerOverlay
+        anchors.fill: parent
+        z: 10
+
+        appState: appWindow.stateContext
+        helpers: appWindow
+        title: {
+            try {
+                var item = JSON.parse(appState.playbackItemJson)
+                return item.title || ""
+            } catch (e) { return "" }
+        }
+        posterUrl: {
+            try {
+                var item = JSON.parse(appState.playbackItemJson)
+                return helpers.posterUrl(item)
+            } catch (e) { return "" }
+        }
+        onClosed: {
+            appState.playbackStreamUrl = ""
+            appState.playbackItemJson = "{}"
         }
     }
 

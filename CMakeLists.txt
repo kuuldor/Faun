@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Quick Qml OpenGL Network Core5Compat)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
 
 qt_add_executable(faun-app
     src/main.cpp
@@ -23,6 +25,7 @@ qt_add_qml_module(faun-app
         qml/components/CastCrewRail.qml
         qml/components/DetailHeader.qml
         qml/components/MediaInfoTags.qml
+        qml/components/PlayerOverlay.qml
         qml/components/PosterCard.qml
         qml/pages/DetailRouterPage.qml
         qml/pages/EpisodeDetailPage.qml
@@ -42,6 +45,7 @@ target_link_libraries(faun-app PRIVATE
     Qt6::OpenGL
     Qt6::Network
     Qt6::Core5Compat
+    PkgConfig::MPV
 )
 
 target_include_directories(faun-app PRIVATE src)
