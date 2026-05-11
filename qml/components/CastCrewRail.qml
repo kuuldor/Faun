@@ -16,13 +16,27 @@ ColumnLayout {
         var list = []
         if (detail && detail.Director) {
             for (var i = 0; i < detail.Director.length; i++)
-                list.push({ item_kind: "person", item_subtype: "director", title: detail.Director[i].tag, role: "Director", thumb: detail.Director[i].thumb || "" })
+                list.push(personFromTag(detail.Director[i], "director", "Director"))
         }
         if (detail && detail.Role) {
             for (var j = 0; j < Math.min(detail.Role.length, 15); j++)
-                list.push({ item_kind: "person", item_subtype: "role", title: detail.Role[j].tag, role: detail.Role[j].role || "", thumb: detail.Role[j].thumb || "" })
+                list.push(personFromTag(detail.Role[j], "role", detail.Role[j].role || ""))
         }
         return list
+    }
+
+    function personFromTag(tag, subtype, role) {
+        return {
+            item_kind: "person",
+            item_subtype: subtype,
+            id: tag.id || "",
+            tagKey: tag.tagKey || "",
+            tag_key: tag.tagKey || "",
+            filter: tag.filter || "",
+            title: tag.tag || tag.title || "",
+            role: role,
+            thumb: tag.thumb || ""
+        }
     }
 
     function initials(name) {

@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QtQml/qqmlregistration.h>
+#include <QVariantMap>
 
 #include "PlexClient.h"
 #include "Models.h"
@@ -29,6 +30,8 @@ class AppContext : public QObject {
     Q_PROPERTY(QString sectionContentsJson READ sectionContentsJson WRITE setSectionContentsJson NOTIFY sectionContentsJsonChanged)
     Q_PROPERTY(QString itemDetailJson READ itemDetailJson WRITE setItemDetailJson NOTIFY itemDetailJsonChanged)
     Q_PROPERTY(QString childrenJson READ childrenJson WRITE setChildrenJson NOTIFY childrenJsonChanged)
+    Q_PROPERTY(QString personDetailJson READ personDetailJson WRITE setPersonDetailJson NOTIFY personDetailJsonChanged)
+    Q_PROPERTY(QString personMediaJson READ personMediaJson WRITE setPersonMediaJson NOTIFY personMediaJsonChanged)
     Q_PROPERTY(double uiScale READ uiScale WRITE setUiScale NOTIFY uiScaleChanged)
 
 public:
@@ -47,6 +50,8 @@ public:
     QString sectionContentsJson() const { return m_sectionContentsJson; }
     QString itemDetailJson() const { return m_itemDetailJson; }
     QString childrenJson() const { return m_childrenJson; }
+    QString personDetailJson() const { return m_personDetailJson; }
+    QString personMediaJson() const { return m_personMediaJson; }
     double uiScale() const { return m_uiScale; }
 
     void setAuthToken(const QString &v);
@@ -62,6 +67,8 @@ public:
     void setSectionContentsJson(const QString &v);
     void setItemDetailJson(const QString &v);
     void setChildrenJson(const QString &v);
+    void setPersonDetailJson(const QString &v);
+    void setPersonMediaJson(const QString &v);
     void setUiScale(double v);
 
     Q_INVOKABLE void startDeviceLogin();
@@ -72,6 +79,7 @@ public:
     Q_INVOKABLE void browseSection(const QString &sectionKey);
     Q_INVOKABLE void showItemDetail(const QString &ratingKey);
     Q_INVOKABLE void browseChildren(const QString &ratingKey);
+    Q_INVOKABLE void showPersonDetail(const QVariantMap &person);
     Q_INVOKABLE QString childrenDataJson(const QString &key) const;
     Q_INVOKABLE QString sectionDataJson(const QString &sectionKey) const;
     Q_INVOKABLE void fetchServers();
@@ -91,6 +99,8 @@ signals:
     void sectionContentsJsonChanged();
     void itemDetailJsonChanged();
     void childrenJsonChanged();
+    void personDetailJsonChanged();
+    void personMediaJsonChanged();
     void uiScaleChanged();
 
 private:
@@ -109,6 +119,8 @@ private:
     QString m_sectionContentsJson{"[]"};
     QString m_itemDetailJson{"{}"};
     QString m_childrenJson{"[]"};
+    QString m_personDetailJson{"{}"};
+    QString m_personMediaJson{"[]"};
     double m_uiScale = 1.0;
 
     qint64 m_pinId = 0;

@@ -278,3 +278,47 @@ void PlexClient::fetchChildren(QNetworkAccessManager *nam, const QString &baseUr
         callback(true, {}, PlexClient::normalizeMediaArray(metadata));
     });
 }
+
+void PlexClient::fetchPersonDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &personId, SectionsCallback callback) {
+    QString urlStr = baseUrl;
+    while (urlStr.endsWith('/')) urlStr.chop(1);
+    urlStr += "/library/people/" + personId;
+    QUrl url(urlStr);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonArray people = doc.object()["MediaContainer"].toObject()["Directory"].toArray();
+        callback(true, {}, people);
+    });
+}
+
+void PlexClient::fetchPersonMedia(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &personId, SectionsCallback callback) {
+    QString urlStr = baseUrl;
+    while (urlStr.endsWith('/')) urlStr.chop(1);
+    urlStr += "/library/people/" + personId + "/media";
+    QUrl url(urlStr);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray media = container["Directory"].toArray();
+        const QJsonArray metadata = container["Metadata"].toArray();
+        for (const auto &item : metadata)
+            media.append(item);
+        callback(true, {}, PlexClient::normalizeMediaArray(media));
+    });
+}

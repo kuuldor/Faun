@@ -76,11 +76,13 @@ Flickable {
                 }
                 appendUniqueItems(continueHub.items, items, seen)
             } else {
+                var totalSize = hub.size || items.length
                 var copy = {
                     title: title,
                     items: items,
                     sourceIndex: i,
-                    canSeeAll: true
+                    size: totalSize,
+                    canSeeAll: totalSize > items.length
                 }
                 result.push(copy)
             }

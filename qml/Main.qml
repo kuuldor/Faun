@@ -79,6 +79,7 @@ ApplicationWindow {
         if (item.objectName === "seasonDetailPage") return { view: "itemdetail", key: item.seasonKey }
         if (item.objectName === "movieDetailPage" || item.objectName === "showDetailPage" || item.objectName === "episodeDetailPage")
             return { view: "itemdetail", key: detailKey() }
+        if (item.objectName === "personDetailPage") return { view: "persondetail", person: currentPerson }
         if (item.objectName === "settingsPage") return { view: "settings" }
         return { view: "home" }
     }
@@ -110,6 +111,9 @@ ApplicationWindow {
             stackView.replace(null, hubDetailPage, { explicitHubData: currentExplicitHub }, StackView.Immediate)
         } else if (entry.view === "itemdetail") {
             stackView.replace(null, detailRouterPage, { ratingKey: entry.key }, StackView.Immediate)
+        } else if (entry.view === "persondetail") {
+            currentPerson = entry.person || {}
+            stackView.replace(null, personDetailPage, {}, StackView.Immediate)
         } else if (entry.view === "settings") {
             appState.fetchServers()
             stackView.replace(null, settingsPage, {}, StackView.Immediate)
@@ -162,7 +166,11 @@ ApplicationWindow {
         } else if (itemKind === "collection" && itemSubtype === "season") {
             stackView.replace(null, seasonDetailPage, { seasonKey: key }, StackView.Immediate)
         } else if (itemKind === "person") {
-            currentPerson = { title: key, item_subtype: itemSubtype }
+            try {
+                currentPerson = JSON.parse(appState.itemDetailJson)
+            } catch (e) {
+                currentPerson = { title: key, rating_key: key, item_subtype: itemSubtype }
+            }
             stackView.replace(null, personDetailPage, {}, StackView.Immediate)
         } else {
             stackView.replace(null, unknownDetailPage, {}, StackView.Immediate)
@@ -558,8 +566,10 @@ ApplicationWindow {
     Component {
         id: personDetailPage
         PersonDetailPage {
+            appState: appWindow.stateContext
             person: appWindow.currentPerson
             helpers: appWindow
+            onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
         }
     }
 

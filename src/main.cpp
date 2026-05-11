@@ -1,12 +1,62 @@
 #include <QGuiApplication>
+#include <QDir>
+#include <QNetworkAccessManager>
+#include <QNetworkDiskCache>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QQmlApplicationEngine>
+#include <QQmlNetworkAccessManagerFactory>
+#include <QStandardPaths>
 
 #include "AppContext.h"
 #include "VideoSurface.h"
 
+class CachedNetworkAccessManager : public QNetworkAccessManager {
+public:
+    explicit CachedNetworkAccessManager(QObject *parent = nullptr)
+        : QNetworkAccessManager(parent) {}
+
+protected:
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &request, QIODevice *outgoingData = nullptr) override {
+        QNetworkRequest cachedRequest(request);
+        const auto url = cachedRequest.url();
+        const bool isArtworkRequest = url.path().contains("/photo/:/transcode");
+
+        if (op == GetOperation && isArtworkRequest) {
+            cachedRequest.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
+            cachedRequest.setAttribute(QNetworkRequest::CacheSaveControlAttribute, true);
+        }
+
+        return QNetworkAccessManager::createRequest(op, cachedRequest, outgoingData);
+    }
+};
+
+class QmlNetworkAccessManagerFactory : public QQmlNetworkAccessManagerFactory {
+public:
+    QNetworkAccessManager *create(QObject *parent) override {
+        auto *manager = new CachedNetworkAccessManager(parent);
+
+        auto *cache = new QNetworkDiskCache(manager);
+        QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        if (cacheDir.isEmpty())
+            cacheDir = QDir::tempPath() + "/Faun";
+        cacheDir += "/qml-network-cache";
+        QDir().mkpath(cacheDir);
+
+        cache->setCacheDirectory(cacheDir);
+        cache->setMaximumCacheSize(512 * 1024 * 1024);
+        manager->setCache(cache);
+
+        return manager;
+    }
+};
+
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
+
+    QmlNetworkAccessManagerFactory networkFactory;
     QQmlApplicationEngine engine;
+    engine.setNetworkAccessManagerFactory(&networkFactory);
 
     register_video_surface();
 

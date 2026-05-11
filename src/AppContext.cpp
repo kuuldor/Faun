@@ -29,6 +29,8 @@ void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { 
 void AppContext::setSectionContentsJson(const QString &v) { if (m_sectionContentsJson != v) { m_sectionContentsJson = v; emit sectionContentsJsonChanged(); } }
 void AppContext::setItemDetailJson(const QString &v) { if (m_itemDetailJson != v) { m_itemDetailJson = v; emit itemDetailJsonChanged(); } }
 void AppContext::setChildrenJson(const QString &v) { if (m_childrenJson != v) { m_childrenJson = v; emit childrenJsonChanged(); } }
+void AppContext::setPersonDetailJson(const QString &v) { if (m_personDetailJson != v) { m_personDetailJson = v; emit personDetailJsonChanged(); } }
+void AppContext::setPersonMediaJson(const QString &v) { if (m_personMediaJson != v) { m_personMediaJson = v; emit personMediaJsonChanged(); } }
 void AppContext::setUiScale(double v) {
     const double clamped = std::clamp(v, 0.8, 1.5);
     if (!qFuzzyCompare(m_uiScale, clamped)) {
@@ -186,6 +188,59 @@ void AppContext::browseChildren(const QString &ratingKey) {
         if (ok) {
             m_childrenCache[ratingKey] = children;
             setChildrenJson(QString::fromUtf8(QJsonDocument(children).toJson(QJsonDocument::Compact)));
+        }
+    });
+}
+
+void AppContext::showPersonDetail(const QVariantMap &person) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+
+    QJsonObject fallback = QJsonObject::fromVariantMap(person);
+    setPersonDetailJson(QString::fromUtf8(QJsonDocument(fallback).toJson(QJsonDocument::Compact)));
+    setPersonMediaJson("[]");
+
+    const QString subtype = person.value("item_subtype").toString();
+    QString ratingKey = person.value("rating_key").toString();
+    if (ratingKey.isEmpty())
+        ratingKey = person.value("ratingKey").toString();
+
+    if (subtype == "artist" && !ratingKey.isEmpty()) {
+        m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this](bool ok, const QString &, const QJsonArray &metadata) {
+            if (ok && !metadata.isEmpty())
+                setPersonDetailJson(QString::fromUtf8(QJsonDocument(metadata.first().toObject()).toJson(QJsonDocument::Compact)));
+        });
+        m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, ratingKey, [this](bool ok, const QString &, const QJsonArray &children) {
+            if (ok)
+                setPersonMediaJson(QString::fromUtf8(QJsonDocument(children).toJson(QJsonDocument::Compact)));
+        });
+        return;
+    }
+
+    QString personId = person.value("id").toString();
+    if (personId.isEmpty())
+        personId = person.value("tagKey").toString();
+    if (personId.isEmpty())
+        personId = person.value("tag_key").toString();
+    if (personId.isEmpty()) {
+        const QString filter = person.value("filter").toString();
+        const int pos = filter.indexOf('=');
+        if (pos >= 0)
+            personId = filter.mid(pos + 1);
+    }
+    if (personId.isEmpty())
+        return;
+
+    m_client->fetchPersonDetails(m_nam, m_serverUrl, m_authToken, personId, [this](bool ok, const QString &, const QJsonArray &people) {
+        if (ok && !people.isEmpty()) {
+            const QString payload = QString::fromUtf8(QJsonDocument(people.first().toObject()).toJson(QJsonDocument::Compact));
+            qDebug().noquote() << "Person detail payload:" << payload;
+            setPersonDetailJson(payload);
+        }
+    });
+
+    m_client->fetchPersonMedia(m_nam, m_serverUrl, m_authToken, personId, [this](bool ok, const QString &, const QJsonArray &media) {
+        if (ok) {
+            setPersonMediaJson(QString::fromUtf8(QJsonDocument(media).toJson(QJsonDocument::Compact)));
         }
     });
 }

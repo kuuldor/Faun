@@ -11,19 +11,24 @@ A cross-platform C++ + Qt6 client for Plex Media Server, using libmpv for playba
 
 ### Browsing
 - Home page with dynamic hero banner and hub rails
+- Continue Watching merges Plex Continue Watching and On Deck items, sorted by last viewed time
+- Home hub "See all" buttons are hidden when Plex has already returned the full hub
 - Library sections populated from Plex server
 - Section and hub detail grids with poster art
 - Item detail page with backdrop art, Cast & Crew, Media Info, and related items
 - TV show support: seasons grid on show page, season detail with episode list
+- Person/artist pages fetch local PMS person details and related media
 - Clickable item titles with hover underline (all poster card variants)
 - Typed detail pages for playable, collection, and person-style items
 
 ### UI
 - Plex Web-style layout: top toolbar, collapsible left panel, dark theme
 - Poster card hover effects (scale, play button overlay)
+- Cast/crew avatars use circular photos with two-initial fallback
 - History-aware navigation with back button
 - Server selection with manual URL entry
 - Settings slider for live UI scaling
+- QML artwork requests use a disk-backed `QNetworkDiskCache`
 
 ## Architecture
 
@@ -37,6 +42,12 @@ A cross-platform C++ + Qt6 client for Plex Media Server, using libmpv for playba
 | `qml/Main.qml` | Application shell, navigation, shared helpers |
 | `qml/components/` | Reusable QML controls |
 | `qml/pages/` | StackView pages and typed detail pages |
+
+## Plex API Reference
+
+The local Plex Media Server OpenAPI spec is stored at [`doc/openapi.json`](doc/openapi.json). Use it as the first reference for PMS endpoint work.
+
+Current limitation: PMS `/library/people/{personId}` returns tag-level person data and related media, but not the rich Plex Web cloud biography fields for actors. Faun does not call Plex cloud metadata endpoints because they currently require authentication beyond the token flow used here.
 
 ## Build
 

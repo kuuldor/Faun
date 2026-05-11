@@ -30,12 +30,14 @@ Faun/
     components/              Reusable poster/detail/metadata controls
     pages/                   StackView pages and typed detail pages
   CMakeLists.txt
+  doc/openapi.json          Local Plex Media Server OpenAPI reference
 ```
 
 ## Component Responsibilities
 
 ### `main.cpp`
 - Creates `QGuiApplication` and `QQmlApplicationEngine`
+- Installs a QML `QQmlNetworkAccessManagerFactory` with a disk-backed `QNetworkDiskCache` for artwork requests
 - Registers `VideoSurface` QML type (`com.faun.native`)
 - Loads `Main.qml` from the Qt resource system
 
@@ -44,6 +46,7 @@ Faun/
   - `authToken`, `loginCode`, `loginStatus`, `serverUrl`, `serverName`
   - `hubDataJson`, `heroItemJson`, `serversJson`, `sectionsJson`
   - `currentHubJson`, `sectionContentsJson`, `itemDetailJson`, `childrenJson`
+  - `personDetailJson`, `personMediaJson`
   - `uiScale` — persisted UI scaling factor for fonts and key dimensions
 - QML-invokable methods:
   - `trySavedAuth()` — auto-login with saved token
@@ -52,6 +55,7 @@ Faun/
   - `fetchServers()` — server discovery
   - `selectHub(int)`, `browseSection(key)`, `showItemDetail(key)` — navigation data
   - `browseChildren(key)` — fetch children (seasons/episodes)
+  - `showPersonDetail(person)` — fetch local PMS person/artist detail and related media
   - `sectionDataJson(key)`, `childrenDataJson(key)` — cached lookups
 - Owns a `QNetworkAccessManager` for HTTP requests
 - Token, server URL, server name, and UI scale persisted via `QSettings`
@@ -60,7 +64,7 @@ Faun/
 
 ### `PlexClient`
 - Stateless HTTP helper wrapping `QNetworkAccessManager`
-- Methods: `requestPin()`, `checkPin()`, `fetchResources()`, `fetchHubs()`, `fetchLibrarySections()`, `fetchSectionContents()`, `fetchItemDetails()`, `fetchChildren()`
+- Methods: `requestPin()`, `checkPin()`, `fetchResources()`, `fetchHubs()`, `fetchLibrarySections()`, `fetchSectionContents()`, `fetchItemDetails()`, `fetchChildren()`, `fetchPersonDetails()`, `fetchPersonMedia()`
 - All calls are async — results delivered via `std::function` callbacks
 - Handles Plex-specific headers (`X-Plex-Token`, `X-Plex-Client-Identifier`, etc.)
 
@@ -115,6 +119,8 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 - **Right content**: StackView with replace-based navigation (no push animation)
 - **Hero banner**: featured item with backdrop art, dynamic title, year, duration, episode info
 - **Hub rails**: horizontal scrollable poster cards with hover effects
+- **Continue Watching**: combines Plex Continue Watching and On Deck, de-dupes by item key, sorts by last viewed time
+- **See all**: hidden for hubs where Plex reports no more items than the rail already contains
 - **Navigation**: `historyDepth`-tracked replace-based, back restores exact previous page
 - **Color palette**: dark blue-grey (`#0b0f14` base, `#1a2331` cards, `#f1b66a` accent)
 
@@ -129,6 +135,7 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 | Movie Detail | Internal replace | Playable movie metadata, Cast & Crew, Media Info, Related |
 | Show Detail | Internal replace | Collection metadata and seasons rail |
 | Episode Detail | Internal replace | Playable episode metadata and parent links |
+| Person Detail | Replace + history | Local PMS person/artist profile, biography when available, related media/albums |
 | Settings | Replace + history | UI scale, server list, manual URL, token, re-auth |
 | Season Detail | Replace + history | Season poster, episode count, episode list with thumbnails |
 
@@ -144,6 +151,8 @@ Reusable controls live in `qml/components/`:
 - `DetailHeader.qml`
 - `CastCrewRail.qml`
 - `MediaInfoTags.qml`
+
+`CastCrewRail` preserves Plex person identifiers (`id`, `tagKey`, and `filter`) when creating person entries. Avatars are circular; photos use `Qt5Compat.GraphicalEffects.OpacityMask`, and missing photos fall back to first/last initials.
 
 StackView pages live in `qml/pages/`, including `DetailRouterPage.qml` and the typed detail pages.
 
@@ -211,6 +220,27 @@ Not every pixel value is scaled. Decorative dividers and some spacing remain fix
 └──────────────────────────────────────────────┘
 ```
 
+### Person / Artist Detail Page
+
+```
+┌──────────────────────────────────────────────┐
+│ ┌─────────┐  Name                             │
+│ │Portrait │  Role / type / profession          │
+│ │         │  Born / Died / Country / Style     │
+│ └─────────┘  Biography, fixed readable width   │
+│             More > / Less < for long text      │
+│                                              │
+│ Movies & Shows in Media Libraries             │
+│ [poster] [poster] [poster] →                  │
+│                                              │
+│ or, for artists:                              │
+│ Albums                                        │
+│ [album] [album] [album] →                     │
+└──────────────────────────────────────────────┘
+```
+
+Person pages use PMS `/library/people/{personId}` and `/library/people/{personId}/media`. Music artists use normal metadata and children endpoints so artist biographies and album rails can use local library data. Long biographies are clipped by default and can be expanded/collapsed in place.
+
 ### Season Detail Page
 
 ```
@@ -239,6 +269,7 @@ Not every pixel value is scaled. Decorative dividers and some spacing remain fix
 - Bottom gradient for label readability
 - Shared `posterCardDelegate` component for home rails
 - Clickable item titles with hover underline and hand cursor
+- TV episode cards on Home can show the show name above the episode title; the episode title is smaller and dimmer
 
 ## AppContext → QML Contract
 
@@ -259,6 +290,8 @@ Not every pixel value is scaled. Decorative dividers and some spacing remain fix
 | `currentHubJson` | JSON object — hub selected via `selectHub()` |
 | `itemDetailJson` | JSON object — full metadata for selected item |
 | `childrenJson` | JSON array — children (seasons/episodes) fetched via browseChildren |
+| `personDetailJson` | JSON object — local PMS person/artist detail |
+| `personMediaJson` | JSON array — local PMS person media or artist children |
 
 ### Methods
 
@@ -274,6 +307,7 @@ Not every pixel value is scaled. Decorative dividers and some spacing remain fix
 | `browseSection(key)` | Fetch and cache section contents |
 | `showItemDetail(key)` | Fetch full item metadata |
 | `browseChildren(key)` | Fetch children (seasons or episodes) |
+| `showPersonDetail(person)` | Fetch person/artist detail plus related media |
 | `sectionDataJson(key)` | Return cached section data |
 | `childrenDataJson(key)` | Return cached children data |
 
@@ -347,12 +381,39 @@ Episode click (from season detail)
 
 Back navigation between Show → Season → Episode is tracked via `navigationHistory` with `currentHistoryEntry()` storing view + key pairs.
 
+### Person / Artist Detail
+
+```
+Cast/Crew avatar click
+  → navigateTo("persondetail", person)
+  → AppContext::showPersonDetail(person)
+    → Plex PMS /library/people/{id or tagKey}
+    → Plex PMS /library/people/{id or tagKey}/media
+  ← personDetailJson + personMediaJson
+  ← PersonDetailPage renders portrait, facts, optional biography, related media rail
+
+Artist item click
+  → typed router resolves person/artist
+  → AppContext::showPersonDetail(artist)
+    → Plex PMS /library/metadata/{artistRatingKey}
+    → Plex PMS /library/metadata/{artistRatingKey}/children
+  ← artist metadata and albums
+```
+
+Plex Web-style rich actor biographies are not currently available through the documented PMS `/library/people/{personId}` response. The local OpenAPI spec notes that `tagKey` can be used with plex.tv services, but direct Plex cloud metadata fetches returned authentication errors with the current token flow, so Faun currently avoids that endpoint and uses local PMS data only.
+
 ## QML Image Proxy
 
 Plex artwork requires transcode URLs with auth tokens:
 
 - `plexImageUrl(path, width, height)` — constructs `{server}/photo/:/transcode?...&X-Plex-Token={token}`
 - `posterUrl(item)` — prefers `grandparent_thumb` (show poster) over `thumb` (episode screenshot)
+
+`main.cpp` installs a QML network access manager with `QNetworkDiskCache`. Artwork transcode GET requests use `PreferCache` and are saved to a 512 MB cache under Qt's standard cache location. API/metadata calls continue through `AppContext`'s normal `QNetworkAccessManager`.
+
+## API Reference
+
+The Plex Media Server OpenAPI document lives at `doc/openapi.json` and should be used as the primary reference for endpoint shape and documented fields. The file documents PMS endpoints; Plex Web may call additional cloud services that are not available through this PMS spec.
 
 ## Persistence
 
