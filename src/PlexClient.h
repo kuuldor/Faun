@@ -40,4 +40,6 @@ private:
     QNetworkRequest buildRequest(const QUrl &url, const QString &token = {}) const;
     static MediaItem parseMediaItem(const QJsonObject &obj);
     static HubInfo parseHub(const QJsonObject &obj);
+    static QJsonObject normalizeMediaObject(const QJsonObject &obj);
+    static QJsonArray normalizeMediaArray(const QJsonArray &arr);
 };

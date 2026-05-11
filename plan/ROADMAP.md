@@ -32,6 +32,8 @@
 - [x] Collapsible left panel: Home + library sections from Plex API
 - [x] Right content area with StackView (replace-based navigation)
 - [x] Dark theme color palette
+- [x] Modular QML structure with shell, pages, and reusable components
+- [x] Persisted UI scale setting with Settings slider
 
 ### Home page
 - [x] Hero banner with backdrop art, dynamic title, year, duration, episode info
@@ -45,24 +47,26 @@
 - [x] Hub detail page: grid from selected hub
 
 ### Item detail page
+- [x] Typed detail routing replaces the earlier single shared detail page
+- [x] Normalized item taxonomy: playable, collection, person
 - [x] Backdrop art background with gradient overlay
 - [x] Poster + metadata (title, year, duration, rating, genre pills)
 - [x] Director info
-- [x] Cast & Crew rail with round photo avatars, names, roles
+- [x] Cast & Crew rail with large round photo avatars, names, roles
 - [x] Media Info section (video/audio codecs, channels, subtitles)
 - [x] Play text button + icon buttons (Watched, More)
-- [x] Summary text (capped at 600px max width)
+- [x] Summary text (capped at scaled 600px max width)
 - [x] "More Like This" related items rail
 
 ### TV show navigation
-- [x] Show detail page detects TV shows and fetches season children
+- [x] Dedicated show detail page fetches season children
 - [x] Seasons grid with poster cards (hover effects, clickable titles)
 - [x] Season detail page: poster, episode count, summary, episode list
 - [x] Episode list with numbered thumbnails, titles, durations, watched status
 - [x] Show name on season page is a clickable link back to show detail
-- [x] Episode click navigates to existing itemDetailPage (reuses show/movie layout)
+- [x] Episode click navigates to a dedicated episode detail page
 - [x] `PlexClient::fetchChildren` fetches `/library/metadata/{key}/children`
-- [x] Children response reads from `["MediaContainer"]["Directory"]` (Plex API seasons container)
+- [x] Children response merges `Directory` and `Metadata` containers before filtering
 - [x] `AppContext::browseChildren` with per-key cache
 - [x] Three-level hierarchy: Show → Season → Episode navigation
 
@@ -82,6 +86,7 @@
 - [x] Settings page uses replace (no push animation), full history tracking
 - [x] Status button (✓) no longer opens settings — only gear button does
 - [x] Back button refetches item detail data via cached keys
+- [x] Detail router resolves typed pages without adding extra history entries
 
 ## Phase 2: libmpv integration
 

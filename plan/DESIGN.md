@@ -26,7 +26,9 @@ Faun/
     Models.h                 Shared data structures
     VideoSurface.h/.cpp      QQuickFramebufferObject video surface (stub)
   qml/
-    Main.qml                 Full UI layout
+    Main.qml                 Application shell, navigation, shared helpers
+    components/              Reusable poster/detail/metadata controls
+    pages/                   StackView pages and typed detail pages
   CMakeLists.txt
 ```
 
@@ -42,6 +44,7 @@ Faun/
   - `authToken`, `loginCode`, `loginStatus`, `serverUrl`, `serverName`
   - `hubDataJson`, `heroItemJson`, `serversJson`, `sectionsJson`
   - `currentHubJson`, `sectionContentsJson`, `itemDetailJson`, `childrenJson`
+  - `uiScale` — persisted UI scaling factor for fonts and key dimensions
 - QML-invokable methods:
   - `trySavedAuth()` — auto-login with saved token
   - `startDeviceLogin()`, `pollDeviceLogin()` — PIN-based auth
@@ -51,7 +54,7 @@ Faun/
   - `browseChildren(key)` — fetch children (seasons/episodes)
   - `sectionDataJson(key)`, `childrenDataJson(key)` — cached lookups
 - Owns a `QNetworkAccessManager` for HTTP requests
-- Token, server URL, and server name persisted via `QSettings`
+- Token, server URL, server name, and UI scale persisted via `QSettings`
 - Section content cached per key in `m_sectionCache`
 - Children content cached per key in `m_childrenCache`
 
@@ -68,6 +71,22 @@ Faun/
   - `MediaItem` — ratingKey, title, summary, year, durationMs, thumb, art, grandparentThumb, mediaType, season/episode info
   - `PlayQueueEntry`, `PlaybackState`, `TimelineState`
 - Each struct has `toJson()` / `fromJson()` for serialization
+
+### Normalized media taxonomy
+
+Plex's raw `type` is preserved as `media_type`, and Faun also emits a stable app-level routing contract:
+
+| Field | Values | Purpose |
+|-------|--------|---------|
+| `item_kind` | `playable`, `collection`, `person`, `unknown` | Selects the broad detail-page family |
+| `item_subtype` | `movie`, `episode`, `show`, `season`, future `track`, `album`, `artist` | Selects the concrete page within the family |
+
+Current mappings:
+- `movie`, `episode`, future `track` → `playable`
+- `show`, `season`, future `album` → `collection`
+- future `artist` and cast/crew/person-like entries → `person`
+
+All QML pages use normalized snake_case fields such as `rating_key`, `duration_ms`, and `parent_rating_key`. Rich Plex fields such as `Media`, `Role`, `Director`, and `Genre` are preserved for detail rendering.
 
 ### `VideoSurface`
 - C++ `QQuickFramebufferObject` subclass
@@ -106,9 +125,37 @@ Faun/
 | Home | Root (`replace`) | Hero banner + hub rails |
 | Section Detail | Replace + history | Grid of all items in a library section |
 | Hub Detail | Replace + history | Grid of items in a hub |
-| Item Detail | Replace + history | Poster, backdrop, metadata, Cast & Crew, Media Info, Related |
-| Settings | Replace + history | Server list, manual URL, token, re-auth |
+| Detail Router | Replace + history | Fetches metadata and routes by `item_kind` / `item_subtype` |
+| Movie Detail | Internal replace | Playable movie metadata, Cast & Crew, Media Info, Related |
+| Show Detail | Internal replace | Collection metadata and seasons rail |
+| Episode Detail | Internal replace | Playable episode metadata and parent links |
+| Settings | Replace + history | UI scale, server list, manual URL, token, re-auth |
 | Season Detail | Replace + history | Season poster, episode count, episode list with thumbnails |
+
+### QML Modularization
+
+`Main.qml` is intentionally the application shell only:
+- owns `ApplicationWindow`, `AppState`, toolbar/sidebar, `StackView`, and history
+- exposes shared helper functions such as `plexImageUrl()`, `posterUrl()`, `formatDuration()`, `sp()`, and `dp()`
+- passes `appState` and helpers explicitly into page components
+
+Reusable controls live in `qml/components/`:
+- `PosterCard.qml`
+- `DetailHeader.qml`
+- `CastCrewRail.qml`
+- `MediaInfoTags.qml`
+
+StackView pages live in `qml/pages/`, including `DetailRouterPage.qml` and the typed detail pages.
+
+### UI Scale
+
+Settings exposes a live UI Scale slider from 80% to 150%. The value is persisted as `ui/scale` and surfaced as `AppState.uiScale`.
+
+QML uses two helpers from `Main.qml`:
+- `sp(px)` for font sizes
+- `dp(px)` for fixed dimensions such as poster cards, toolbar controls, avatars, and readable content widths
+
+Not every pixel value is scaled. Decorative dividers and some spacing remain fixed or lightly constrained to keep the layout from becoming too loose.
 
 ### Item Detail Page (Movie)
 
@@ -124,7 +171,7 @@ Faun/
 │          Summary text...                     │
 │                                              │
 │ Cast & Crew ─────────────────────────────────│
-│ [photo] [photo] [photo] [photo] →            │
+│ [large photo] [large photo] [large photo] →   │
 │ Name     Name     Name     Name              │
 │ Role     Role     Role     Role              │
 │                                              │
@@ -273,29 +320,29 @@ Left panel section click
 
 ```
 Poster card click
-  → AppContext::showItemDetail(key)  ──→ Plex PMS /library/metadata/{key}
-  → AppContext::browseChildren(key)  ──→ Plex PMS /library/metadata/{key}/children
-  ← itemDetailJson (full metadata: genres, director, cast, art, media info)
-  ← childrenJson (seasons for shows, episodes for seasons)
-  ← itemDetailPage renders with backdrop, poster, Cast & Crew, Media Info
-  ← If type is "show": seasons grid displayed between Cast & Crew and Media Info
+  → navigateTo("itemdetail", key)
+  → DetailRouterPage calls AppContext::showItemDetail(key)
+  ← itemDetailJson with item_kind + item_subtype
+  → Router replaces itself with MovieDetailPage, ShowDetailPage, SeasonDetailPage, EpisodeDetailPage, or PersonDetailPage
+  → Collection pages call AppContext::browseChildren(key) when they need seasons or episodes
 ```
 
 ### TV Show Navigation
 
 ```
 Season poster click (from show's seasons grid)
-  → navigateTo("seasondetail", seasonKey)
-  → seasonDetailPage sets seasonKey → triggers onSeasonKeyChanged
+  → navigateTo("itemdetail", seasonKey)
+  → DetailRouterPage resolves collection/season
+  → SeasonDetailPage sets seasonKey
     → showItemDetail(seasonKey)     ──→ Plex PMS /library/metadata/{seasonKey}
     → browseChildren(seasonKey)     ──→ Plex PMS /library/metadata/{seasonKey}/children
     ← season metadata + episode list
-    ← seasonDetailPage renders poster, episode count, episode rows
+    ← SeasonDetailPage renders poster, episode count, episode rows
 
 Episode click (from season detail)
-  → navigateTo("itemdetail", episodeKey) → reuses itemDetailPage
-  → showItemDetail + browseChildren → episode metadata + media info
-  → itemDetailPage renders backup, poster, play button, Cast & Crew, Media Info
+  → navigateTo("itemdetail", episodeKey)
+  → DetailRouterPage resolves playable/episode
+  → EpisodeDetailPage renders parent links, metadata, play button, Cast & Crew, Media Info
 ```
 
 Back navigation between Show → Season → Episode is tracked via `navigationHistory` with `currentHistoryEntry()` storing view + key pairs.
@@ -307,9 +354,9 @@ Plex artwork requires transcode URLs with auth tokens:
 - `plexImageUrl(path, width, height)` — constructs `{server}/photo/:/transcode?...&X-Plex-Token={token}`
 - `posterUrl(item)` — prefers `grandparent_thumb` (show poster) over `thumb` (episode screenshot)
 
-## Token Persistence
+## Persistence
 
-Auth token, server URL, and server name are saved to `QSettings` on change and loaded at startup. `trySavedAuth()` skips the PIN flow if valid credentials exist, directly fetching hubs and library sections.
+Auth token, server URL, server name, and UI scale are saved to `QSettings` on change and loaded at startup. `trySavedAuth()` skips the PIN flow if valid credentials exist, directly fetching hubs and library sections.
 
 ## Navigation
 

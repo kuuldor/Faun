@@ -137,6 +137,37 @@ MediaItem PlexClient::parseMediaItem(const QJsonObject &obj) {
     return MediaItem::fromJson(obj);
 }
 
+QJsonObject PlexClient::normalizeMediaObject(const QJsonObject &obj) {
+    QJsonObject normalized = obj;
+    const auto item = MediaItem::fromJson(obj);
+    const auto common = item.toJson();
+
+    for (auto it = common.constBegin(); it != common.constEnd(); ++it)
+        normalized.insert(it.key(), it.value());
+
+    const QString subtype = item.mediaType.isEmpty() ? obj["type"].toString() : item.mediaType;
+    QString kind = "unknown";
+    if (subtype == "movie" || subtype == "episode" || subtype == "track") {
+        kind = "playable";
+    } else if (subtype == "show" || subtype == "season" || subtype == "album") {
+        kind = "collection";
+    } else if (subtype == "artist" || subtype == "person" || subtype == "role" || subtype == "director") {
+        kind = "person";
+    }
+
+    normalized["item_kind"] = kind;
+    normalized["item_subtype"] = subtype.isEmpty() ? QString("unknown") : subtype;
+
+    return normalized;
+}
+
+QJsonArray PlexClient::normalizeMediaArray(const QJsonArray &arr) {
+    QJsonArray normalized;
+    for (const auto &val : arr)
+        normalized.append(normalizeMediaObject(val.toObject()));
+    return normalized;
+}
+
 QJsonObject HubInfo::toJson() const {
     QJsonObject obj;
     obj["title"] = title;
@@ -196,8 +227,10 @@ void PlexClient::fetchSectionContents(QNetworkAccessManager *nam, const QString 
         QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
         QJsonObject container = doc.object()["MediaContainer"].toObject();
         QJsonArray metadata = container["Directory"].toArray();
-        if (metadata.isEmpty()) metadata = container["Metadata"].toArray();
-        callback(true, {}, metadata);
+        const QJsonArray metadataItems = container["Metadata"].toArray();
+        for (const auto &item : metadataItems)
+            metadata.append(item);
+        callback(true, {}, PlexClient::normalizeMediaArray(metadata));
     });
 }
 
@@ -217,6 +250,7 @@ void PlexClient::fetchItemDetails(QNetworkAccessManager *nam, const QString &bas
         }
         QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
         QJsonArray metadata = doc.object()["MediaContainer"].toObject()["Metadata"].toArray();
+        metadata = PlexClient::normalizeMediaArray(metadata);
         callback(true, {}, metadata);
     });
 }
@@ -238,7 +272,9 @@ void PlexClient::fetchChildren(QNetworkAccessManager *nam, const QString &baseUr
         QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
         QJsonObject container = doc.object()["MediaContainer"].toObject();
         QJsonArray metadata = container["Directory"].toArray();
-        if (metadata.isEmpty()) metadata = container["Metadata"].toArray();
-        callback(true, {}, metadata);
+        const QJsonArray metadataItems = container["Metadata"].toArray();
+        for (const auto &item : metadataItems)
+            metadata.append(item);
+        callback(true, {}, PlexClient::normalizeMediaArray(metadata));
     });
 }

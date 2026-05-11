@@ -29,6 +29,7 @@ class AppContext : public QObject {
     Q_PROPERTY(QString sectionContentsJson READ sectionContentsJson WRITE setSectionContentsJson NOTIFY sectionContentsJsonChanged)
     Q_PROPERTY(QString itemDetailJson READ itemDetailJson WRITE setItemDetailJson NOTIFY itemDetailJsonChanged)
     Q_PROPERTY(QString childrenJson READ childrenJson WRITE setChildrenJson NOTIFY childrenJsonChanged)
+    Q_PROPERTY(double uiScale READ uiScale WRITE setUiScale NOTIFY uiScaleChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -46,6 +47,7 @@ public:
     QString sectionContentsJson() const { return m_sectionContentsJson; }
     QString itemDetailJson() const { return m_itemDetailJson; }
     QString childrenJson() const { return m_childrenJson; }
+    double uiScale() const { return m_uiScale; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -60,6 +62,7 @@ public:
     void setSectionContentsJson(const QString &v);
     void setItemDetailJson(const QString &v);
     void setChildrenJson(const QString &v);
+    void setUiScale(double v);
 
     Q_INVOKABLE void startDeviceLogin();
     Q_INVOKABLE void trySavedAuth();
@@ -88,6 +91,7 @@ signals:
     void sectionContentsJsonChanged();
     void itemDetailJsonChanged();
     void childrenJsonChanged();
+    void uiScaleChanged();
 
 private:
     void autoSelectServer(const QVector<MediaServer> &servers);
@@ -105,6 +109,7 @@ private:
     QString m_sectionContentsJson{"[]"};
     QString m_itemDetailJson{"{}"};
     QString m_childrenJson{"[]"};
+    double m_uiScale = 1.0;
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;

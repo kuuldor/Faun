@@ -1,5 +1,6 @@
 #include "AppContext.h"
 #include <QSettings>
+#include <algorithm>
 
 AppContext::AppContext(QObject *parent)
     : QObject(parent)
@@ -10,6 +11,7 @@ AppContext::AppContext(QObject *parent)
     m_authToken = s.value("auth/token").toString();
     m_serverUrl = s.value("auth/serverUrl").toString();
     m_serverName = s.value("auth/serverName").toString();
+    m_uiScale = s.value("ui/scale", 1.0).toDouble();
     if (!m_authToken.isEmpty())
         setLoginStatus("Token loaded — connecting...");
 }
@@ -27,6 +29,14 @@ void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { 
 void AppContext::setSectionContentsJson(const QString &v) { if (m_sectionContentsJson != v) { m_sectionContentsJson = v; emit sectionContentsJsonChanged(); } }
 void AppContext::setItemDetailJson(const QString &v) { if (m_itemDetailJson != v) { m_itemDetailJson = v; emit itemDetailJsonChanged(); } }
 void AppContext::setChildrenJson(const QString &v) { if (m_childrenJson != v) { m_childrenJson = v; emit childrenJsonChanged(); } }
+void AppContext::setUiScale(double v) {
+    const double clamped = std::clamp(v, 0.8, 1.5);
+    if (!qFuzzyCompare(m_uiScale, clamped)) {
+        m_uiScale = clamped;
+        QSettings().setValue("ui/scale", clamped);
+        emit uiScaleChanged();
+    }
+}
 
 void AppContext::trySavedAuth() {
     if (m_authToken.isEmpty()) {
@@ -162,6 +172,7 @@ void AppContext::browseSection(const QString &sectionKey) {
 
 void AppContext::showItemDetail(const QString &ratingKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    setItemDetailJson("{}");
     m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this](bool ok, const QString &, const QJsonArray &metadata) {
         if (ok && !metadata.isEmpty())
             setItemDetailJson(QString::fromUtf8(QJsonDocument(metadata.first().toObject()).toJson(QJsonDocument::Compact)));
@@ -170,6 +181,7 @@ void AppContext::showItemDetail(const QString &ratingKey) {
 
 void AppContext::browseChildren(const QString &ratingKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    setChildrenJson("[]");
     m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey](bool ok, const QString &, const QJsonArray &children) {
         if (ok) {
             m_childrenCache[ratingKey] = children;

@@ -6,7 +6,7 @@ A cross-platform C++ + Qt6 client for Plex Media Server, using libmpv for playba
 
 ### Authentication
 - Plex device login via `https://plex.tv/link` (standard 4-char PIN)
-- Token, server URL, and server name persisted across restarts
+- Token, server URL, server name, and UI scale persisted across restarts
 - Auto-reconnect on launch
 
 ### Browsing
@@ -16,12 +16,14 @@ A cross-platform C++ + Qt6 client for Plex Media Server, using libmpv for playba
 - Item detail page with backdrop art, Cast & Crew, Media Info, and related items
 - TV show support: seasons grid on show page, season detail with episode list
 - Clickable item titles with hover underline (all poster card variants)
+- Typed detail pages for playable, collection, and person-style items
 
 ### UI
 - Plex Web-style layout: top toolbar, collapsible left panel, dark theme
 - Poster card hover effects (scale, play button overlay)
 - History-aware navigation with back button
 - Server selection with manual URL entry
+- Settings slider for live UI scaling
 
 ## Architecture
 
@@ -32,7 +34,9 @@ A cross-platform C++ + Qt6 client for Plex Media Server, using libmpv for playba
 | `src/PlexClient.h/.cpp` | Plex HTTP client via `QNetworkAccessManager` |
 | `src/Models.h` | Shared data structures (`MediaServer`, `HubInfo`, `MediaItem`) |
 | `src/VideoSurface.h/.cpp` | `QQuickFramebufferObject` video surface (stub) |
-| `qml/Main.qml` | Full Plex Web-style UI |
+| `qml/Main.qml` | Application shell, navigation, shared helpers |
+| `qml/components/` | Reusable QML controls |
+| `qml/pages/` | StackView pages and typed detail pages |
 
 ## Build
 

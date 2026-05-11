@@ -18,7 +18,22 @@ qt_add_executable(faun-app
 qt_add_qml_module(faun-app
     URI "com.faun.app"
     VERSION 1.0
-    QML_FILES qml/Main.qml
+    QML_FILES
+        qml/Main.qml
+        qml/components/CastCrewRail.qml
+        qml/components/DetailHeader.qml
+        qml/components/MediaInfoTags.qml
+        qml/components/PosterCard.qml
+        qml/pages/DetailRouterPage.qml
+        qml/pages/EpisodeDetailPage.qml
+        qml/pages/HomePage.qml
+        qml/pages/HubDetailPage.qml
+        qml/pages/MovieDetailPage.qml
+        qml/pages/PersonDetailPage.qml
+        qml/pages/SeasonDetailPage.qml
+        qml/pages/SectionDetailPage.qml
+        qml/pages/SettingsPage.qml
+        qml/pages/ShowDetailPage.qml
 )
 
 target_link_libraries(faun-app PRIVATE
