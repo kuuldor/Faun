@@ -14,6 +14,11 @@ Rectangle {
     property string posterUrl: ""
     property var appState
     property var helpers
+    property bool queueDrawerOpen: false
+    property var queueItems: {
+        if (!appState) return []
+        try { return JSON.parse(appState.playQueueJson) } catch (e) { return [] }
+    }
 
     signal closed
 
@@ -138,6 +143,7 @@ Rectangle {
 
     function close() {
         playerRoot.visible = false
+        queueDrawerOpen = false
         video.mpvStop()
         closed()
     }
@@ -167,6 +173,12 @@ Rectangle {
     VideoSurface {
         id: video
         anchors.fill: parent
+        onPlaybackEnded: {
+            if (appState.hasNextQueueItem)
+                appState.playQueueNext()
+            else
+                close()
+        }
     }
 
     Connections {
@@ -316,7 +328,16 @@ Rectangle {
                             anchors.centerIn: parent
                             spacing: 7
 
-                            Rectangle { width: 36; height: 36; radius: 8; color: "transparent"
+                            Rectangle {
+                                width: 36; height: 36; radius: 8; color: "transparent"
+                                opacity: appState.hasPreviousQueueItem ? 1.0 : 0.35
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: appState.hasPreviousQueueItem
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: { appState.playQueuePrevious(); resetAutoHide() }
+                                }
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "previous"; iconColor: "#f5f6f8" }
                             }
                             Rectangle {
@@ -352,7 +373,16 @@ Rectangle {
                                 }
                                 PlayerControlIcon { anchors.centerIn: parent; width: 24; height: 24; icon: "forward30"; iconColor: "#c5c7cc" }
                             }
-                            Rectangle { width: 36; height: 36; radius: 8; color: "transparent"
+                            Rectangle {
+                                width: 36; height: 36; radius: 8; color: "transparent"
+                                opacity: appState.hasNextQueueItem ? 1.0 : 0.35
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: appState.hasNextQueueItem
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: { appState.playQueueNext(); resetAutoHide() }
+                                }
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "next"; iconColor: "#f5f6f8" }
                             }
                             Rectangle {
@@ -384,6 +414,15 @@ Rectangle {
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "sliders"; iconColor: "#aeb1b7" }
                             }
                             Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        queueDrawerOpen = !queueDrawerOpen
+                                        resetAutoHide()
+                                    }
+                                }
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "playlist"; iconColor: "#aeb1b7" }
                             }
 
@@ -440,6 +479,151 @@ Rectangle {
                                     cursorShape: Qt.PointingHandCursor
                                     onPressed: volumeSlider.setVolumeFromY(mouse.y)
                                     onPositionChanged: if (pressed) volumeSlider.setVolumeFromY(mouse.y)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: queueDrawer
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        width: Math.min(420, Math.max(320, parent.width * 0.28))
+        color: "#e81b1c20"
+        border.color: "#34363c"
+        border.width: 1
+        visible: playerRoot.queueDrawerOpen
+        z: 2
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onPositionChanged: resetAutoHide()
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 14
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: "Play Queue"
+                    color: "#f0f2f5"
+                    font.pixelSize: 20
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    text: queueItems.length + " items"
+                    color: "#8e929a"
+                    font.pixelSize: 13
+                    Layout.alignment: Qt.AlignBottom
+                }
+                Item { Layout.fillWidth: true }
+                Rectangle {
+                    width: 32
+                    height: 32
+                    radius: 16
+                    color: closeQueueHover.hovered ? "#303137" : "transparent"
+                    HoverHandler { id: closeQueueHover }
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            queueDrawerOpen = false
+                            resetAutoHide()
+                        }
+                    }
+                    PlayerControlIcon { anchors.centerIn: parent; icon: "down"; iconColor: "#c6c8cd"; rotation: -90 }
+                }
+            }
+
+            Flickable {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: width
+                contentHeight: queueColumn.implicitHeight
+                clip: true
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                Column {
+                    id: queueColumn
+                    width: parent.width
+                    spacing: 8
+
+                    Repeater {
+                        model: queueItems
+                        delegate: Rectangle {
+                            width: queueColumn.width
+                            height: 72
+                            radius: 8
+                            color: index === appState.playQueueIndex ? "#2a2c32" : (queueItemHover.hovered ? "#24262c" : "transparent")
+                            border.color: index === appState.playQueueIndex ? "#4a4e57" : "transparent"
+                            border.width: 1
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 10
+
+                                Rectangle {
+                                    Layout.preferredWidth: 78
+                                    Layout.preferredHeight: 46
+                                    radius: 5
+                                    color: "#111318"
+                                    clip: true
+                                    Image {
+                                        anchors.fill: parent
+                                        source: modelData && helpers ? helpers.posterUrl(modelData) : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 3
+                                    Text {
+                                        text: modelData.title || ""
+                                        color: index === appState.playQueueIndex ? "#f2f4f7" : "#cdd1d8"
+                                        font.pixelSize: 14
+                                        font.weight: index === appState.playQueueIndex ? Font.DemiBold : Font.Normal
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        text: {
+                                            if (!helpers) return ""
+                                            var parts = []
+                                            var ep = helpers.formatEpisodeInfo(modelData)
+                                            if (ep) parts.push(ep)
+                                            var dur = helpers.formatDuration(modelData.duration_ms)
+                                            if (dur) parts.push(dur)
+                                            return parts.join("  \u2022  ")
+                                        }
+                                        color: "#8e929a"
+                                        font.pixelSize: 12
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+                            }
+
+                            HoverHandler { id: queueItemHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    appState.playQueueAt(index)
+                                    resetAutoHide()
                                 }
                             }
                         }

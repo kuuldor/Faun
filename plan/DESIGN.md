@@ -281,12 +281,20 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 │                                                  │
 │ Title                          ◀◀ ⟲10 ▶⏸ ⟳30 ▶▶ ■ │
 │ Year / SxEx                                       │
-│ 0:42 / 1:30                         ⋯ 🔄 🔀 ⚙ 📖 📋 🔊 ─ │
+│ 0:42 / 1:30                         ⋯ 🔄 🔀 ⚙ 📋 🔊 │ │
+│                                      ┌─────────────┐ │
+│                                      │ Play Queue  │ │
+│                                      │ ▶ Episode 2 │ │
+│                                      │   Episode 3 │ │
+│                                      └─────────────┘ │
 └──────────────────────────────────────────────────┘
 ```
 
 - **Top bar**: minimize ▼ (closes player), fullscreen ⛶ (placeholder), auto-hides after 3s idle
-- **Bottom bar**: seek slider, 3-line video info (title, year/SxEx, timestamp), centered control buttons (⏮ prev placeholder, ↺10 skip back, ▶⏸ play/pause, ↻30 skip forward, ⏭ next placeholder, ■ stop/close), right menu (⋯ more, 🔄 repeat, 🔀 shuffle, ⚙ settings, 📖 chapters, 📋 playlist, 🔊 mute + volume slider — all placeholders except mute/volume)
+- **Bottom bar**: seek slider, 3-line video info (title, year/SxEx, timestamp), centered controls (previous, skip back 10s, play/pause, skip forward 30s, next, stop/close), right menu (more/repeat/shuffle/settings placeholders, queue drawer, mute + vertical volume slider)
+- **Play queue**: `preparePlayback(key)` always creates a queue. Movies and standalone playable items create a single-item queue. Episodes queue playable siblings from the parent season and start on the selected episode.
+- **Queue drawer**: right-side overlay over video, shows queue count, current item highlight, poster/thumb, title, episode info, and duration. Clicking an item calls `playQueueAt(index)`.
+- **Queue navigation**: previous/next buttons are enabled only when the queue has an adjacent item. `VideoSurface.playbackEnded` auto-advances to the next item or closes playback at the end of the queue.
 - Auto-hide controls after 3s idle, reappear on mouse movement
 - Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
 - Click video toggles play/pause
@@ -323,8 +331,12 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 | `childrenJson` | JSON array — children (seasons/episodes) fetched via browseChildren |
 | `personDetailJson` | JSON object — local PMS person/artist detail |
 | `personMediaJson` | JSON array — local PMS person media or artist children |
-| `playbackStreamUrl` | Stream URL extracted from item's Part key + auth token |
-| `playbackItemJson` | JSON object — metadata for now-playing display (title, year, episode info) |
+| `playbackStreamUrl` | Stream URL for the current play queue item, extracted from item's Part key + auth token |
+| `playbackItemJson` | JSON object — current play queue item metadata for now-playing display |
+| `playQueueJson` | JSON array — normalized playable items in the active queue |
+| `playQueueIndex` | Current zero-based queue index, or -1 when no queue is active |
+| `hasPreviousQueueItem` | True when previous queue navigation is available |
+| `hasNextQueueItem` | True when next queue navigation is available |
 | `uiScale` | UI scale factor (0.8–1.5) persisted in QSettings |
 
 ### Methods
@@ -344,7 +356,11 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 | `showPersonDetail(person)` | Fetch person/artist detail plus related media |
 | `sectionDataJson(key)` | Return cached section data |
 | `childrenDataJson(key)` | Return cached children data |
-| `preparePlayback(key)` | Fetch item detail, extract Part stream URL, load into VideoSurface |
+| `preparePlayback(key)` | Build a play queue for the item, select the requested item, and load the current queue item |
+| `playQueuePrevious()` | Switch to previous queue item when available |
+| `playQueueNext()` | Switch to next queue item when available |
+| `playQueueAt(index)` | Switch to a specific queue index |
+| `clearPlayQueue()` | Clear active queue and playback item/stream state |
 | `reportTimeline(state, timeMs, durationMs)` | POST to `/:/timeline` for Plex progress tracking |
 
 ## Data Flow

@@ -510,8 +510,7 @@ ApplicationWindow {
             } catch (e) { return "" }
         }
         onClosed: {
-            appState.playbackStreamUrl = ""
-            appState.playbackItemJson = "{}"
+            appState.clearPlayQueue()
         }
     }
 

@@ -114,21 +114,25 @@
 - [x] mpv GPU processing: `gpu-api=vulkan` with automatic OpenGL fallback
 - [x] `setlocale(LC_NUMERIC, "C")` for mpv compatibility
 - [x] Flip-Y: `mirrorVertically(false)` — mpv auto-flips for OpenGL render API
-- [x] `preparePlayback(ratingKey)` extracts Part stream URL from item detail, loads into VideoSurface
+- [x] `preparePlayback(ratingKey)` builds a play queue, selects the requested item, and loads the current item stream into VideoSurface
 - [x] `reportTimeline(state, timeMs, durationMs)` POST to `/:/timeline`
 
 ## Phase 3: Playback UI
 
 - [x] `PlayerOverlay` — full-window overlay with Plex Web-style two-toolbar layout
 - [x] Top bar: minimize (▼), fullscreen placeholder (⛶), gradient background
-- [x] Bottom bar: seek slider, video info (title, year/SxEx, timestamp), centered play/pause + skip buttons, right menu + volume slider/mute
+- [x] Bottom bar: seek slider, video info (title, year/SxEx, timestamp), centered previous/next + play/pause + skip buttons, right menu + vertical volume slider/mute
 - [x] Auto-hide controls after 3s idle, reappear on mouse move/click
 - [x] Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
 - [x] 10-second timeline reporting timer (auto-stops on pause/close)
 - [x] Hero banner Play button wired to `preparePlayback`
 - [x] Detail page Play buttons wired to `preparePlayback`
 - [x] Player closes on back/home navigation, URL cleared for re-play
-- [ ] Play queue management (add, remove, reorder, auto-advance)
+- [x] Play queue creation: standalone media as single-item queues, episodes as season queues
+- [x] Queue previous/next controls with disabled states
+- [x] Right-side queue drawer with current item highlight and click-to-play entries
+- [x] Auto-advance to next queue item at end of playback
+- [ ] Play queue editing (add, remove, reorder)
 - [ ] Chapter navigation
 - [ ] Audio track / subtitle track selection UI
 

@@ -3,6 +3,12 @@
 #include <QUrlQuery>
 #include <algorithm>
 
+namespace {
+bool isPlayableQueueItem(const QJsonObject &item) {
+    return item["item_kind"].toString() == "playable" && !item["rating_key"].toString().isEmpty();
+}
+}
+
 AppContext::AppContext(QObject *parent)
     : QObject(parent)
     , m_nam(new QNetworkAccessManager(this))
@@ -299,29 +305,146 @@ void AppContext::setPlaybackItemJson(const QString &v) {
     if (m_playbackItemJson != v) { m_playbackItemJson = v; emit playbackItemJsonChanged(); }
 }
 
+void AppContext::setPlayQueueJson(const QString &v) {
+    if (m_playQueueJson != v) { m_playQueueJson = v; emit playQueueJsonChanged(); }
+}
+
+void AppContext::setPlayQueueIndexValue(int v) {
+    if (m_playQueueIndex != v) {
+        m_playQueueIndex = v;
+        emit playQueueIndexChanged();
+    }
+}
+
+QString AppContext::streamUrlForPartKey(const QString &partKey) const {
+    if (partKey.isEmpty())
+        return {};
+
+    QString base = m_serverUrl;
+    while (base.endsWith('/')) base.chop(1);
+
+    QUrl url(base + partKey);
+    QUrlQuery query(url);
+    query.addQueryItem("X-Plex-Token", m_authToken);
+    url.setQuery(query);
+    return url.toString();
+}
+
 void AppContext::preparePlayback(const QString &ratingKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
     setPlaybackStreamUrl("");
+    const quint64 requestSerial = ++m_playbackRequestSerial;
 
-    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this](bool ok, const QString &, const QJsonArray &metadata) {
+    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey, requestSerial](bool ok, const QString &, const QJsonArray &metadata) {
+        if (requestSerial != m_playbackRequestSerial)
+            return;
         if (!ok || metadata.isEmpty()) return;
+
+        QJsonObject item = metadata.first().toObject();
+        const QString parentKey = item["parent_rating_key"].toString();
+        const QString subtype = item["item_subtype"].toString();
+
+        if (isPlayableQueueItem(item) && !parentKey.isEmpty()) {
+            m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, parentKey, [this, item, subtype, requestSerial](bool childrenOk, const QString &, const QJsonArray &children) {
+                if (requestSerial != m_playbackRequestSerial)
+                    return;
+
+                QJsonArray queue;
+                int selectedIndex = -1;
+                const QString selectedKey = item["rating_key"].toString();
+
+                if (childrenOk) {
+                    for (const auto &value : children) {
+                        QJsonObject child = value.toObject();
+                        if (!isPlayableQueueItem(child))
+                            continue;
+                        if (!subtype.isEmpty() && child["item_subtype"].toString() != subtype)
+                            continue;
+                        if (child["rating_key"].toString() == selectedKey)
+                            selectedIndex = queue.size();
+                        queue.append(child);
+                    }
+                }
+
+                if (selectedIndex < 0) {
+                    queue = QJsonArray{item};
+                    selectedIndex = 0;
+                }
+                setQueueAndPlay(queue, selectedIndex);
+            });
+            return;
+        }
+
+        setQueueAndPlay(QJsonArray{item}, 0);
+    });
+}
+
+void AppContext::setQueueAndPlay(const QJsonArray &queue, int index) {
+    m_playQueue = queue;
+    setPlayQueueJson(QString::fromUtf8(QJsonDocument(queue).toJson(QJsonDocument::Compact)));
+    emit playQueueIndexChanged();
+    loadQueueItem(index);
+}
+
+void AppContext::loadQueueItem(int index) {
+    if (index < 0 || index >= m_playQueue.size())
+        return;
+
+    const QJsonObject queueItem = m_playQueue.at(index).toObject();
+    const QString ratingKey = queueItem["rating_key"].toString();
+    if (ratingKey.isEmpty())
+        return;
+
+    const quint64 requestSerial = ++m_playbackRequestSerial;
+    setPlayQueueIndexValue(index);
+    setPlaybackStreamUrl("");
+
+    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, requestSerial](bool ok, const QString &, const QJsonArray &metadata) {
+        if (requestSerial != m_playbackRequestSerial)
+            return;
+        if (!ok || metadata.isEmpty())
+            return;
 
         QJsonObject item = metadata.first().toObject();
         setPlaybackItemJson(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact)));
 
-        QJsonArray media = item["Media"].toArray();
-        if (media.isEmpty()) return;
+        const QJsonArray media = item["Media"].toArray();
+        if (media.isEmpty())
+            return;
 
-        QJsonArray parts = media.first().toObject()["Part"].toArray();
-        if (parts.isEmpty()) return;
+        const QJsonArray parts = media.first().toObject()["Part"].toArray();
+        if (parts.isEmpty())
+            return;
 
-        QString partKey = parts.first().toObject()["key"].toString();
-        if (partKey.isEmpty()) return;
-
-        QString base = m_serverUrl;
-        while (base.endsWith('/')) base.chop(1);
-        setPlaybackStreamUrl(base + partKey + "?X-Plex-Token=" + m_authToken);
+        const QString partKey = parts.first().toObject()["key"].toString();
+        const QString streamUrl = streamUrlForPartKey(partKey);
+        if (!streamUrl.isEmpty())
+            setPlaybackStreamUrl(streamUrl);
     });
+}
+
+void AppContext::playQueuePrevious() {
+    if (hasPreviousQueueItem())
+        loadQueueItem(m_playQueueIndex - 1);
+}
+
+void AppContext::playQueueNext() {
+    if (hasNextQueueItem())
+        loadQueueItem(m_playQueueIndex + 1);
+}
+
+void AppContext::playQueueAt(int index) {
+    if (index >= 0 && index < m_playQueue.size() && index != m_playQueueIndex)
+        loadQueueItem(index);
+}
+
+void AppContext::clearPlayQueue() {
+    ++m_playbackRequestSerial;
+    m_playQueue = {};
+    setPlayQueueJson("[]");
+    setPlayQueueIndexValue(-1);
+    setPlaybackStreamUrl("");
+    setPlaybackItemJson("{}");
 }
 
 void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs) {

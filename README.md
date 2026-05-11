@@ -1,71 +1,49 @@
 # Faun
 
-A cross-platform C++ + Qt6 client for Plex Media Server, using libmpv for playback.
+Faun is a desktop client for Plex Media Server. It focuses on browsing Plex libraries, viewing media details, and playing video with a Plex Web-style interface.
 
-## Features
+## What You Can Do
 
-### Authentication
-- Plex device login via `https://plex.tv/link` (standard 4-char PIN)
-- Token, server URL, server name, and UI scale persisted across restarts
-- Auto-reconnect on launch
+- Sign in to Plex with the standard `plex.tv/link` device-code flow.
+- Pick a Plex Media Server and browse its libraries.
+- Browse home hubs, recently added media, Continue Watching, and library sections.
+- Open typed detail pages for movies, shows, seasons, episodes, people, and artists.
+- View show seasons, season episode lists, cast and crew, media details, and related person/artist media.
+- Play videos in a full-window player with seek, skip, play/pause, mute, volume, previous/next, and keyboard controls.
+- Use play queues: movies play as a single-item queue, while episodes queue their season siblings and auto-advance.
+- Open the queue drawer during playback and jump to another queued item.
+- Adjust UI scale from Settings.
 
-### Browsing
-- Home page with dynamic hero banner and hub rails
-- Continue Watching merges Plex Continue Watching and On Deck items, sorted by last viewed time
-- Home hub "See all" buttons are hidden when Plex has already returned the full hub
-- Library sections populated from Plex server
-- Section and hub detail grids with poster art
-- Item detail page with backdrop art, Cast & Crew, Media Info, and related items
-- TV show support: seasons grid on show page, season detail with episode list
-- Person/artist pages fetch local PMS person details and related media
-- Clickable item titles with hover underline (all poster card variants)
-- Typed detail pages for playable, collection, and person-style items
+## Getting Started
 
-### Playback
-- libmpv integration via `QQuickFramebufferObject` + OpenGL FBO
-- `gpu-api=vulkan` for hardware-accelerated video processing (auto-fallback to OpenGL)
-- Direct-play via Part stream URL (no transcode required — mpv handles all codecs)
-- Full-window playback overlay with Plex Web-style two-toolbar layout
-- Bottom toolbar: seek slider, video info (title, year/SxEx, timestamp), centered play/pause + skip buttons, right menu + volume slider/mute
-- Top toolbar: minimize button (▼), fullscreen placeholder (⛶)
-- Auto-hide controls after 3s idle, reappear on mouse movement
-- Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
-- 10-second Plex timeline reporting
+1. Launch Faun.
+2. Sign in with the code shown in the app at `https://plex.tv/link`.
+3. Select or confirm your Plex server in Settings.
+4. Browse from Home or choose a library from the left sidebar.
+5. Open an item detail page or press Play from a playable item.
 
-### UI
-- Plex Web-style layout: top toolbar, collapsible left panel, dark theme
-- Poster card hover effects (scale, play button overlay)
-- Cast/crew avatars use circular photos with two-initial fallback
-- History-aware navigation with back button
-- Server selection with manual URL entry
-- Settings slider for live UI scaling
-- QML artwork requests use a disk-backed `QNetworkDiskCache`
+Faun remembers your Plex token, selected server, server name, and UI scale between launches.
 
-## Architecture
+## Playback Controls
 
-| File | Role |
-|------|------|
-| `src/main.cpp` | Application entry point |
-| `src/AppContext.h/.cpp` | QObject — QML-visible state (auth, hubs, servers, items) |
-| `src/PlexClient.h/.cpp` | Plex HTTP client via `QNetworkAccessManager` |
-| `src/Models.h` | Shared data structures (`MediaServer`, `HubInfo`, `MediaItem`) |
-| `src/VideoSurface.h/.cpp` | `QQuickFramebufferObject` + mpv render context for video playback |
-| `qml/Main.qml` | Application shell, navigation, playback overlay, shared helpers |
-| `qml/components/` | Reusable QML controls |
-| `qml/pages/` | StackView pages and typed detail pages |
+- `Space`: play or pause.
+- `Left`: skip back 10 seconds.
+- `Right`: skip forward 30 seconds.
+- `Esc`: close playback.
+- Previous/next buttons move through the active play queue when available.
+- The queue button opens a right-side play queue drawer.
+- Controls auto-hide while idle and reappear on mouse movement.
 
-## Plex API Reference
+## Notes
 
-The local Plex Media Server OpenAPI spec is stored at [`doc/openapi.json`](doc/openapi.json). Use it as the first reference for PMS endpoint work.
-
-Current limitation: PMS `/library/people/{personId}` returns tag-level person data and related media, but not the rich Plex Web cloud biography fields for actors. Faun does not call Plex cloud metadata endpoints because they currently require authentication beyond the token flow used here.
+- Faun direct-plays Plex media streams and relies on mpv for codec support.
+- Person and artist pages use data available from the selected Plex Media Server. Some richer Plex Web biography fields may not be available from the local server API.
+- Playlist editing, chapter navigation, and audio/subtitle track selection are planned future improvements.
 
 ## Build
 
 See [doc/build.md](doc/build.md).
 
-```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
-./build/faun-app
-```
+## Project Planning
+
+Design and implementation notes live in [plan/DESIGN.md](plan/DESIGN.md), and upcoming work is tracked in [plan/ROADMAP.md](plan/ROADMAP.md).
