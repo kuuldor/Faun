@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../components"
 
@@ -10,11 +11,108 @@ Flickable {
     property var helpers
     property var hubData: []
     property var heroItem: null
+    property var displayHubs: mergedHomeHubs()
     signal navigateTo(string view, var key)
+    signal showHub(var hub)
+
+    function isContinueHub(title) {
+        return (title || "").toLowerCase() === "continue watching"
+    }
+
+    function isOnDeckHub(title) {
+        return (title || "").toLowerCase() === "on deck"
+    }
+
+    function appendUniqueItems(target, source, seen) {
+        for (var i = 0; i < source.length; i++) {
+            var item = source[i]
+            var key = item.rating_key || item.ratingKey || item.key || item.title || ""
+            if (key.length === 0 || !seen[key]) {
+                if (key.length > 0) seen[key] = true
+                target.push(item)
+            }
+        }
+    }
+
+    function lastViewedTime(item) {
+        var value = item.lastViewedAt || item.viewedAt || item.last_viewed_at || item.viewed_at || item.updatedAt || item.addedAt || 0
+        if (typeof value === "string") {
+            var parsed = Date.parse(value)
+            if (!isNaN(parsed)) return parsed
+            var numeric = parseInt(value)
+            return isNaN(numeric) ? 0 : numeric
+        }
+        return value || 0
+    }
+
+    function sortByLastViewed(items) {
+        items.sort(function(a, b) {
+            return lastViewedTime(b) - lastViewedTime(a)
+        })
+    }
+
+    function mergedHomeHubs() {
+        var result = []
+        var continueHub = null
+        var seen = {}
+
+        for (var i = 0; i < hubData.length; i++) {
+            var hub = hubData[i]
+            var title = hub.title || ""
+            var items = hub.items || []
+
+            if (isContinueHub(title) || isOnDeckHub(title)) {
+                if (!continueHub) {
+                    continueHub = {
+                        title: "Continue Watching",
+                        items: [],
+                        sourceIndex: i,
+                        canSeeAll: true,
+                        combined: true
+                    }
+                    result.push(continueHub)
+                } else if (isContinueHub(title)) {
+                    continueHub.sourceIndex = i
+                }
+                appendUniqueItems(continueHub.items, items, seen)
+            } else {
+                var copy = {
+                    title: title,
+                    items: items,
+                    sourceIndex: i,
+                    canSeeAll: true
+                }
+                result.push(copy)
+            }
+        }
+
+        if (continueHub)
+            sortByLastViewed(continueHub.items)
+
+        return result
+    }
 
     contentWidth: width
     contentHeight: homeColumn.implicitHeight + 48
     clip: true
+    focus: true
+    activeFocusOnTab: true
+    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+    function scrollByPage(direction) {
+        var maxY = Math.max(0, contentHeight - height)
+        contentY = Math.max(0, Math.min(maxY, contentY + direction * height * 0.85))
+    }
+
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_PageDown) {
+            scrollByPage(1)
+            event.accepted = true
+        } else if (event.key === Qt.Key_PageUp) {
+            scrollByPage(-1)
+            event.accepted = true
+        }
+    }
 
     ColumnLayout {
         id: homeColumn
@@ -126,7 +224,7 @@ Flickable {
         }
 
         Repeater {
-            model: root.hubData
+            model: root.displayHubs
             delegate: ColumnLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 24
@@ -140,6 +238,7 @@ Flickable {
                     Text { text: modelData.items.length + " items"; color: "#6b7f96"; font.pixelSize: root.helpers ? root.helpers.sp(13) : 13 }
                     Item { Layout.fillWidth: true }
                     Rectangle {
+                        visible: modelData.canSeeAll
                         Layout.preferredHeight: root.helpers ? root.helpers.dp(28) : 28
                         Layout.preferredWidth: root.helpers ? root.helpers.dp(90) : 90
                         radius: root.helpers ? root.helpers.dp(12) : 12
@@ -150,7 +249,12 @@ Flickable {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.navigateTo("hubdetail", index)
+                            onClicked: {
+                                if (modelData.combined)
+                                    root.showHub(modelData)
+                                else
+                                    root.navigateTo("hubdetail", modelData.sourceIndex)
+                            }
                         }
                         Text { anchors.centerIn: parent; text: "See all"; color: "#9fb0c4"; font.pixelSize: root.helpers ? root.helpers.sp(12) : 12 }
                     }
@@ -171,6 +275,7 @@ Flickable {
                             delegate: PosterCard {
                                 itemData: modelData
                                 helpers: root.helpers
+                                showParentTitle: true
                                 onActivated: function(key) { root.navigateTo("itemdetail", key) }
                             }
                         }

@@ -46,6 +46,7 @@ ApplicationWindow {
     property var currentPerson: ({})
     property var stateContext: appState
     property real uiScale: appState.uiScale
+    property var currentExplicitHub: null
 
     function sp(px) {
         return Math.max(1, Math.round(px * uiScale))
@@ -72,6 +73,7 @@ ApplicationWindow {
         var item = stackView.currentItem
         if (!item) return { view: "home" }
         if (item.objectName === "sectionDetailPage") return { view: "sectiondetail", key: item.sectionKey }
+        if (item.objectName === "hubDetailPage" && item.explicitHubData) return { view: "combinedhub", hub: item.explicitHubData }
         if (item.objectName === "hubDetailPage") return { view: "hubdetail", key: item.hubIndex }
         if (item.objectName === "detailRouterPage") return { view: "itemdetail", key: item.ratingKey }
         if (item.objectName === "seasonDetailPage") return { view: "itemdetail", key: item.seasonKey }
@@ -101,7 +103,11 @@ ApplicationWindow {
             stackView.replace(null, sectionDetailPage, { sectionKey: entry.key }, StackView.Immediate)
         } else if (entry.view === "hubdetail") {
             appState.selectHub(entry.key)
+            currentExplicitHub = null
             stackView.replace(null, hubDetailPage, { hubIndex: entry.key }, StackView.Immediate)
+        } else if (entry.view === "combinedhub") {
+            currentExplicitHub = entry.hub || null
+            stackView.replace(null, hubDetailPage, { explicitHubData: currentExplicitHub }, StackView.Immediate)
         } else if (entry.view === "itemdetail") {
             stackView.replace(null, detailRouterPage, { ratingKey: entry.key }, StackView.Immediate)
         } else if (entry.view === "settings") {
@@ -132,10 +138,18 @@ ApplicationWindow {
             stackView.replace(null, sectionDetailPage, { sectionKey: key }, StackView.Immediate)
         } else if (view === "hubdetail") {
             appState.selectHub(key)
+            currentExplicitHub = null
             stackView.replace(null, hubDetailPage, { hubIndex: key }, StackView.Immediate)
         } else if (view === "itemdetail") {
             stackView.replace(null, detailRouterPage, { ratingKey: key }, StackView.Immediate)
         }
+    }
+
+    function showCombinedHub(hub) {
+        navigationHistory.push(currentHistoryEntry())
+        updateHistoryDepth()
+        currentExplicitHub = hub || null
+        stackView.replace(null, hubDetailPage, { explicitHubData: currentExplicitHub }, StackView.Immediate)
     }
 
     function replaceDetailPage(itemKind, itemSubtype, key) {
@@ -185,6 +199,25 @@ ApplicationWindow {
         if (item && item.season_number && item.episode_number)
             return "S" + item.season_number + " E" + item.episode_number
         return ""
+    }
+
+    function scrollCurrentPage(direction) {
+        var item = stackView.currentItem
+        if (item && item.scrollByPage) {
+            item.scrollByPage(direction)
+            return true
+        }
+        return false
+    }
+
+    Shortcut {
+        sequence: StandardKey.MoveToNextPage
+        onActivated: appWindow.scrollCurrentPage(1)
+    }
+
+    Shortcut {
+        sequence: StandardKey.MoveToPreviousPage
+        onActivated: appWindow.scrollCurrentPage(-1)
     }
 
     Rectangle {
@@ -312,10 +345,29 @@ ApplicationWindow {
                 Behavior on Layout.preferredWidth { NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }
 
                 Flickable {
+                    id: sidebarFlick
                     anchors.fill: parent
                     contentWidth: width
                     contentHeight: leftColumn.implicitHeight + 20
                     clip: true
+                    focus: true
+                    activeFocusOnTab: true
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                    function scrollByPage(direction) {
+                        var maxY = Math.max(0, contentHeight - height)
+                        contentY = Math.max(0, Math.min(maxY, contentY + direction * height * 0.85))
+                    }
+
+                    Keys.onPressed: function(event) {
+                        if (event.key === Qt.Key_PageDown) {
+                            scrollByPage(1)
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_PageUp) {
+                            scrollByPage(-1)
+                            event.accepted = true
+                        }
+                    }
 
                     ColumnLayout {
                         id: leftColumn
@@ -432,6 +484,7 @@ ApplicationWindow {
             hubData: appWindow.hubData
             heroItem: appWindow.heroItem
             onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
+            onShowHub: function(hub) { appWindow.showCombinedHub(hub) }
         }
     }
 
@@ -449,6 +502,7 @@ ApplicationWindow {
         HubDetailPage {
             appState: appWindow.stateContext
             helpers: appWindow
+            explicitHubData: appWindow.currentExplicitHub
             onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
         }
     }

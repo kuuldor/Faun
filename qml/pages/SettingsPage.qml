@@ -12,11 +12,34 @@ Rectangle {
     property var helpers
     signal goBack()
 
+    function scrollByPage(direction) {
+        pageFlick.scrollByPage(direction)
+    }
+
     Flickable {
+        id: pageFlick
         anchors.fill: parent
         contentWidth: width
         contentHeight: settingsColumn.implicitHeight + 40
         clip: true
+        focus: true
+        activeFocusOnTab: true
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        function scrollByPage(direction) {
+            var maxY = Math.max(0, contentHeight - height)
+            contentY = Math.max(0, Math.min(maxY, contentY + direction * height * 0.85))
+        }
+
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_PageDown) {
+                scrollByPage(1)
+                event.accepted = true
+            } else if (event.key === Qt.Key_PageUp) {
+                scrollByPage(-1)
+                event.accepted = true
+            }
+        }
 
         ColumnLayout {
             id: settingsColumn

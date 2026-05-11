@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../components"
 
@@ -29,6 +30,10 @@ Item {
     signal navigateTo(string view, var key)
     signal personSelected(var person)
 
+    function scrollByPage(direction) {
+        pageFlick.scrollByPage(direction)
+    }
+
     Component.onCompleted: {
         if (detail && detail.rating_key)
             appState.browseChildren(detail.rating_key)
@@ -43,10 +48,29 @@ Item {
     }
 
     Flickable {
+        id: pageFlick
         anchors.fill: parent
         contentWidth: width
         contentHeight: detailColumn.implicitHeight + 40
         clip: true
+        focus: true
+        activeFocusOnTab: true
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        function scrollByPage(direction) {
+            var maxY = Math.max(0, contentHeight - height)
+            contentY = Math.max(0, Math.min(maxY, contentY + direction * height * 0.85))
+        }
+
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_PageDown) {
+                scrollByPage(1)
+                event.accepted = true
+            } else if (event.key === Qt.Key_PageUp) {
+                scrollByPage(-1)
+                event.accepted = true
+            }
+        }
 
         Image {
             width: root.width

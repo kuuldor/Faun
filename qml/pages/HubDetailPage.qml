@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../components"
 
@@ -9,10 +10,16 @@ Item {
     property var appState
     property var helpers
     property int hubIndex: -1
+    property var explicitHubData: null
     signal navigateTo(string view, var key)
 
     property var hubData: {
+        if (explicitHubData) return explicitHubData
         try { return JSON.parse(appState.currentHubJson) } catch (e) { return null }
+    }
+
+    function scrollByPage(direction) {
+        gridView.scrollByPage(direction)
     }
 
     ColumnLayout {
@@ -29,12 +36,32 @@ Item {
         }
 
         GridView {
+            id: gridView
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: root.hubData ? root.hubData.items : []
             cellWidth: root.helpers ? root.helpers.dp(160) : 160
             cellHeight: root.helpers ? root.helpers.dp(260) : 260
             clip: true
+            focus: true
+            activeFocusOnTab: true
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+            function scrollByPage(direction) {
+                var maxY = Math.max(0, contentHeight - height)
+                contentY = Math.max(0, Math.min(maxY, contentY + direction * height * 0.85))
+            }
+
+            Keys.onPressed: function(event) {
+                if (event.key === Qt.Key_PageDown) {
+                    scrollByPage(1)
+                    event.accepted = true
+                } else if (event.key === Qt.Key_PageUp) {
+                    scrollByPage(-1)
+                    event.accepted = true
+                }
+            }
+
             delegate: PosterCard {
                 width: root.helpers ? root.helpers.dp(140) : 140
                 baseCardWidth: 140

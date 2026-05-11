@@ -46,6 +46,8 @@ struct MediaItem {
     Q_PROPERTY(QString mediaType MEMBER mediaType)
     Q_PROPERTY(int seasonNumber MEMBER seasonNumber)
     Q_PROPERTY(int episodeNumber MEMBER episodeNumber)
+    Q_PROPERTY(QString parentTitle MEMBER parentTitle)
+    Q_PROPERTY(QString grandparentTitle MEMBER grandparentTitle)
     Q_PROPERTY(QString parentRatingKey MEMBER parentRatingKey)
     Q_PROPERTY(QString grandparentRatingKey MEMBER grandparentRatingKey)
 
@@ -61,6 +63,8 @@ public:
     QString mediaType;
     int seasonNumber = 0;
     int episodeNumber = 0;
+    QString parentTitle;
+    QString grandparentTitle;
     QString parentRatingKey;
     QString grandparentRatingKey;
 
@@ -77,6 +81,8 @@ public:
         obj["media_type"] = mediaType;
         if (seasonNumber) obj["season_number"] = seasonNumber;
         if (episodeNumber) obj["episode_number"] = episodeNumber;
+        if (!parentTitle.isEmpty()) obj["parent_title"] = parentTitle;
+        if (!grandparentTitle.isEmpty()) obj["grandparent_title"] = grandparentTitle;
         if (!parentRatingKey.isEmpty()) obj["parent_rating_key"] = parentRatingKey;
         if (!grandparentRatingKey.isEmpty()) obj["grandparent_rating_key"] = grandparentRatingKey;
         return obj;
@@ -95,6 +101,8 @@ public:
         item.mediaType = obj["type"].toString();
         item.seasonNumber = obj["parentIndex"].toInt();
         item.episodeNumber = obj["index"].toInt();
+        item.parentTitle = obj["parentTitle"].toString();
+        item.grandparentTitle = obj["grandparentTitle"].toString();
         item.parentRatingKey = obj["parentRatingKey"].toString();
         item.grandparentRatingKey = obj["grandparentRatingKey"].toString();
         return item;

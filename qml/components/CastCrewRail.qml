@@ -1,4 +1,5 @@
 import QtQuick
+import Qt5Compat.GraphicalEffects
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -22,6 +23,18 @@ ColumnLayout {
                 list.push({ item_kind: "person", item_subtype: "role", title: detail.Role[j].tag, role: detail.Role[j].role || "", thumb: detail.Role[j].thumb || "" })
         }
         return list
+    }
+
+    function initials(name) {
+        var trimmed = (name || "").trim()
+        if (trimmed.length === 0)
+            return "?"
+
+        var parts = trimmed.split(/\s+/)
+        if (parts.length >= 2)
+            return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase()
+
+        return trimmed.substring(0, Math.min(2, trimmed.length)).toUpperCase()
     }
 
     Text {
@@ -58,17 +71,39 @@ ColumnLayout {
                         border.color: personHover.hovered ? "#4a6580" : "#2a3545"
                         border.width: 1
                         clip: true
+
                         Image {
+                            id: personPhoto
                             anchors.fill: parent
                             source: modelData.thumb && root.helpers ? root.helpers.plexImageUrl(modelData.thumb, 210, 210) : ""
+                            sourceSize: Qt.size(width, height)
                             fillMode: Image.PreserveAspectCrop
+                            smooth: true
+                            visible: false
+                        }
+
+                        Rectangle {
+                            id: circularMask
+                            width: parent.width
+                            height: parent.height
+                            radius: width / 2
+                            color: "white"
+                            antialiasing: true
+                            visible: false
+                        }
+
+                        OpacityMask {
+                            anchors.fill: parent
+                            source: personPhoto
+                            maskSource: circularMask
                             visible: modelData.thumb && modelData.thumb.length > 0
                         }
+
                         Text {
                             anchors.centerIn: parent
-                            text: modelData.title ? modelData.title.charAt(0).toUpperCase() : "?"
+                            text: root.initials(modelData.title)
                             color: "#5a6b7f"
-                            font.pixelSize: root.helpers ? root.helpers.sp(34) : 34
+                            font.pixelSize: root.helpers ? root.helpers.sp(30) : 30
                             font.weight: Font.DemiBold
                             visible: !modelData.thumb || modelData.thumb.length === 0
                         }

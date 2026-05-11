@@ -13,7 +13,29 @@ Item {
     property int cardWidth: helpers ? helpers.dp(baseCardWidth) : baseCardWidth
     property int cardHeight: helpers ? helpers.dp(baseCardHeight) : baseCardHeight
     property int titleHeight: helpers ? helpers.dp(baseTitleHeight) : baseTitleHeight
+    property bool showParentTitle: false
     signal activated(var key)
+
+    function parentDisplayTitle() {
+        if (!showParentTitle || !itemData)
+            return ""
+
+        return itemData.grandparent_title
+            || itemData.grandparentTitle
+            || itemData.parent_title
+            || itemData.parentTitle
+            || ""
+    }
+
+    function itemTitle() {
+        return itemData ? (itemData.title || itemData.tag || "") : ""
+    }
+
+    function hasSplitTitle() {
+        var title = itemTitle()
+        var parentTitle = parentDisplayTitle()
+        return parentTitle.length > 0 && title.length > 0 && parentTitle !== title
+    }
 
     Rectangle {
         id: posterRect
@@ -85,18 +107,40 @@ Item {
         }
     }
 
-    Text {
+    Item {
         anchors.top: posterRect.bottom
         anchors.topMargin: root.helpers ? root.helpers.dp(8) : 8
         anchors.left: parent.left
         anchors.right: parent.right
-        text: root.itemData.title || root.itemData.tag || ""
-        color: "#b8c4d2"
-        font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
-        elide: Text.ElideRight
-        maximumLineCount: 2
-        wrapMode: Text.WordWrap
-        font.underline: titleHover.hovered
+        height: root.titleHeight
+
+        Column {
+            anchors.fill: parent
+            spacing: root.helpers ? root.helpers.dp(1) : 1
+
+            Text {
+                width: parent.width
+                text: root.hasSplitTitle() ? root.parentDisplayTitle() : root.itemTitle()
+                color: "#c7d1de"
+                font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                elide: Text.ElideRight
+                maximumLineCount: root.hasSplitTitle() ? 1 : 2
+                wrapMode: root.hasSplitTitle() ? Text.NoWrap : Text.WordWrap
+                font.underline: titleHover.hovered
+            }
+
+            Text {
+                width: parent.width
+                visible: root.hasSplitTitle()
+                text: root.itemTitle()
+                color: "#7f8fa3"
+                font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                font.underline: titleHover.hovered
+            }
+        }
+
         HoverHandler { id: titleHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: if (root.itemData.rating_key) root.activated(root.itemData.rating_key) }
     }
