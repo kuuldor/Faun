@@ -24,7 +24,7 @@ VideoSurface::VideoSurface(QQuickItem *parent)
 
     m_mpv = mpv_create();
     mpv_set_option_string(m_mpv, "vo", "libmpv");
-    mpv_set_option_string(m_mpv, "gpu-api", "vulkan");
+    mpv_set_option_string(m_mpv, "gpu-api", "opengl");
     mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
     mpv_set_option_string(m_mpv, "keepaspect", "yes");
     mpv_set_option_string(m_mpv, "ytdl", "no");

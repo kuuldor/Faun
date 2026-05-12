@@ -111,7 +111,7 @@
 - [x] mpv update callback → `QMetaObject::invokeMethod(surface, "update")` → triggers `render()`
 - [x] Q_INVOKABLE methods: mpvPlay, mpvPause, mpvStop, mpvSeek, mpvSetVolume, mpvSkipBack, mpvSkipForward
 - [x] mpv property observation (duration, time-pos, pause, volume) via Q_INVOKABLE `onMpvEvents()`
-- [x] mpv GPU processing: `gpu-api=vulkan` with automatic OpenGL fallback
+- [x] mpv GPU processing: `gpu-api=opengl` with Qt Quick forced to the OpenGL scene graph
 - [x] `setlocale(LC_NUMERIC, "C")` for mpv compatibility
 - [x] Flip-Y: `mirrorVertically(false)` — mpv auto-flips for OpenGL render API
 - [x] `preparePlayback(ratingKey)` builds a play queue, selects the requested item, and loads the current item stream into VideoSurface

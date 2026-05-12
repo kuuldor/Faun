@@ -7,6 +7,7 @@
 #include <QNetworkRequest>
 #include <QQmlApplicationEngine>
 #include <QQmlNetworkAccessManagerFactory>
+#include <QQuickWindow>
 #include <QStandardPaths>
 
 #include "AppContext.h"
@@ -55,6 +56,8 @@ public:
 int main(int argc, char *argv[]) {
     qputenv("LC_NUMERIC", "C");
     setlocale(LC_NUMERIC, "C");
+
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
     QGuiApplication app(argc, argv);
 

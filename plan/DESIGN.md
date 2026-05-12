@@ -95,7 +95,7 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 ### `VideoSurface`
 - C++ `QQuickFramebufferObject` subclass
 - Registered as QML type `com.faun.native` 1.0 `VideoSurface`
-- mpv handle created on construction, initialized with `vo=libmpv`, `gpu-api=vulkan`, `hwdec=auto-safe`
+- mpv handle created on construction, initialized with `vo=libmpv`, `gpu-api=opengl`, `hwdec=auto-safe`
 - Renderer creates OpenGL FBO, renders mpv frames via `mpv_render_context_render()`
 - Q_PROPERTY: `source` (QUrl), `duration` (qint64), `position` (qint64), `playing` (bool), `volume` (int)
 - Q_INVOKABLE: `mpvPlay`, `mpvPause`, `mpvStop`, `mpvSeek(ms)`, `mpvSetVolume(vol)`, `mpvSkipBack(ms)`, `mpvSkipForward(ms)`
@@ -493,3 +493,5 @@ Since `AppContext` is a regular QObject and `VideoSurface` is already C++, the t
 1. Commands via Q_INVOKABLE on Qt main thread
 2. `mpv_render_context_render()` called directly from `VideoSurfaceRenderer::render()`
 3. Frame-ready callback → `QMetaObject::invokeMethod(surface, "update", Qt::QueuedConnection)` for thread-safe update scheduling
+
+Qt Quick is explicitly forced to the OpenGL scene graph before `QGuiApplication` is created, because `VideoSurface` embeds libmpv through `QQuickFramebufferObject` and `MPV_RENDER_API_TYPE_OPENGL`. This avoids Qt 6 choosing a non-OpenGL backend such as Metal on macOS.
