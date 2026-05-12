@@ -27,6 +27,10 @@ class AppContext : public QObject {
     Q_PROPERTY(QString serverName READ serverName WRITE setServerName NOTIFY serverNameChanged)
     Q_PROPERTY(QString serversJson READ serversJson WRITE setServersJson NOTIFY serversJsonChanged)
     Q_PROPERTY(QString sectionsJson READ sectionsJson WRITE setSectionsJson NOTIFY sectionsJsonChanged)
+    Q_PROPERTY(QString sectionDetailJson READ sectionDetailJson WRITE setSectionDetailJson NOTIFY sectionDetailJsonChanged)
+    Q_PROPERTY(QString sectionHubsJson READ sectionHubsJson WRITE setSectionHubsJson NOTIFY sectionHubsJsonChanged)
+    Q_PROPERTY(QString sectionCategoriesJson READ sectionCategoriesJson WRITE setSectionCategoriesJson NOTIFY sectionCategoriesJsonChanged)
+    Q_PROPERTY(QString sectionFilterOptionsJson READ sectionFilterOptionsJson WRITE setSectionFilterOptionsJson NOTIFY sectionFilterOptionsJsonChanged)
     Q_PROPERTY(QString sectionContentsJson READ sectionContentsJson WRITE setSectionContentsJson NOTIFY sectionContentsJsonChanged)
     Q_PROPERTY(QString itemDetailJson READ itemDetailJson WRITE setItemDetailJson NOTIFY itemDetailJsonChanged)
     Q_PROPERTY(QString childrenJson READ childrenJson WRITE setChildrenJson NOTIFY childrenJsonChanged)
@@ -53,6 +57,10 @@ public:
     QString serverName() const { return m_serverName; }
     QString serversJson() const { return m_serversJson; }
     QString sectionsJson() const { return m_sectionsJson; }
+    QString sectionDetailJson() const { return m_sectionDetailJson; }
+    QString sectionHubsJson() const { return m_sectionHubsJson; }
+    QString sectionCategoriesJson() const { return m_sectionCategoriesJson; }
+    QString sectionFilterOptionsJson() const { return m_sectionFilterOptionsJson; }
     QString sectionContentsJson() const { return m_sectionContentsJson; }
     QString itemDetailJson() const { return m_itemDetailJson; }
     QString childrenJson() const { return m_childrenJson; }
@@ -76,6 +84,10 @@ public:
     void setServerName(const QString &v);
     void setServersJson(const QString &v);
     void setSectionsJson(const QString &v);
+    void setSectionDetailJson(const QString &v);
+    void setSectionHubsJson(const QString &v);
+    void setSectionCategoriesJson(const QString &v);
+    void setSectionFilterOptionsJson(const QString &v);
     void setSectionContentsJson(const QString &v);
     void setItemDetailJson(const QString &v);
     void setChildrenJson(const QString &v);
@@ -91,6 +103,8 @@ public:
     Q_INVOKABLE void refreshHubs();
     Q_INVOKABLE void refreshSections();
     Q_INVOKABLE void browseSection(const QString &sectionKey);
+    Q_INVOKABLE void browseSectionContent(const QString &sectionKey, const QString &contentKey);
+    Q_INVOKABLE void fetchSectionFilterOptions(const QString &filterKey);
     Q_INVOKABLE void showItemDetail(const QString &ratingKey);
     Q_INVOKABLE void browseChildren(const QString &ratingKey);
     Q_INVOKABLE void showPersonDetail(const QVariantMap &person);
@@ -116,6 +130,10 @@ signals:
     void serverNameChanged();
     void serversJsonChanged();
     void sectionsJsonChanged();
+    void sectionDetailJsonChanged();
+    void sectionHubsJsonChanged();
+    void sectionCategoriesJsonChanged();
+    void sectionFilterOptionsJsonChanged();
     void sectionContentsJsonChanged();
     void itemDetailJsonChanged();
     void childrenJsonChanged();
@@ -145,6 +163,10 @@ private:
     QString m_serverName;
     QString m_serversJson{"[]"};
     QString m_sectionsJson{"[]"};
+    QString m_sectionDetailJson{"{}"};
+    QString m_sectionHubsJson{"[]"};
+    QString m_sectionCategoriesJson{"[]"};
+    QString m_sectionFilterOptionsJson{"[]"};
     QString m_sectionContentsJson{"[]"};
     QString m_itemDetailJson{"{}"};
     QString m_childrenJson{"[]"};
@@ -164,5 +186,6 @@ private:
     PlexClient *m_client;
     QVector<HubInfo> m_hubs;
     QMap<QString, QJsonArray> m_sectionCache;
+    QString m_currentSectionContentCacheKey;
     QMap<QString, QJsonArray> m_childrenCache;
 };

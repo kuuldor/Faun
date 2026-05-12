@@ -25,6 +25,7 @@ public:
     using HubsCallback = std::function<void(bool ok, const QString &error, const QVector<HubInfo> &hubs)>;
     using HubCallback = std::function<void(bool ok, const QString &error, const HubInfo &hub)>;
     using SectionsCallback = std::function<void(bool ok, const QString &error, const QJsonArray &sections)>;
+    using ObjectCallback = std::function<void(bool ok, const QString &error, const QJsonObject &object)>;
 
     explicit PlexClient(QObject *parent = nullptr) : QObject(parent) {}
 
@@ -34,7 +35,12 @@ public:
     void fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, HubsCallback callback);
     void fetchHub(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &hubKey, HubCallback callback);
     void fetchLibrarySections(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, SectionsCallback callback);
+    void fetchSectionDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, ObjectCallback callback);
+    void fetchSectionHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, HubsCallback callback);
+    void fetchSectionCategories(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback);
+    void fetchSectionFilterOptions(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &filterKey, SectionsCallback callback);
     void fetchSectionContents(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback);
+    void fetchSectionContentsByKey(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &contentKey, SectionsCallback callback);
     void fetchItemDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
     void fetchChildren(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
     void fetchPersonDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &personId, SectionsCallback callback);

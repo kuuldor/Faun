@@ -7,6 +7,11 @@ namespace {
 bool isPlayableQueueItem(const QJsonObject &item) {
     return item["item_kind"].toString() == "playable" && !item["rating_key"].toString().isEmpty();
 }
+
+bool currentSectionContentsHaveItems(const QString &json) {
+    const auto doc = QJsonDocument::fromJson(json.toUtf8());
+    return doc.isArray() && !doc.array().isEmpty();
+}
 }
 
 AppContext::AppContext(QObject *parent)
@@ -33,6 +38,10 @@ void AppContext::setServerUrl(const QString &v) { if (m_serverUrl != v) { m_serv
 void AppContext::setServerName(const QString &v) { if (m_serverName != v) { m_serverName = v; QSettings().setValue("auth/serverName", v); emit serverNameChanged(); } }
 void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_serversJson = v; emit serversJsonChanged(); } }
 void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { m_sectionsJson = v; emit sectionsJsonChanged(); } }
+void AppContext::setSectionDetailJson(const QString &v) { if (m_sectionDetailJson != v) { m_sectionDetailJson = v; emit sectionDetailJsonChanged(); } }
+void AppContext::setSectionHubsJson(const QString &v) { if (m_sectionHubsJson != v) { m_sectionHubsJson = v; emit sectionHubsJsonChanged(); } }
+void AppContext::setSectionCategoriesJson(const QString &v) { if (m_sectionCategoriesJson != v) { m_sectionCategoriesJson = v; emit sectionCategoriesJsonChanged(); } }
+void AppContext::setSectionFilterOptionsJson(const QString &v) { if (m_sectionFilterOptionsJson != v) { m_sectionFilterOptionsJson = v; emit sectionFilterOptionsJsonChanged(); } }
 void AppContext::setSectionContentsJson(const QString &v) { if (m_sectionContentsJson != v) { m_sectionContentsJson = v; emit sectionContentsJsonChanged(); } }
 void AppContext::setItemDetailJson(const QString &v) { if (m_itemDetailJson != v) { m_itemDetailJson = v; emit itemDetailJsonChanged(); } }
 void AppContext::setChildrenJson(const QString &v) { if (m_childrenJson != v) { m_childrenJson = v; emit childrenJsonChanged(); } }
@@ -167,6 +176,38 @@ void AppContext::refreshHubs() {
 
 void AppContext::browseSection(const QString &sectionKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    setSectionDetailJson("{}");
+    setSectionHubsJson("[]");
+    setSectionCategoriesJson("[]");
+    setSectionFilterOptionsJson("[]");
+
+    m_client->fetchSectionDetails(m_nam, m_serverUrl, m_authToken, sectionKey, [this](bool ok, const QString &error, const QJsonObject &details) {
+        if (ok) {
+            setSectionDetailJson(QString::fromUtf8(QJsonDocument(details).toJson(QJsonDocument::Compact)));
+        } else {
+            qWarning("Failed to fetch section details: %s", qPrintable(error));
+        }
+    });
+
+    m_client->fetchSectionHubs(m_nam, m_serverUrl, m_authToken, sectionKey, [this](bool ok, const QString &error, const QVector<HubInfo> &hubs) {
+        if (ok) {
+            QJsonArray arr;
+            for (const auto &h : hubs)
+                arr.append(h.toJson());
+            setSectionHubsJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+        } else {
+            qWarning("Failed to fetch section hubs: %s", qPrintable(error));
+        }
+    });
+
+    m_client->fetchSectionCategories(m_nam, m_serverUrl, m_authToken, sectionKey, [this](bool ok, const QString &error, const QJsonArray &categories) {
+        if (ok) {
+            setSectionCategoriesJson(QString::fromUtf8(QJsonDocument(categories).toJson(QJsonDocument::Compact)));
+        } else {
+            qWarning("Failed to fetch section categories: %s", qPrintable(error));
+        }
+    });
+
     if (m_sectionCache.contains(sectionKey)) {
         setSectionContentsJson(QString::fromUtf8(QJsonDocument(m_sectionCache[sectionKey]).toJson(QJsonDocument::Compact)));
         return;
@@ -175,6 +216,42 @@ void AppContext::browseSection(const QString &sectionKey) {
         if (ok) {
             m_sectionCache[sectionKey] = contents;
             setSectionContentsJson(QString::fromUtf8(QJsonDocument(contents).toJson(QJsonDocument::Compact)));
+        }
+    });
+}
+
+void AppContext::browseSectionContent(const QString &sectionKey, const QString &contentKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    const QString cacheKey = sectionKey + "|" + contentKey;
+    if (m_sectionCache.contains(cacheKey)) {
+        m_currentSectionContentCacheKey = cacheKey;
+        setSectionContentsJson(QString::fromUtf8(QJsonDocument(m_sectionCache[cacheKey]).toJson(QJsonDocument::Compact)));
+        return;
+    }
+
+    m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, contentKey, [this, cacheKey](bool ok, const QString &error, const QJsonArray &contents) {
+        if (ok) {
+            if (contents.isEmpty() && cacheKey == m_currentSectionContentCacheKey && currentSectionContentsHaveItems(m_sectionContentsJson)) {
+                qWarning("Ignoring empty section content refresh for current key: %s", qPrintable(cacheKey));
+                return;
+            }
+            m_sectionCache[cacheKey] = contents;
+            m_currentSectionContentCacheKey = cacheKey;
+            setSectionContentsJson(QString::fromUtf8(QJsonDocument(contents).toJson(QJsonDocument::Compact)));
+        } else {
+            qWarning("Failed to fetch section content: %s", qPrintable(error));
+        }
+    });
+}
+
+void AppContext::fetchSectionFilterOptions(const QString &filterKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || filterKey.isEmpty()) return;
+    setSectionFilterOptionsJson("[]");
+    m_client->fetchSectionFilterOptions(m_nam, m_serverUrl, m_authToken, filterKey, [this](bool ok, const QString &error, const QJsonArray &options) {
+        if (ok) {
+            setSectionFilterOptionsJson(QString::fromUtf8(QJsonDocument(options).toJson(QJsonDocument::Compact)));
+        } else {
+            qWarning("Failed to fetch section filter options: %s", qPrintable(error));
         }
     });
 }

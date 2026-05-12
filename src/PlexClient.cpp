@@ -1,6 +1,25 @@
 #include "PlexClient.h"
 
+#include <QDebug>
 #include <QUrlQuery>
+
+namespace {
+QString trimmedBaseUrl(QString baseUrl) {
+    while (baseUrl.endsWith('/'))
+        baseUrl.chop(1);
+    return baseUrl;
+}
+
+QUrl resolvePmsUrl(const QString &baseUrl, QString key) {
+    if (key.startsWith("http://") || key.startsWith("https://"))
+        return QUrl(key);
+
+    if (!key.startsWith('/'))
+        key.prepend('/');
+
+    return QUrl(trimmedBaseUrl(baseUrl) + key);
+}
+}
 
 QNetworkRequest PlexClient::buildRequest(const QUrl &url, const QString &token) const {
     QNetworkRequest req(url);
@@ -282,11 +301,12 @@ void PlexClient::fetchLibrarySections(QNetworkAccessManager *nam, const QString 
     });
 }
 
-void PlexClient::fetchSectionContents(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback) {
-    QString urlStr = baseUrl;
-    while (urlStr.endsWith('/')) urlStr.chop(1);
-    urlStr += "/library/sections/" + sectionKey + "/all";
+void PlexClient::fetchSectionDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, ObjectCallback callback) {
+    QString urlStr = trimmedBaseUrl(baseUrl) + "/library/sections/" + sectionKey;
     QUrl url(urlStr);
+    QUrlQuery query(url);
+    query.addQueryItem("includeDetails", "1");
+    url.setQuery(query);
     auto req = buildRequest(url, token);
     auto *reply = nam->get(req);
 
@@ -296,12 +316,108 @@ void PlexClient::fetchSectionContents(QNetworkAccessManager *nam, const QString 
             callback(false, reply->errorString(), {});
             return;
         }
+
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        callback(true, {}, doc.object()["MediaContainer"].toObject());
+    });
+}
+
+void PlexClient::fetchSectionHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, HubsCallback callback) {
+    QString urlStr = trimmedBaseUrl(baseUrl) + "/hubs/sections/" + sectionKey;
+    QUrl url(urlStr);
+    QUrlQuery query(url);
+    query.addQueryItem("count", "18");
+    url.setQuery(query);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonArray hubArray = doc.object()["MediaContainer"].toObject()["Hub"].toArray();
+        QVector<HubInfo> hubs;
+        for (const auto &val : hubArray)
+            hubs.append(parseHub(val.toObject()));
+        callback(true, {}, hubs);
+    });
+}
+
+void PlexClient::fetchSectionCategories(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback) {
+    QUrl url(trimmedBaseUrl(baseUrl) + "/library/sections/" + sectionKey + "/categories");
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        callback(true, {}, doc.object()["MediaContainer"].toObject()["Directory"].toArray());
+    });
+}
+
+void PlexClient::fetchSectionFilterOptions(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &filterKey, SectionsCallback callback) {
+    QUrl url = resolvePmsUrl(baseUrl, filterKey);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        callback(true, {}, doc.object()["MediaContainer"].toObject()["Directory"].toArray());
+    });
+}
+
+void PlexClient::fetchSectionContents(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback) {
+    fetchSectionContentsByKey(nam, baseUrl, token, "/library/sections/" + sectionKey + "/all", callback);
+}
+
+void PlexClient::fetchSectionContentsByKey(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &contentKey, SectionsCallback callback) {
+    QUrl url = resolvePmsUrl(baseUrl, contentKey);
+    qDebug() << "Fetching section content"
+             << "key:" << contentKey
+             << "url:" << url.toString(QUrl::RemoveScheme | QUrl::RemoveUserInfo | QUrl::RemovePort);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback, contentKey, url]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            qWarning() << "Section content request failed"
+                       << "key:" << contentKey
+                       << "url:" << url.toString(QUrl::RemoveScheme | QUrl::RemoveUserInfo | QUrl::RemovePort)
+                       << "error:" << reply->errorString();
+            callback(false, reply->errorString(), {});
+            return;
+        }
         QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
         QJsonObject container = doc.object()["MediaContainer"].toObject();
         QJsonArray metadata = container["Directory"].toArray();
         const QJsonArray metadataItems = container["Metadata"].toArray();
         for (const auto &item : metadataItems)
             metadata.append(item);
+        const int totalSize = container["totalSize"].toInt(container["size"].toInt(metadata.size()));
+        qDebug() << "Section content response"
+                 << "key:" << contentKey
+                 << "items:" << metadata.size()
+                 << "totalSize:" << totalSize;
+        if (metadata.isEmpty())
+            qWarning() << "Section content response was empty"
+                       << "key:" << contentKey
+                       << "url:" << url.toString(QUrl::RemoveScheme | QUrl::RemoveUserInfo | QUrl::RemovePort);
         callback(true, {}, PlexClient::normalizeMediaArray(metadata));
     });
 }
