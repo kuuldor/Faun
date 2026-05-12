@@ -7,9 +7,13 @@ RowLayout {
     property var helpers
     property bool showPlayableControls: true
     property string subtitle: ""
+    property string linkedSubtitleText: ""
+    property var linkedSubtitleKey: ""
+    property string linkedSubtitleTail: ""
 
     signal playClicked(var key)
     signal watchedClicked(var key)
+    signal linkedSubtitleClicked(var key)
 
     Layout.fillWidth: true
     spacing: 28
@@ -42,7 +46,30 @@ RowLayout {
             wrapMode: Text.WordWrap
         }
 
+        RowLayout {
+            visible: root.linkedSubtitleText.length > 0
+            Layout.fillWidth: true
+            spacing: 0
+
+            Text {
+                text: root.linkedSubtitleText
+                color: "#9fb0c4"
+                font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                font.underline: linkedSubtitleHover.hovered
+
+                HoverHandler { id: linkedSubtitleHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: root.linkedSubtitleClicked(root.linkedSubtitleKey) }
+            }
+
+            Text {
+                text: root.linkedSubtitleTail.length > 0 ? "  •  " + root.linkedSubtitleTail : ""
+                color: "#9fb0c4"
+                font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+            }
+        }
+
         Text {
+            visible: root.linkedSubtitleText.length === 0
             text: {
                 if (root.subtitle.length > 0) return root.subtitle
                 if (!root.detail || !root.helpers) return ""

@@ -206,7 +206,10 @@ ApplicationWindow {
     }
 
     function formatEpisodeInfo(item) {
-        if (item && item.season_number && item.episode_number)
+        if (item
+                && (item.item_subtype === "episode" || item.media_type === "episode")
+                && item.season_number
+                && item.episode_number)
             return "S" + item.season_number + " E" + item.episode_number
         return ""
     }

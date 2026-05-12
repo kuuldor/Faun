@@ -19,6 +19,21 @@ Item {
         pageFlick.scrollByPage(direction)
     }
 
+    function episodeSubtitleTail() {
+        if (!detail || !helpers)
+            return ""
+
+        var parts = []
+        if (detail.episode_number)
+            parts.push("Episode " + detail.episode_number)
+
+        var dur = helpers.formatDuration(detail.duration_ms)
+        if (dur)
+            parts.push(dur)
+
+        return parts.join("  •  ")
+    }
+
     Flickable {
         id: pageFlick
         anchors.fill: parent
@@ -69,14 +84,12 @@ Item {
                 detail: root.detail
                 helpers: root.helpers
                 showPlayableControls: true
-                subtitle: {
-                    if (!root.detail || !root.helpers) return ""
-                    var parts = []
-                    var ep = root.helpers.formatEpisodeInfo(root.detail)
-                    if (ep) parts.push(ep)
-                    var dur = root.helpers.formatDuration(root.detail.duration_ms)
-                    if (dur) parts.push(dur)
-                    return parts.join("  •  ")
+                linkedSubtitleText: root.detail && root.detail.season_number ? "Season " + root.detail.season_number : ""
+                linkedSubtitleKey: root.detail ? root.detail.parent_rating_key || "" : ""
+                linkedSubtitleTail: root.episodeSubtitleTail()
+                onLinkedSubtitleClicked: function(key) {
+                    if (key)
+                        root.navigateTo("itemdetail", key)
                 }
                 onPlayClicked: function(key) { appState.preparePlayback(key) }
                 onWatchedClicked: function(key) { console.log("Watched", key) }

@@ -285,8 +285,33 @@ void AppContext::fetchServers() {
 
 void AppContext::selectHub(int hubIndex) {
     if (hubIndex >= 0 && hubIndex < static_cast<int>(m_hubs.size())) {
-        QJsonObject obj = m_hubs[hubIndex].toJson();
+        const HubInfo hub = m_hubs[hubIndex];
+        QJsonObject obj = hub.toJson();
         setCurrentHubJson(QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
+
+        if (!hub.key.isEmpty()) {
+            m_client->fetchHub(m_nam, m_serverUrl, m_authToken, hub.key, [this, hubIndex, fallbackTitle = hub.title](bool ok, const QString &error, const HubInfo &fullHub) {
+                if (!ok) {
+                    qWarning("Failed to fetch hub page: %s", qPrintable(error));
+                    return;
+                }
+
+                HubInfo displayHub = fullHub;
+                if (displayHub.title == "Untitled")
+                    displayHub.title = fallbackTitle;
+                if (hubIndex < 0 || hubIndex >= static_cast<int>(m_hubs.size())) {
+                    setCurrentHubJson(QString::fromUtf8(QJsonDocument(displayHub.toJson()).toJson(QJsonDocument::Compact)));
+                    return;
+                }
+                if (displayHub.key.isEmpty())
+                    displayHub.key = m_hubs[hubIndex].key;
+                if (displayHub.hubType.isEmpty())
+                    displayHub.hubType = m_hubs[hubIndex].hubType;
+
+                QJsonObject fullObj = displayHub.toJson();
+                setCurrentHubJson(QString::fromUtf8(QJsonDocument(fullObj).toJson(QJsonDocument::Compact)));
+            });
+        }
     }
 }
 

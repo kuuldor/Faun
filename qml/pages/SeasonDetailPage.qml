@@ -9,6 +9,7 @@ Item {
     property var appState
     property var helpers
     property string seasonKey: ""
+    property string episodeViewMode: "grid"
     property var seasonDetail: {
         try { return JSON.parse(appState.itemDetailJson) } catch (e) { return null }
     }
@@ -39,6 +40,39 @@ Item {
             appState.showItemDetail(seasonKey)
             appState.browseChildren(seasonKey)
         }
+    }
+
+    function episodeDateText(item) {
+        if (!item)
+            return ""
+
+        var value = item.originallyAvailableAt || item.originally_available_at || ""
+        if (value.length >= 10)
+            return value.substring(0, 10)
+
+        return ""
+    }
+
+    function episodeMetaText(item) {
+        if (!item || !helpers)
+            return ""
+
+        var parts = []
+        var date = episodeDateText(item)
+        var duration = helpers.formatDuration(item.duration_ms)
+
+        if (date)
+            parts.push(date)
+        if (duration)
+            parts.push(duration)
+        if (item.contentRating)
+            parts.push(item.contentRating)
+        if (item.rating && item.rating > 0)
+            parts.push("★ " + item.rating.toFixed(1))
+        if (item.viewCount > 0)
+            parts.push("Watched")
+
+        return parts.join("  •  ")
     }
 
     Flickable {
@@ -135,13 +169,81 @@ Item {
             }
 
             Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
-            Text { text: "Episodes"; color: "#eef2f7"; font.pixelSize: root.helpers ? root.helpers.sp(22) : 22; font.weight: Font.DemiBold }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Text {
+                    text: "Episodes"
+                    color: "#eef2f7"
+                    font.pixelSize: root.helpers ? root.helpers.sp(22) : 22
+                    font.weight: Font.DemiBold
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    width: root.helpers ? root.helpers.dp(38) : 38
+                    height: root.helpers ? root.helpers.dp(32) : 32
+                    radius: root.helpers ? root.helpers.dp(6) : 6
+                    color: viewModeHover.hovered || viewModeMenu.opened ? "#26354a" : "#121923"
+                    border.color: viewModeMenu.opened ? "#4a6580" : "#2a3545"
+                    border.width: 1
+
+                    Item {
+                        anchors.centerIn: parent
+                        width: root.helpers ? root.helpers.dp(18) : 18
+                        height: root.helpers ? root.helpers.dp(14) : 14
+
+                        Repeater {
+                            model: root.episodeViewMode === "grid" ? 6 : 3
+                            delegate: Rectangle {
+                                width: root.episodeViewMode === "grid" ? (root.helpers ? root.helpers.dp(4) : 4) : parent.width
+                                height: root.episodeViewMode === "grid" ? (root.helpers ? root.helpers.dp(4) : 4) : (root.helpers ? root.helpers.dp(2) : 2)
+                                x: root.episodeViewMode === "grid" ? (index % 3) * (root.helpers ? root.helpers.dp(7) : 7) : 0
+                                y: root.episodeViewMode === "grid" ? Math.floor(index / 3) * (root.helpers ? root.helpers.dp(8) : 8) : index * (root.helpers ? root.helpers.dp(6) : 6)
+                                radius: root.episodeViewMode === "grid" ? (root.helpers ? root.helpers.dp(1) : 1) : height / 2
+                                color: "#dbe3ed"
+                            }
+                        }
+                    }
+
+                    HoverHandler { id: viewModeHover; cursorShape: Qt.PointingHandCursor }
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: viewModeMenu.open()
+                    }
+
+                    Menu {
+                        id: viewModeMenu
+                        y: parent.height + 4
+
+                        MenuItem {
+                            text: "Grid"
+                            checkable: true
+                            checked: root.episodeViewMode === "grid"
+                            onTriggered: root.episodeViewMode = "grid"
+                        }
+
+                        MenuItem {
+                            text: "List"
+                            checkable: true
+                            checked: root.episodeViewMode === "list"
+                            onTriggered: root.episodeViewMode = "list"
+                        }
+                    }
+                }
+            }
 
             Repeater {
                 model: root.episodes
                 delegate: Rectangle {
+                    visible: root.episodeViewMode === "list"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: root.helpers ? root.helpers.dp(90) : 90
+                    Layout.preferredHeight: visible ? (root.helpers ? root.helpers.dp(118) : 118) : 0
                     radius: root.helpers ? root.helpers.dp(10) : 10
                     color: epHover.hovered ? "#1a2430" : "transparent"
                     RowLayout {
@@ -156,8 +258,8 @@ Item {
                             horizontalAlignment: Text.AlignRight
                         }
                         Rectangle {
-                            width: root.helpers ? root.helpers.dp(100) : 100
-                            height: root.helpers ? root.helpers.dp(60) : 60
+                            width: root.helpers ? root.helpers.dp(132) : 132
+                            height: root.helpers ? root.helpers.dp(78) : 78
                             radius: root.helpers ? root.helpers.dp(8) : 8
                             color: "#0f1621"
                             clip: true
@@ -170,23 +272,34 @@ Item {
                         ColumnLayout {
                             spacing: 4
                             Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
                             Text {
                                 text: modelData.title || ""
                                 color: "#dbe3ed"
-                                font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
+                                font.pixelSize: root.helpers ? root.helpers.sp(16) : 16
+                                font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
-                            RowLayout {
-                                spacing: 12
-                                Text {
-                                    text: root.helpers ? root.helpers.formatDuration(modelData.duration_ms) : ""
-                                    color: "#6b7f96"
-                                    font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
-                                    visible: modelData.duration_ms > 0
-                                }
-                                Text { visible: modelData.viewCount > 0; text: "✓"; color: "#7eb87e"; font.pixelSize: root.helpers ? root.helpers.sp(12) : 12 }
+                            Text {
+                                text: root.episodeMetaText(modelData)
+                                color: "#7f90a6"
+                                font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
+                                visible: text.length > 0
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: modelData.summary || ""
+                                color: "#95a3b7"
+                                font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                                visible: text.length > 0
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                         }
                     }
@@ -196,6 +309,85 @@ Item {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.navigateTo("itemdetail", modelData.rating_key)
+                    }
+                }
+            }
+
+            GridLayout {
+                id: episodeGrid
+                visible: root.episodeViewMode === "grid"
+                Layout.fillWidth: true
+                columns: Math.max(2, Math.floor(seasonColumn.width / (root.helpers ? root.helpers.dp(220) : 220)))
+                columnSpacing: root.helpers ? root.helpers.dp(16) : 16
+                rowSpacing: root.helpers ? root.helpers.dp(20) : 20
+
+                Repeater {
+                    model: root.episodes
+                    delegate: Rectangle {
+                        property real cellWidth: root.helpers ? root.helpers.dp(204) : 204
+
+                        Layout.preferredWidth: cellWidth
+                        Layout.preferredHeight: cellWidth * 9 / 16 + (root.helpers ? root.helpers.dp(70) : 70)
+                        radius: root.helpers ? root.helpers.dp(10) : 10
+                        color: gridHover.hovered ? "#1a2430" : "transparent"
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: root.helpers ? root.helpers.dp(8) : 8
+                            spacing: 8
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: (parent.width - (root.helpers ? root.helpers.dp(16) : 16)) * 9 / 16
+                                radius: root.helpers ? root.helpers.dp(8) : 8
+                                color: "#0f1621"
+                                clip: true
+
+                                Image {
+                                    anchors.fill: parent
+                                    source: modelData.thumb && root.helpers ? root.helpers.plexImageUrl(modelData.thumb, 360, 204) : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Text {
+                                    text: modelData.episode_number || modelData.index || ""
+                                    color: "#8fa0b4"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
+                                    Layout.preferredWidth: root.helpers ? root.helpers.dp(24) : 24
+                                    horizontalAlignment: Text.AlignRight
+                                }
+
+                                Text {
+                                    text: modelData.title || ""
+                                    color: "#8fa0b4"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
+                                    Layout.fillWidth: true
+                                }
+
+                                Text {
+                                    visible: modelData.viewCount > 0
+                                    text: "✓"
+                                    color: "#7eb87e"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+
+                        HoverHandler { id: gridHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.navigateTo("itemdetail", modelData.rating_key)
+                        }
                     }
                 }
             }

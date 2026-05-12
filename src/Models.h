@@ -112,12 +112,14 @@ public:
 struct HubInfo {
     Q_GADGET
     Q_PROPERTY(QString title MEMBER title)
+    Q_PROPERTY(QString key MEMBER key)
     Q_PROPERTY(QString hubType MEMBER hubType)
     Q_PROPERTY(int size MEMBER size)
     Q_PROPERTY(QJsonArray items MEMBER itemList)
 
 public:
     QString title;
+    QString key;
     QString hubType;
     int size = 0;
     QVector<MediaItem> items;

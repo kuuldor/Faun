@@ -1,5 +1,7 @@
 #include "PlexClient.h"
 
+#include <QUrlQuery>
+
 QNetworkRequest PlexClient::buildRequest(const QUrl &url, const QString &token) const {
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
@@ -93,7 +95,12 @@ void PlexClient::fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, c
     while (urlStr.endsWith('/')) urlStr.chop(1);
     urlStr += "/hubs";
     QUrl url(urlStr);
+    QUrlQuery query(url);
+    query.addQueryItem("count", "18");
+    url.setQuery(query);
     auto req = buildRequest(url, token);
+    req.setRawHeader("X-Plex-Container-Start", "0");
+    req.setRawHeader("X-Plex-Container-Size", "18");
     auto *reply = nam->get(req);
 
     connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
@@ -113,12 +120,75 @@ void PlexClient::fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, c
     });
 }
 
+void PlexClient::fetchHub(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &hubKey, HubCallback callback) {
+    QString urlStr = hubKey;
+    if (!urlStr.startsWith("http://") && !urlStr.startsWith("https://")) {
+        QString cleanBase = baseUrl;
+        while (cleanBase.endsWith('/')) cleanBase.chop(1);
+        if (!urlStr.startsWith('/')) urlStr.prepend('/');
+        urlStr.prepend(cleanBase);
+    }
+
+    QUrl url(urlStr);
+    QUrlQuery query(url);
+    query.removeQueryItem("count");
+    query.addQueryItem("count", "200");
+    url.setQuery(query);
+    auto req = buildRequest(url, token);
+    req.setRawHeader("X-Plex-Container-Start", "0");
+    req.setRawHeader("X-Plex-Container-Size", "200");
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray hubs = container["Hub"].toArray();
+        if (!hubs.isEmpty()) {
+            callback(true, {}, parseHub(hubs.first().toObject()));
+            return;
+        }
+
+        HubInfo hub;
+        hub.title = container["title"].toString("Untitled");
+        hub.key = container["key"].toString();
+        hub.hubType = container["type"].toString();
+        hub.size = container["totalSize"].toInt(container["size"].toInt());
+
+        QJsonArray metadata = container["Directory"].toArray();
+        const QJsonArray metadataItems = container["Metadata"].toArray();
+        for (const auto &item : metadataItems)
+            metadata.append(item);
+
+        for (const auto &val : metadata)
+            hub.items.append(parseMediaItem(val.toObject()));
+
+        QJsonArray itemList;
+        for (const auto &item : hub.items)
+            itemList.append(item.toJson());
+        hub.itemList = itemList;
+        if (hub.size == 0)
+            hub.size = hub.items.size();
+
+        callback(true, {}, hub);
+    });
+}
+
 HubInfo PlexClient::parseHub(const QJsonObject &obj) {
     HubInfo hub;
     hub.title = obj["title"].toString("Untitled");
+    hub.key = obj["key"].toString();
     hub.hubType = obj["type"].toString();
-    hub.size = obj["size"].toInt();
-    QJsonArray metadata = obj["Metadata"].toArray();
+    hub.size = obj["totalSize"].toInt(obj["size"].toInt());
+    QJsonArray metadata = obj["Directory"].toArray();
+    const QJsonArray metadataItems = obj["Metadata"].toArray();
+    for (const auto &item : metadataItems)
+        metadata.append(item);
     hub.items.clear();
     for (const auto &val : metadata) {
         hub.items.append(parseMediaItem(val.toObject()));
@@ -171,6 +241,7 @@ QJsonArray PlexClient::normalizeMediaArray(const QJsonArray &arr) {
 QJsonObject HubInfo::toJson() const {
     QJsonObject obj;
     obj["title"] = title;
+    obj["key"] = key;
     obj["hub_type"] = hubType;
     obj["size"] = size;
     QJsonArray arr;
@@ -184,6 +255,7 @@ QJsonObject HubInfo::toJson() const {
 HubInfo HubInfo::fromJson(const QJsonObject &obj) {
     HubInfo hub;
     hub.title = obj["title"].toString();
+    hub.key = obj["key"].toString();
     hub.hubType = obj["hub_type"].toString();
     hub.size = obj["size"].toInt();
     hub.itemList = obj["items"].toArray();

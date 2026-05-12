@@ -60,6 +60,8 @@ Flickable {
             var hub = hubData[i]
             var title = hub.title || ""
             var items = hub.items || []
+            if (items.length === 0)
+                continue
 
             if (isContinueHub(title) || isOnDeckHub(title)) {
                 if (!continueHub) {
@@ -77,12 +79,13 @@ Flickable {
                 appendUniqueItems(continueHub.items, items, seen)
             } else {
                 var totalSize = hub.size || items.length
+                var hasHubPage = hub.key && hub.key.length > 0
                 var copy = {
                     title: title,
                     items: items,
                     sourceIndex: i,
                     size: totalSize,
-                    canSeeAll: totalSize > items.length
+                    canSeeAll: hasHubPage && items.length > 0
                 }
                 result.push(copy)
             }

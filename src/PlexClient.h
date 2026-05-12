@@ -23,6 +23,7 @@ public:
     using PinCallback = std::function<void(bool ok, const QString &error, qint64 id, const QString &code, const QString &authToken)>;
     using ServersCallback = std::function<void(bool ok, const QString &error, const QVector<MediaServer> &servers)>;
     using HubsCallback = std::function<void(bool ok, const QString &error, const QVector<HubInfo> &hubs)>;
+    using HubCallback = std::function<void(bool ok, const QString &error, const HubInfo &hub)>;
     using SectionsCallback = std::function<void(bool ok, const QString &error, const QJsonArray &sections)>;
 
     explicit PlexClient(QObject *parent = nullptr) : QObject(parent) {}
@@ -31,6 +32,7 @@ public:
     void checkPin(QNetworkAccessManager *nam, qint64 pinId, PinCallback callback);
     void fetchResources(QNetworkAccessManager *nam, const QString &token, ServersCallback callback);
     void fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, HubsCallback callback);
+    void fetchHub(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &hubKey, HubCallback callback);
     void fetchLibrarySections(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, SectionsCallback callback);
     void fetchSectionContents(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback);
     void fetchItemDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
