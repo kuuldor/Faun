@@ -27,6 +27,12 @@ qt_add_qml_module(faun-app
         qml/components/MediaInfoTags.qml
         qml/components/PlayerOverlay.qml
         qml/components/PosterCard.qml
+        qml/components/section/SectionCategoriesView.qml
+        qml/components/section/SectionHeader.qml
+        qml/components/section/SectionLibraryGrid.qml
+        qml/components/section/SectionLibraryToolbar.qml
+        qml/components/section/SectionRecommendedView.qml
+        qml/components/section/SectionState.qml
         qml/pages/DetailRouterPage.qml
         qml/pages/EpisodeDetailPage.qml
         qml/pages/HomePage.qml
