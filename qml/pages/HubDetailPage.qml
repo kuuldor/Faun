@@ -41,7 +41,7 @@ Item {
             Layout.fillHeight: true
             model: root.hubData ? root.hubData.items : []
             cellWidth: root.helpers ? root.helpers.dp(160) : 160
-            cellHeight: root.helpers ? root.helpers.dp(260) : 260
+            cellHeight: root.helpers ? root.helpers.dp(274) : 274
             clip: true
             focus: true
             activeFocusOnTab: true

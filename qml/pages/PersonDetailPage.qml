@@ -287,9 +287,9 @@ Item {
 
                 Flickable {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: root.helpers ? root.helpers.dp(250) : 250
+                    Layout.preferredHeight: root.helpers ? root.helpers.dp(265) : 265
                     contentWidth: mediaRow.implicitWidth
-                    contentHeight: root.helpers ? root.helpers.dp(250) : 250
+                    contentHeight: root.helpers ? root.helpers.dp(265) : 265
                     clip: true
                     Row {
                         id: mediaRow

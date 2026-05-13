@@ -108,9 +108,9 @@ Item {
                 Text { text: "Seasons"; color: "#eef2f7"; font.pixelSize: root.helpers ? root.helpers.sp(22) : 22; font.weight: Font.DemiBold }
                 Flickable {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: root.helpers ? root.helpers.dp(220) : 220
+                    Layout.preferredHeight: root.helpers ? root.helpers.dp(250) : 250
                     contentWidth: seasonsRow.implicitWidth
-                    contentHeight: root.helpers ? root.helpers.dp(220) : 220
+                    contentHeight: root.helpers ? root.helpers.dp(250) : 250
                     clip: true
                     Row {
                         id: seasonsRow

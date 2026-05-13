@@ -12,7 +12,7 @@ Item {
     property int baseTitleHeight: 42
     property int cardWidth: helpers ? helpers.dp(baseCardWidth) : baseCardWidth
     property int cardHeight: helpers ? helpers.dp(baseCardHeight) : baseCardHeight
-    property int titleHeight: helpers ? helpers.dp(baseTitleHeight) : baseTitleHeight
+    property int titleHeight: (helpers ? helpers.dp(baseTitleHeight) : baseTitleHeight) + (helpers ? helpers.dp(12) : 12)
     property bool showParentTitle: false
     signal activated(var key)
 
@@ -82,22 +82,6 @@ Item {
             Text { anchors.centerIn: parent; text: "▶"; color: "#1d1406"; font.pixelSize: root.helpers ? root.helpers.sp(18) : 18 }
         }
 
-        Text {
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: root.helpers ? root.helpers.dp(10) : 10
-            anchors.bottomMargin: root.helpers ? root.helpers.dp(12) : 12
-            text: {
-                if (!root.helpers) return ""
-                var ep = root.helpers.formatEpisodeInfo(root.itemData)
-                if (ep) return ep
-                if (root.itemData.year) return root.itemData.year.toString()
-                return root.itemData.media_type || ""
-            }
-            color: "#dbe3ed"
-            font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
-        }
-
         HoverHandler { id: hoverHandler }
         MouseArea {
             anchors.fill: parent
@@ -125,7 +109,7 @@ Item {
                 font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
                 elide: Text.ElideRight
                 maximumLineCount: root.hasSplitTitle() ? 1 : 2
-                wrapMode: root.hasSplitTitle() ? Text.NoWrap : Text.WordWrap
+                wrapMode: root.hasSplitTitle() ? Text.NoWrap : Text.WrapAnywhere
                 font.underline: titleHover.hovered
             }
 
@@ -137,7 +121,23 @@ Item {
                 font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
                 elide: Text.ElideRight
                 maximumLineCount: 1
+                wrapMode: Text.WrapAnywhere
                 font.underline: titleHover.hovered
+            }
+
+            Text {
+                width: parent.width
+                text: {
+                    if (!root.helpers) return ""
+                    var ep = root.helpers.formatEpisodeInfo(root.itemData)
+                    if (ep) return ep
+                    if (root.itemData.year) return root.itemData.year.toString()
+                    return root.itemData.media_type || ""
+                }
+                color: "#7f8fa3"
+                font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
+                elide: Text.ElideRight
+                maximumLineCount: 1
             }
         }
 

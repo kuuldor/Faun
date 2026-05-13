@@ -127,7 +127,7 @@ Item {
         anchors.rightMargin: quickIndexColumn.visible ? (root.helpers ? root.helpers.dp(10) : 10) : 0
         model: root.state.contents || []
         cellWidth: root.helpers ? root.helpers.dp(168) : 168
-        cellHeight: root.helpers ? root.helpers.dp(268) : 268
+        cellHeight: root.helpers ? root.helpers.dp(284) : 284
         clip: true
         focus: true
         activeFocusOnTab: true

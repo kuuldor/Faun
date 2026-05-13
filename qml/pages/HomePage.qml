@@ -283,9 +283,9 @@ Flickable {
 
                 Flickable {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: root.helpers ? root.helpers.dp(245) : 245
+                    Layout.preferredHeight: root.helpers ? root.helpers.dp(260) : 260
                     contentWidth: listRow.implicitWidth
-                    contentHeight: root.helpers ? root.helpers.dp(245) : 245
+                    contentHeight: root.helpers ? root.helpers.dp(260) : 260
                     clip: true
                     interactive: true
                     Row {
