@@ -39,7 +39,8 @@ ApplicationWindow {
     property var sections: {
         try { return JSON.parse(appState.sectionsJson) } catch (e) { return [] }
     }
-    property bool isAuthenticated: appState.authToken.length > 0
+    property bool hasPlexToken: appState.authToken.length > 0
+    property bool isAuthenticated: hasPlexToken && appState.serverUrl.length > 0 && appState.loginStatus === "Connected"
     property bool leftPanelOpen: true
     property var navigationHistory: []
     property int historyDepth: 0

@@ -9,6 +9,10 @@ find_package(Qt6 REQUIRED COMPONENTS Quick Qml OpenGL Network Core5Compat)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
 
+if(QT_KNOWN_POLICY_QTP0004)
+    qt_policy(SET QTP0004 NEW)
+endif()
+
 qt_add_executable(faun-app
     src/main.cpp
     src/AppContext.h src/AppContext.cpp
@@ -20,6 +24,7 @@ qt_add_executable(faun-app
 qt_add_qml_module(faun-app
     URI "com.faun.app"
     VERSION 1.0
+    RESOURCE_PREFIX "/"
     QML_FILES
         qml/Main.qml
         qml/components/CastCrewRail.qml

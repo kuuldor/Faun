@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMap>
+#include <QSet>
 #include <QtQml/qqmlregistration.h>
 #include <QVariantMap>
 
@@ -23,8 +24,9 @@ class AppContext : public QObject {
     Q_PROPERTY(QString heroItemJson READ heroItemJson WRITE setHeroItemJson NOTIFY heroItemJsonChanged)
     Q_PROPERTY(QString loginCode READ loginCode WRITE setLoginCode NOTIFY loginCodeChanged)
     Q_PROPERTY(QString loginStatus READ loginStatus WRITE setLoginStatus NOTIFY loginStatusChanged)
-    Q_PROPERTY(QString serverUrl READ serverUrl WRITE setServerUrl NOTIFY serverUrlChanged)
-    Q_PROPERTY(QString serverName READ serverName WRITE setServerName NOTIFY serverNameChanged)
+    Q_PROPERTY(QString serverUrl READ serverUrl NOTIFY serverUrlChanged)
+    Q_PROPERTY(QString serverName READ serverName NOTIFY serverNameChanged)
+    Q_PROPERTY(bool verifyServerCertificate READ verifyServerCertificate WRITE setVerifyServerCertificate NOTIFY verifyServerCertificateChanged)
     Q_PROPERTY(QString serversJson READ serversJson WRITE setServersJson NOTIFY serversJsonChanged)
     Q_PROPERTY(QString sectionsJson READ sectionsJson WRITE setSectionsJson NOTIFY sectionsJsonChanged)
     Q_PROPERTY(QString sectionDetailJson READ sectionDetailJson WRITE setSectionDetailJson NOTIFY sectionDetailJsonChanged)
@@ -55,6 +57,7 @@ public:
     QString loginStatus() const { return m_loginStatus; }
     QString serverUrl() const { return m_serverUrl; }
     QString serverName() const { return m_serverName; }
+    bool verifyServerCertificate() const { return m_verifyServerCertificate; }
     QString serversJson() const { return m_serversJson; }
     QString sectionsJson() const { return m_sectionsJson; }
     QString sectionDetailJson() const { return m_sectionDetailJson; }
@@ -80,8 +83,7 @@ public:
     void setHeroItemJson(const QString &v);
     void setLoginCode(const QString &v);
     void setLoginStatus(const QString &v);
-    void setServerUrl(const QString &v);
-    void setServerName(const QString &v);
+    void setVerifyServerCertificate(bool v);
     void setServersJson(const QString &v);
     void setSectionsJson(const QString &v);
     void setSectionDetailJson(const QString &v);
@@ -111,6 +113,8 @@ public:
     Q_INVOKABLE QString childrenDataJson(const QString &key) const;
     Q_INVOKABLE QString sectionDataJson(const QString &sectionKey) const;
     Q_INVOKABLE void fetchServers();
+    Q_INVOKABLE void connectServerUrl(const QString &serverUrl);
+    Q_INVOKABLE void connectDiscoveredServer(const QString &serverUrl, const QString &serverName);
     Q_INVOKABLE void selectHub(int hubIndex);
     Q_INVOKABLE void preparePlayback(const QString &ratingKey);
     Q_INVOKABLE void playQueuePrevious();
@@ -128,6 +132,7 @@ signals:
     void loginStatusChanged();
     void serverUrlChanged();
     void serverNameChanged();
+    void verifyServerCertificateChanged();
     void serversJsonChanged();
     void sectionsJsonChanged();
     void sectionDetailJsonChanged();
@@ -146,7 +151,17 @@ signals:
     void playQueueIndexChanged();
 
 private:
+    void setServerUrl(const QString &v);
+    void setServerName(const QString &v);
+    void setManualServerUrl(bool v);
+    void applyServerConnection(const QString &serverUrl, const QString &serverName, bool manual);
+    void clearServerConnection();
+    bool findAvailableServerByUrl(const QString &serverUrl, MediaServer *match) const;
+    void setAvailableServers(const QVector<MediaServer> &servers);
+    bool selectSavedOrFallbackServer(const QVector<MediaServer> &servers);
+    bool selectFallbackServer();
     void autoSelectServer(const QVector<MediaServer> &servers);
+    void fetchHubsForCurrentServer();
     void setPlayQueueJson(const QString &v);
     void setPlayQueueIndexValue(int v);
     void setQueueAndPlay(const QJsonArray &queue, int index);
@@ -161,6 +176,7 @@ private:
     QString m_loginStatus{"Not logged in"};
     QString m_serverUrl;
     QString m_serverName;
+    bool m_verifyServerCertificate = true;
     QString m_serversJson{"[]"};
     QString m_sectionsJson{"[]"};
     QString m_sectionDetailJson{"{}"};
@@ -182,8 +198,11 @@ private:
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;
+    bool m_manualServerUrl = false;
     QNetworkAccessManager *m_nam;
     PlexClient *m_client;
+    QVector<MediaServer> m_availableServers;
+    QSet<QString> m_hubAttemptedServerUrls;
     QVector<HubInfo> m_hubs;
     QMap<QString, QJsonArray> m_sectionCache;
     QString m_currentSectionContentCacheKey;

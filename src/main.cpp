@@ -8,6 +8,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlNetworkAccessManagerFactory>
 #include <QQuickWindow>
+#include <QSettings>
+#include <QSslError>
 #include <QStandardPaths>
 
 #include "AppContext.h"
@@ -48,6 +50,15 @@ public:
         cache->setCacheDirectory(cacheDir);
         cache->setMaximumCacheSize(512 * 1024 * 1024);
         manager->setCache(cache);
+        QObject::connect(manager, &QNetworkAccessManager::sslErrors, manager, [](QNetworkReply *reply, const QList<QSslError> &errors) {
+            QSettings settings;
+            if (settings.value("auth/manualServerUrl", false).toBool()
+                    && !settings.value("auth/verifyServerCertificate", true).toBool()) {
+                const QString serverHost = QUrl(settings.value("auth/serverUrl").toString()).host();
+                if (!serverHost.isEmpty() && reply->url().host() == serverHost)
+                    reply->ignoreSslErrors(errors);
+            }
+        });
 
         return manager;
     }

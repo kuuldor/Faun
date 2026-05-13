@@ -16,6 +16,14 @@ Rectangle {
         pageFlick.scrollByPage(direction)
     }
 
+    function connectServerUrl() {
+        var url = manualServerField.text.trim()
+        if (url.length === 0)
+            return
+        appState.connectServerUrl(url)
+        root.goBack()
+    }
+
     Flickable {
         id: pageFlick
         anchors.fill: parent
@@ -137,18 +145,26 @@ Rectangle {
                 spacing: 12
                 Text { text: "Servers"; color: "#eef2f7"; font.pixelSize: root.helpers ? root.helpers.sp(22) : 22; font.weight: Font.DemiBold }
                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
+                Text {
+                    text: "Server URL"
+                    color: "#9fb0c4"
+                    font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
+                }
                 RowLayout {
+                    Layout.maximumWidth: root.helpers ? root.helpers.dp(820) : 820
                     spacing: 12
                     TextField {
                         id: manualServerField
                         Layout.fillWidth: true
                         text: appState.serverUrl
                         placeholderText: "http://host:32400"
-                        onEditingFinished: appState.serverUrl = text
+                        selectByMouse: true
                         background: Rectangle { radius: 8; color: "#101720"; border.color: "#273244"; border.width: 1 }
                         color: "#dbe3ed"
                         font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
                         padding: 10
+                        Keys.onReturnPressed: connectServerUrl()
+                        Keys.onEnterPressed: connectServerUrl()
                     }
                     Rectangle {
                         width: 90
@@ -159,15 +175,22 @@ Rectangle {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (manualServerField.text.length > 0) {
-                                    appState.serverUrl = manualServerField.text
-                                    appState.refreshHubs()
-                                    root.goBack()
-                                }
-                            }
+                            onClicked: connectServerUrl()
                         }
                         Text { anchors.centerIn: parent; text: "Connect"; color: "#1d1406"; font.pixelSize: root.helpers ? root.helpers.sp(14) : 14; font.weight: Font.DemiBold }
+                    }
+                }
+                CheckBox {
+                    text: "Verify HTTPS certificate"
+                    checked: appState.verifyServerCertificate
+                    onToggled: appState.verifyServerCertificate = checked
+                    font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#c8d3df"
+                        font: parent.font
+                        verticalAlignment: Text.AlignVCenter
+                        leftPadding: parent.indicator.width + parent.spacing
                     }
                 }
                 Rectangle {
@@ -187,30 +210,61 @@ Rectangle {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    Layout.maximumWidth: root.helpers ? root.helpers.dp(980) : 980
+                    spacing: 0
                     visible: root.serverList.length > 0
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: root.helpers ? root.helpers.dp(34) : 34
+                        color: "#101720"
+                        border.color: "#243041"
+                        border.width: 1
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 16
+                            Text { text: "Name"; color: "#9fb0c4"; font.pixelSize: root.helpers ? root.helpers.sp(13) : 13; font.weight: Font.DemiBold; Layout.preferredWidth: root.helpers ? root.helpers.dp(180) : 180 }
+                            Text { text: "URL"; color: "#9fb0c4"; font.pixelSize: root.helpers ? root.helpers.sp(13) : 13; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                            Text { text: "Status"; color: "#9fb0c4"; font.pixelSize: root.helpers ? root.helpers.sp(13) : 13; font.weight: Font.DemiBold; Layout.preferredWidth: root.helpers ? root.helpers.dp(86) : 86; horizontalAlignment: Text.AlignHCenter }
+                        }
+                    }
                     Repeater {
                         model: root.serverList
                         delegate: Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 48
-                            radius: 10
+                            Layout.preferredHeight: root.helpers ? root.helpers.dp(64) : 64
+                            radius: 0
                             color: appState.serverUrl === modelData.uri ? "#1a2d3d" : "#0f1621"
-                            border.color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#243041"
+                            border.color: "#243041"
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.margins: 12
-                                spacing: 12
-                                ColumnLayout {
-                                    spacing: 2
-                                    Text { text: modelData.name; color: "#e6edf6"; font.pixelSize: root.helpers ? root.helpers.sp(15) : 15; font.weight: Font.DemiBold }
-                                    Text { text: modelData.uri; color: "#6b7f96"; font.pixelSize: root.helpers ? root.helpers.sp(13) : 13; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 16
+                                Text {
+                                    text: modelData.name
+                                    color: "#e6edf6"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
+                                    font.weight: Font.DemiBold
+                                    Layout.preferredWidth: root.helpers ? root.helpers.dp(180) : 180
+                                    elide: Text.ElideRight
+                                    verticalAlignment: Text.AlignVCenter
                                 }
-                                Item { Layout.fillWidth: true }
+                                Text {
+                                    text: modelData.uri
+                                    color: "#8da0b5"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WrapAnywhere
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                                 Rectangle {
-                                    width: 70
-                                    height: 28
+                                    Layout.preferredWidth: root.helpers ? root.helpers.dp(86) : 86
+                                    Layout.preferredHeight: root.helpers ? root.helpers.dp(30) : 30
                                     radius: 8
                                     color: appState.serverUrl === modelData.uri ? "#3d5a80" : "#f1b66a"
                                     MouseArea {
@@ -218,9 +272,7 @@ Rectangle {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            appState.serverUrl = modelData.uri
-                                            appState.serverName = modelData.name
-                                            appState.refreshHubs()
+                                            appState.connectDiscoveredServer(modelData.uri, modelData.name)
                                             root.goBack()
                                         }
                                     }

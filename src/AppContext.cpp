@@ -1,5 +1,7 @@
 #include "AppContext.h"
 #include <QSettings>
+#include <QString>
+#include <QSslError>
 #include <QUrlQuery>
 #include <algorithm>
 
@@ -12,6 +14,20 @@ bool currentSectionContentsHaveItems(const QString &json) {
     const auto doc = QJsonDocument::fromJson(json.toUtf8());
     return doc.isArray() && !doc.array().isEmpty();
 }
+
+QString serversToJson(const QVector<MediaServer> &servers) {
+    QJsonArray arr;
+    for (const auto &s : servers)
+        arr.append(s.toJson());
+    return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
+QString manualServerDisplayName(const QString &serverUrl) {
+    const QUrl url(serverUrl);
+    if (!url.host().isEmpty())
+        return url.host();
+    return serverUrl;
+}
 }
 
 AppContext::AppContext(QObject *parent)
@@ -23,9 +39,19 @@ AppContext::AppContext(QObject *parent)
     m_authToken = s.value("auth/token").toString();
     m_serverUrl = s.value("auth/serverUrl").toString();
     m_serverName = s.value("auth/serverName").toString();
+    m_manualServerUrl = s.value("auth/manualServerUrl", false).toBool();
+    m_verifyServerCertificate = s.value("auth/verifyServerCertificate", true).toBool();
     m_uiScale = s.value("ui/scale", 1.0).toDouble();
     if (!m_authToken.isEmpty())
         setLoginStatus("Token loaded — connecting...");
+
+    connect(m_nam, &QNetworkAccessManager::sslErrors, this, [this](QNetworkReply *reply, const QList<QSslError> &errors) {
+        const QString serverHost = QUrl(m_serverUrl).host();
+        if (m_manualServerUrl && !m_verifyServerCertificate && !serverHost.isEmpty() && reply->url().host() == serverHost) {
+            qWarning("Ignoring SSL errors for manual Plex server URL: %s", qPrintable(m_serverUrl));
+            reply->ignoreSslErrors(errors);
+        }
+    });
 }
 
 void AppContext::setAuthToken(const QString &v) { if (m_authToken != v) { m_authToken = v; QSettings().setValue("auth/token", v); emit authTokenChanged(); } }
@@ -36,6 +62,8 @@ void AppContext::setLoginCode(const QString &v) { if (m_loginCode != v) { m_logi
 void AppContext::setLoginStatus(const QString &v) { if (m_loginStatus != v) { m_loginStatus = v; emit loginStatusChanged(); } }
 void AppContext::setServerUrl(const QString &v) { if (m_serverUrl != v) { m_serverUrl = v; QSettings().setValue("auth/serverUrl", v); emit serverUrlChanged(); } }
 void AppContext::setServerName(const QString &v) { if (m_serverName != v) { m_serverName = v; QSettings().setValue("auth/serverName", v); emit serverNameChanged(); } }
+void AppContext::setManualServerUrl(bool v) { if (m_manualServerUrl != v) { m_manualServerUrl = v; QSettings().setValue("auth/manualServerUrl", v); } }
+void AppContext::setVerifyServerCertificate(bool v) { if (m_verifyServerCertificate != v) { m_verifyServerCertificate = v; QSettings().setValue("auth/verifyServerCertificate", v); emit verifyServerCertificateChanged(); } }
 void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_serversJson = v; emit serversJsonChanged(); } }
 void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { m_sectionsJson = v; emit sectionsJsonChanged(); } }
 void AppContext::setSectionDetailJson(const QString &v) { if (m_sectionDetailJson != v) { m_sectionDetailJson = v; emit sectionDetailJsonChanged(); } }
@@ -56,30 +84,62 @@ void AppContext::setUiScale(double v) {
     }
 }
 
+void AppContext::applyServerConnection(const QString &serverUrl, const QString &serverName, bool manual) {
+    const QString url = serverUrl.trimmed();
+    if (url.isEmpty())
+        return;
+
+    setManualServerUrl(manual);
+    setServerUrl(url);
+    setServerName(serverName.isEmpty() ? manualServerDisplayName(url) : serverName);
+}
+
+void AppContext::clearServerConnection() {
+    setManualServerUrl(false);
+    setServerUrl({});
+    setServerName({});
+}
+
+bool AppContext::findAvailableServerByUrl(const QString &serverUrl, MediaServer *match) const {
+    for (const auto &server : m_availableServers) {
+        if (server.uri == serverUrl) {
+            if (match)
+                *match = server;
+            return true;
+        }
+    }
+    return false;
+}
+
 void AppContext::trySavedAuth() {
     if (m_authToken.isEmpty()) {
         startDeviceLogin();
         return;
     }
     setLoginStatus("Connecting...");
-    m_client->fetchResources(m_nam, m_authToken, [this](bool ok, const QString &, const QVector<MediaServer> &servers) {
-        if (ok && !servers.isEmpty()) {
-            QJsonArray arr;
-            for (const auto &s : servers) arr.append(s.toJson());
-            setServersJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
-            if (m_serverUrl.isEmpty())
-                setServerUrl(servers.first().uri);
-            if (m_serverName.isEmpty()) {
-                for (const auto &s : servers) {
-                    if (s.uri == m_serverUrl) {
-                        setServerName(s.name);
-                        break;
-                    }
-                }
-                if (m_serverName.isEmpty())
-                    setServerName(servers.first().name);
-            }
+    m_client->fetchResources(m_nam, m_authToken, [this](bool ok, const QString &error, const QVector<MediaServer> &servers) {
+        if (!ok) {
+            qWarning("Failed to fetch Plex resources with saved token: %s", qPrintable(error));
+            setAuthToken({});
+            clearServerConnection();
+            setAvailableServers({});
+            setLoginStatus("Saved Plex login expired — enter a new link code");
+            startDeviceLogin();
+            return;
         }
+
+        setAvailableServers(servers);
+        if (servers.isEmpty()) {
+            if (m_manualServerUrl && !m_serverUrl.isEmpty()) {
+                refreshHubs();
+            } else {
+                clearServerConnection();
+                setLoginStatus("No Plex server found for this account");
+            }
+            return;
+        }
+
+        selectSavedOrFallbackServer(servers);
         refreshHubs();
     });
 }
@@ -125,21 +185,31 @@ void AppContext::pollDeviceLogin() {
         if (!authToken.isEmpty()) {
             m_pinId = 0;
             setAuthToken(authToken);
+            setLoginCode({});
+            setManualServerUrl(false);
             setLoginStatus("Authenticated");
 
-            if (m_serverUrl.isEmpty()) {
-                m_client->fetchResources(m_nam, m_authToken, [this](bool ok, const QString &, const QVector<MediaServer> &servers) {
-                    if (ok) {
-                        QJsonArray arr;
-                        for (const auto &s : servers) arr.append(s.toJson());
-                        setServersJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
-                        autoSelectServer(servers);
+            m_client->fetchResources(m_nam, m_authToken, [this](bool ok, const QString &error, const QVector<MediaServer> &servers) {
+                if (!ok) {
+                    qWarning("Failed to fetch Plex resources after login: %s", qPrintable(error));
+                    setLoginStatus("Authenticated, but failed to fetch Plex servers");
+                    return;
+                }
+
+                setAvailableServers(servers);
+                if (servers.isEmpty()) {
+                    if (m_manualServerUrl && !m_serverUrl.isEmpty()) {
+                        refreshHubs();
+                    } else {
+                        clearServerConnection();
+                        setLoginStatus("No Plex server found for this account");
                     }
-                    refreshHubs();
-                });
-            } else {
+                    return;
+                }
+
+                selectSavedOrFallbackServer(servers);
                 refreshHubs();
-            }
+            });
         }
     });
 }
@@ -151,13 +221,36 @@ void AppContext::refreshHubs() {
     }
     if (m_serverUrl.isEmpty()) {
         qWarning("Missing server URL");
+        setLoginStatus("No Plex server selected");
         return;
     }
+    m_hubAttemptedServerUrls.clear();
+    fetchHubsForCurrentServer();
+}
+
+void AppContext::fetchHubsForCurrentServer() {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty())
+        return;
+
+    m_hubAttemptedServerUrls.insert(m_serverUrl);
     m_client->fetchHubs(m_nam, m_serverUrl, m_authToken, [this](bool ok, const QString &error, const QVector<HubInfo> &hubs) {
         if (!ok) {
             qWarning("Failed to fetch hubs: %s", qPrintable(error));
+            if (selectFallbackServer()) {
+                qWarning("Retrying hubs with Plex server connection: %s", qPrintable(m_serverUrl));
+                fetchHubsForCurrentServer();
+            } else if (m_manualServerUrl && error.contains("host name did not match", Qt::CaseInsensitive)) {
+                setLoginStatus("Manual HTTPS certificate mismatch — use HTTP or disable certificate verification");
+            } else if (m_manualServerUrl && error.contains("SSL handshake failed", Qt::CaseInsensitive)) {
+                setLoginStatus("Manual HTTPS TLS failed — use HTTP or disable certificate verification");
+            } else {
+                setLoginStatus("Failed to connect to Plex server");
+            }
             return;
         }
+        if (m_manualServerUrl)
+            setServerName(manualServerDisplayName(m_serverUrl));
+        setLoginStatus("Connected");
         m_hubs = hubs;
         QJsonArray arr;
         for (const auto &h : hubs) arr.append(h.toJson());
@@ -353,11 +446,32 @@ void AppContext::fetchServers() {
     if (m_authToken.isEmpty()) return;
     m_client->fetchResources(m_nam, m_authToken, [this](bool ok, const QString &, const QVector<MediaServer> &servers) {
         if (ok) {
-            QJsonArray arr;
-            for (const auto &s : servers) arr.append(s.toJson());
-            setServersJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+            setAvailableServers(servers);
         }
     });
+}
+
+void AppContext::connectServerUrl(const QString &serverUrl) {
+    const QString url = serverUrl.trimmed();
+    if (url.isEmpty())
+        return;
+
+    MediaServer server;
+    const bool knownServer = findAvailableServerByUrl(url, &server);
+
+    m_hubAttemptedServerUrls.clear();
+    applyServerConnection(url, knownServer ? server.name : QString{}, !knownServer);
+    refreshHubs();
+}
+
+void AppContext::connectDiscoveredServer(const QString &serverUrl, const QString &serverName) {
+    const QString url = serverUrl.trimmed();
+    if (url.isEmpty())
+        return;
+
+    m_hubAttemptedServerUrls.clear();
+    applyServerConnection(url, serverName, false);
+    refreshHubs();
 }
 
 void AppContext::selectHub(int hubIndex) {
@@ -394,9 +508,70 @@ void AppContext::selectHub(int hubIndex) {
 
 void AppContext::autoSelectServer(const QVector<MediaServer> &servers) {
     if (!servers.isEmpty()) {
-        setServerUrl(servers.first().uri);
-        setServerName(servers.first().name);
+        applyServerConnection(servers.first().uri, servers.first().name, false);
     }
+}
+
+void AppContext::setAvailableServers(const QVector<MediaServer> &servers) {
+    m_availableServers = servers;
+    setServersJson(serversToJson(servers));
+}
+
+bool AppContext::selectSavedOrFallbackServer(const QVector<MediaServer> &servers) {
+    if (servers.isEmpty())
+        return false;
+
+    if (!m_serverUrl.isEmpty()) {
+        for (const auto &server : servers) {
+            if (server.uri == m_serverUrl) {
+                applyServerConnection(server.uri, server.name, false);
+                return false;
+            }
+        }
+
+        if (m_manualServerUrl)
+            return false;
+
+        if (!m_serverName.isEmpty()) {
+            for (const auto &server : servers) {
+                if (server.name == m_serverName) {
+                    qWarning("Saved Plex server URL is not in the current resource list; using another connection for %s", qPrintable(server.name));
+                    applyServerConnection(server.uri, server.name, false);
+                    return true;
+                }
+            }
+        }
+    }
+
+    qWarning("Selecting first available Plex server connection: %s", qPrintable(servers.first().uri));
+    applyServerConnection(servers.first().uri, servers.first().name, false);
+    return true;
+}
+
+bool AppContext::selectFallbackServer() {
+    if (m_manualServerUrl)
+        return false;
+
+    if (m_availableServers.isEmpty())
+        return false;
+
+    if (!m_serverName.isEmpty()) {
+        for (const auto &server : m_availableServers) {
+            if (server.name == m_serverName && !m_hubAttemptedServerUrls.contains(server.uri)) {
+                applyServerConnection(server.uri, server.name, false);
+                return true;
+            }
+        }
+    }
+
+    for (const auto &server : m_availableServers) {
+        if (!m_hubAttemptedServerUrls.contains(server.uri)) {
+            applyServerConnection(server.uri, server.name, false);
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void AppContext::setPlaybackStreamUrl(const QString &v) {

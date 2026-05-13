@@ -165,11 +165,26 @@ Flickable {
             }
 
             Column {
+                id: heroTextColumn
                 anchors.left: parent.left
                 anchors.leftMargin: 24
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 24
                 spacing: 8
+
+                states: State {
+                    name: "emptyHero"
+                    when: root.heroItem === null
+                    AnchorChanges {
+                        target: heroTextColumn
+                        anchors.top: heroTextColumn.parent.top
+                        anchors.bottom: undefined
+                    }
+                    PropertyChanges {
+                        target: heroTextColumn
+                        anchors.topMargin: 24
+                    }
+                }
 
                 Text {
                     text: root.heroItem ? root.heroItem.title : "Welcome to Faun"
@@ -195,6 +210,7 @@ Flickable {
                 }
 
                 Row {
+                    visible: root.heroItem !== null
                     spacing: 12
                     Rectangle {
                         width: root.helpers ? root.helpers.dp(120) : 120
