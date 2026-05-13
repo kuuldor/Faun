@@ -15,6 +15,7 @@ QtObject {
     property string pendingFilterTitle: ""
     property string pendingFilterKey: ""
     property string pendingFilterName: ""
+    property var folderHistory: []
     property var typeCapabilityCache: ({})
     property string sectionTitle: sectionDetail.title1 || sectionDetail.title || sectionDetail.librarySectionTitle || "Library"
 
@@ -89,6 +90,7 @@ QtObject {
         pendingFilterTitle = ""
         pendingFilterKey = ""
         pendingFilterName = ""
+        folderHistory = []
         typeCapabilityCache = ({})
     }
 
@@ -444,6 +446,27 @@ QtObject {
         return raw.length > 0 ? raw : "Media"
     }
 
+    function isFolderView() {
+        return activeType && (activeType.key === "folder" || activeType.type === "folder")
+    }
+
+    function canNavigateFolderUp() {
+        return isFolderView() && folderHistory.length > 0
+    }
+
+    function currentFolderTitle() {
+        if (activeCategoryTitle.length > 0)
+            return activeCategoryTitle
+        return mediaTypeTitle(activeType)
+    }
+
+    function folderContentsWithParent() {
+        var result = (contents || []).slice()
+        if (canNavigateFolderUp())
+            result.unshift({ __folderParent: true, title: "Parent Folder" })
+        return result
+    }
+
     function normalizedFilterChoices(source) {
         var result = []
         for (var i = 0; i < source.length; i++) {
@@ -582,6 +605,19 @@ QtObject {
         return "/library/sections/" + sectionKey + "/" + key
     }
 
+    function childContentKey(parentKey, childKey) {
+        if (!childKey || childKey.length === 0)
+            return parentKey || baseSectionAllKey()
+        if (childKey.charAt(0) === "/" || childKey.indexOf("http://") === 0 || childKey.indexOf("https://") === 0)
+            return childKey
+
+        var parent = parentKey && parentKey.length > 0 ? parentKey : activeTypeBaseKey()
+        parent = keyWithoutQuery(parent)
+        while (parent.length > 1 && parent.charAt(parent.length - 1) === "/")
+            parent = parent.substring(0, parent.length - 1)
+        return parent + "/" + childKey
+    }
+
     function keyWithoutQuery(key) {
         var queryIndex = key.indexOf("?")
         if (queryIndex < 0)
@@ -666,7 +702,7 @@ QtObject {
 
     function contentKey() {
         if (activeCategoryKey.length > 0)
-            return replaceQueryParam(activeCategoryKey, "sort", sortValue(currentSort()))
+            return isFolderView() ? activeCategoryKey : replaceQueryParam(activeCategoryKey, "sort", sortValue(currentSort()))
 
         var shortcut = currentShortcut()
         var shortcutKey = shortcut ? shortcut.key || "all" : "all"
@@ -692,6 +728,7 @@ QtObject {
         selectedShortcutKey = key || "all"
         activeCategoryKey = ""
         activeCategoryTitle = ""
+        folderHistory = []
         refreshLibraryContent()
     }
 
@@ -702,6 +739,7 @@ QtObject {
         pendingFilterKey = ""
         pendingFilterName = ""
         selectedShortcutKey = "all"
+        folderHistory = []
         refreshLibraryContent()
     }
 
@@ -714,6 +752,7 @@ QtObject {
         pendingFilterTitle = ""
         pendingFilterKey = ""
         pendingFilterName = ""
+        folderHistory = []
         ensureDefaults()
         refreshLibraryContent()
     }
@@ -745,6 +784,7 @@ QtObject {
         pendingFilterKey = ""
         pendingFilterName = ""
         selectedShortcutKey = "all"
+        folderHistory = []
         refreshLibraryContent()
     }
 
@@ -756,6 +796,7 @@ QtObject {
         activeCategoryKey = key
         activeCategoryTitle = option.title || option.tag || pendingFilterTitle
         selectedShortcutKey = "all"
+        folderHistory = []
         refreshLibraryContent()
     }
 
@@ -789,6 +830,7 @@ QtObject {
         }
         activeCategoryTitle = item.title || item.tag || "Filtered"
         selectedShortcutKey = "all"
+        folderHistory = []
         refreshLibraryContent()
     }
 
@@ -802,8 +844,29 @@ QtObject {
     }
 
     function selectCategory(category) {
-        activeCategoryKey = category.key || ""
+        if (isFolderView()) {
+            var history = folderHistory.slice()
+            history.push({ key: contentKey(), title: currentFolderTitle() })
+            folderHistory = history
+            activeCategoryKey = childContentKey(contentKey(), category.key || "")
+        } else {
+            folderHistory = []
+            activeCategoryKey = absoluteSectionKey(category.key || "")
+        }
         activeCategoryTitle = category.title || category.tag || "Category"
+        activeTab = "library"
+        refreshLibraryContent()
+    }
+
+    function navigateFolderUp() {
+        if (!canNavigateFolderUp())
+            return
+
+        var history = folderHistory.slice()
+        var parent = history.pop()
+        folderHistory = history
+        activeCategoryKey = parent.key || ""
+        activeCategoryTitle = parent.title || mediaTypeTitle(activeType)
         activeTab = "library"
         refreshLibraryContent()
     }

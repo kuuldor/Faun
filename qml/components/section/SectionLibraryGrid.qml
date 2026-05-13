@@ -96,12 +96,25 @@ Item {
     }
 
     function scrollByPage(direction) {
-        libraryGrid.scrollByPage(direction)
+        if (isFolderView())
+            folderList.scrollByPage(direction)
+        else
+            libraryGrid.scrollByPage(direction)
     }
 
     function scrollToIndex(label) {
         if (!state)
             return
+
+        if (isFolderView()) {
+            var folderContents = state.folderContentsWithParent()
+            for (var f = 0; f < folderContents.length; f++) {
+                if (state.itemFirstChar(folderContents[f]) === label) {
+                    folderList.positionViewAtIndex(f, ListView.Beginning)
+                    return
+                }
+            }
+        }
 
         var columns = Math.max(1, Math.floor(libraryGrid.width / libraryGrid.cellWidth))
         for (var i = 0; i < state.contents.length; i++) {
@@ -110,6 +123,101 @@ Item {
                 libraryGrid.positionViewAtIndex(rowIndex, GridView.Beginning)
                 return
             }
+        }
+    }
+
+    function isFolderView() {
+        if (!state || !state.activeType)
+            return false
+        return state.activeType.key === "folder" || state.activeType.type === "folder"
+    }
+
+    function folderTitle(item) {
+        if (item.__folderParent)
+            return "Parent Folder"
+        return item.title || item.tag || item.key || "Folder"
+    }
+
+    function isFolderItem(item) {
+        if (!item)
+            return false
+        if (item.__folderParent)
+            return true
+        var ratingKey = (item.rating_key || item.ratingKey || "").toString()
+        if (item.item_kind === "playable" || (ratingKey.length > 0 && ratingKey !== "0"))
+            return false
+        var type = (item.media_type || item.type || item.item_subtype || "").toString().toLowerCase()
+        if (type === "movie" || type === "episode" || type === "track" || type === "clip")
+            return false
+        return !!item.key
+    }
+
+    function itemTitle(item) {
+        if (item.__folderParent)
+            return "Parent Folder"
+        return item.title || item.tag || item.key || ""
+    }
+
+    function itemMeta(item) {
+        if (isFolderItem(item))
+            return folderMeta(item)
+        if (root.helpers) {
+            var episode = root.helpers.formatEpisodeInfo(item)
+            if (episode)
+                return episode
+        }
+        var parts = []
+        if (item.year)
+            parts.push(item.year)
+        if (item.duration_ms && root.helpers)
+            parts.push(root.helpers.formatDuration(item.duration_ms))
+        if (item.media_type)
+            parts.push(item.media_type)
+        return parts.join(" • ")
+    }
+
+    function rowSummary(item) {
+        if (isFolderItem(item))
+            return ""
+        return item.summary || ""
+    }
+
+    function folderMeta(item) {
+        if (item.__folderParent)
+            return ""
+        var parts = []
+        if (item.leafCount !== undefined)
+            parts.push(item.leafCount + " items")
+        else if (item.size !== undefined)
+            parts.push(item.size + " items")
+        return parts.join(" • ")
+    }
+
+    function paintFolderIcon(ctx, width, height, color) {
+        ctx.reset()
+        ctx.clearRect(0, 0, width, height)
+        ctx.strokeStyle = color
+        ctx.lineWidth = Math.max(1.8, root.helpers ? root.helpers.dp(1.8) : 1.8)
+        ctx.lineCap = "round"
+        ctx.lineJoin = "round"
+        ctx.beginPath()
+        ctx.moveTo(width * 0.16, height * 0.34)
+        ctx.lineTo(width * 0.38, height * 0.34)
+        ctx.lineTo(width * 0.46, height * 0.44)
+        ctx.lineTo(width * 0.84, height * 0.44)
+        ctx.lineTo(width * 0.84, height * 0.76)
+        ctx.lineTo(width * 0.16, height * 0.76)
+        ctx.closePath()
+        ctx.stroke()
+    }
+
+    function activateFolderListItem(item) {
+        if (item.__folderParent) {
+            root.state.navigateFolderUp()
+        } else if (isFolderItem(item)) {
+            root.state.selectCategory(item)
+        } else {
+            root.itemActivated(item, item.rating_key || item.ratingKey || "")
         }
     }
 
@@ -125,6 +233,7 @@ Item {
         anchors.left: parent.left
         anchors.right: quickIndexColumn.visible ? quickIndexColumn.left : parent.right
         anchors.rightMargin: quickIndexColumn.visible ? (root.helpers ? root.helpers.dp(10) : 10) : 0
+        visible: !root.isFolderView()
         model: root.state.contents || []
         cellWidth: root.helpers ? root.helpers.dp(168) : 168
         cellHeight: root.helpers ? root.helpers.dp(284) : 284
@@ -153,9 +262,113 @@ Item {
         }
     }
 
+    ListView {
+        id: folderList
+        anchors.fill: parent
+        visible: root.isFolderView()
+        model: root.state ? root.state.folderContentsWithParent() : []
+        spacing: root.helpers ? root.helpers.dp(6) : 6
+        clip: true
+        focus: true
+        activeFocusOnTab: true
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        function scrollByPage(direction) {
+            var maxY = Math.max(0, contentHeight - height)
+            contentY = Math.max(0, Math.min(maxY, contentY + direction * height * 0.85))
+        }
+
+        delegate: Rectangle {
+            width: folderList.width
+            height: root.isFolderItem(modelData) ? (root.helpers ? root.helpers.dp(82) : 82) : (root.helpers ? root.helpers.dp(118) : 118)
+            radius: root.helpers ? root.helpers.dp(10) : 10
+            color: folderHover.hovered ? "#1a2430" : "transparent"
+
+            Row {
+                anchors.fill: parent
+                anchors.margins: root.helpers ? root.helpers.dp(10) : 10
+                spacing: root.helpers ? root.helpers.dp(14) : 14
+
+                Rectangle {
+                    width: root.isFolderItem(modelData) ? (root.helpers ? root.helpers.dp(62) : 62) : (root.helpers ? root.helpers.dp(132) : 132)
+                    height: root.isFolderItem(modelData) ? (root.helpers ? root.helpers.dp(62) : 62) : (root.helpers ? root.helpers.dp(78) : 78)
+                    radius: root.helpers ? root.helpers.dp(8) : 8
+                    color: "#111923"
+                    border.color: "#273244"
+                    border.width: 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    clip: true
+
+                    Canvas {
+                        id: folderIcon
+                        visible: root.isFolderItem(modelData)
+                        anchors.centerIn: parent
+                        width: root.helpers ? root.helpers.dp(34) : 34
+                        height: root.helpers ? root.helpers.dp(34) : 34
+                        onPaint: root.paintFolderIcon(getContext("2d"), width, height, "#8b9bb5")
+                    }
+
+                    Image {
+                        visible: !root.isFolderItem(modelData)
+                        anchors.fill: parent
+                        source: root.helpers ? root.helpers.posterUrl(modelData) : ""
+                        fillMode: Image.PreserveAspectCrop
+                    }
+                }
+
+                Column {
+                    width: parent.width
+                        - (root.helpers ? root.helpers.dp(86) : 86)
+                        - (root.isFolderItem(modelData) ? 0 : (root.helpers ? root.helpers.dp(132) : 132))
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: root.helpers ? root.helpers.dp(5) : 5
+
+                    Text {
+                        width: parent.width
+                        text: root.itemTitle(modelData)
+                        color: "#dbe3ed"
+                        font.pixelSize: root.helpers ? root.helpers.sp(16) : 16
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: root.itemMeta(modelData)
+                        color: "#7f90a6"
+                        font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
+                        visible: text.length > 0
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: root.rowSummary(modelData)
+                        color: "#95a3b7"
+                        font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                        visible: text.length > 0
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            HoverHandler { id: folderHover }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.activateFolderListItem(modelData)
+            }
+        }
+    }
+
     Column {
         id: quickIndexColumn
-        visible: root.state && root.state.titleSortActive && root.visibleQuickIndex.length > 1
+        visible: !root.isFolderView() && root.state && root.state.titleSortActive && root.visibleQuickIndex.length > 1
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: root.scrollTrackTop
