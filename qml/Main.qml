@@ -57,6 +57,135 @@ ApplicationWindow {
         return Math.max(1, Math.round(px * uiScale))
     }
 
+    function sectionIconType(section) {
+        var type = (section.type || section.librarySectionType || "").toString().toLowerCase()
+        var agent = (section.agent || section.scanner || "").toString().toLowerCase()
+        var title = (section.title || "").toString().toLowerCase()
+        if (type.indexOf("video") >= 0 || agent.indexOf("video") >= 0 || title.indexOf("video") >= 0)
+            return "video"
+        if (type.indexOf("movie") >= 0 || title.indexOf("movie") >= 0)
+            return "film"
+        if (type.indexOf("show") >= 0 || title.indexOf("tv") >= 0 || title.indexOf("show") >= 0)
+            return "tv"
+        if (type.indexOf("artist") >= 0 || type.indexOf("music") >= 0 || title.indexOf("music") >= 0)
+            return "music"
+        if (type.indexOf("photo") >= 0 || title.indexOf("photo") >= 0)
+            return "photo"
+        return "library"
+    }
+
+    function paintSidebarIcon(ctx, iconType, width, height, color) {
+        ctx.reset()
+        ctx.clearRect(0, 0, width, height)
+        ctx.strokeStyle = color
+        ctx.fillStyle = color
+        ctx.lineWidth = Math.max(1.6, dp(1.6))
+        ctx.lineCap = "round"
+        ctx.lineJoin = "round"
+
+        var w = width
+        var h = height
+        var p = Math.max(2, Math.round(width * 0.12))
+
+        if (iconType === "home") {
+            ctx.beginPath()
+            ctx.moveTo(w * 0.15, h * 0.48)
+            ctx.lineTo(w * 0.50, h * 0.18)
+            ctx.lineTo(w * 0.85, h * 0.48)
+            ctx.lineTo(w * 0.85, h * 0.86)
+            ctx.lineTo(w * 0.62, h * 0.86)
+            ctx.lineTo(w * 0.62, h * 0.62)
+            ctx.lineTo(w * 0.38, h * 0.62)
+            ctx.lineTo(w * 0.38, h * 0.86)
+            ctx.lineTo(w * 0.15, h * 0.86)
+            ctx.closePath()
+            ctx.stroke()
+            return
+        }
+
+        if (iconType === "film") {
+            ctx.strokeRect(w * 0.18, h * 0.14, w * 0.64, h * 0.72)
+            ctx.beginPath()
+            ctx.moveTo(w * 0.32, h * 0.14)
+            ctx.lineTo(w * 0.32, h * 0.86)
+            ctx.moveTo(w * 0.68, h * 0.14)
+            ctx.lineTo(w * 0.68, h * 0.86)
+            ctx.moveTo(w * 0.32, h * 0.50)
+            ctx.lineTo(w * 0.68, h * 0.50)
+            ctx.stroke()
+            for (var i = 0; i < 4; i++) {
+                var y = h * (0.22 + i * 0.17)
+                ctx.fillRect(w * 0.22, y, p, p)
+                ctx.fillRect(w * 0.72, y, p, p)
+            }
+            return
+        }
+
+        if (iconType === "tv") {
+            ctx.strokeRect(w * 0.18, h * 0.20, w * 0.64, h * 0.48)
+            ctx.beginPath()
+            ctx.moveTo(w * 0.50, h * 0.68)
+            ctx.lineTo(w * 0.50, h * 0.82)
+            ctx.moveTo(w * 0.34, h * 0.82)
+            ctx.lineTo(w * 0.66, h * 0.82)
+            ctx.stroke()
+            return
+        }
+
+        if (iconType === "video") {
+            ctx.strokeRect(w * 0.16, h * 0.30, w * 0.46, h * 0.38)
+            ctx.beginPath()
+            ctx.moveTo(w * 0.62, h * 0.40)
+            ctx.lineTo(w * 0.84, h * 0.28)
+            ctx.lineTo(w * 0.84, h * 0.70)
+            ctx.lineTo(w * 0.62, h * 0.58)
+            ctx.closePath()
+            ctx.stroke()
+            return
+        }
+
+        if (iconType === "music") {
+            ctx.beginPath()
+            ctx.moveTo(w * 0.60, h * 0.18)
+            ctx.lineTo(w * 0.60, h * 0.66)
+            ctx.moveTo(w * 0.60, h * 0.18)
+            ctx.lineTo(w * 0.82, h * 0.24)
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.ellipse(w * 0.42, h * 0.70, w * 0.14, h * 0.10, -0.25, 0, Math.PI * 2)
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.moveTo(w * 0.54, h * 0.68)
+            ctx.lineTo(w * 0.60, h * 0.66)
+            ctx.stroke()
+            return
+        }
+
+        if (iconType === "photo") {
+            ctx.strokeRect(w * 0.16, h * 0.22, w * 0.68, h * 0.56)
+            ctx.beginPath()
+            ctx.arc(w * 0.64, h * 0.36, w * 0.06, 0, Math.PI * 2)
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.moveTo(w * 0.22, h * 0.72)
+            ctx.lineTo(w * 0.40, h * 0.54)
+            ctx.lineTo(w * 0.52, h * 0.64)
+            ctx.lineTo(w * 0.62, h * 0.52)
+            ctx.lineTo(w * 0.78, h * 0.72)
+            ctx.stroke()
+            return
+        }
+
+        ctx.beginPath()
+        for (var l = 0; l < 3; l++) {
+            var ly = h * (0.28 + l * 0.22)
+            ctx.moveTo(w * 0.30, ly)
+            ctx.lineTo(w * 0.82, ly)
+            ctx.fillRect(w * 0.18, ly - p / 2, p, p)
+        }
+        ctx.stroke()
+    }
+
     function updateHistoryDepth() {
         historyDepth = navigationHistory.length
     }
@@ -83,6 +212,16 @@ ApplicationWindow {
         if (item.objectName === "personDetailPage") return { view: "persondetail", person: currentPerson }
         if (item.objectName === "settingsPage") return { view: "settings" }
         return { view: "home" }
+    }
+
+    function isHomeSelected() {
+        return stackView.currentItem && stackView.currentItem.objectName === "homePage"
+    }
+
+    function isSectionSelected(sectionKey) {
+        return stackView.currentItem
+            && stackView.currentItem.objectName === "sectionDetailPage"
+            && stackView.currentItem.sectionKey === sectionKey
     }
 
     function goHome() {
@@ -287,17 +426,52 @@ ApplicationWindow {
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true
+                    Layout.preferredWidth: dp(448)
+                    Layout.maximumWidth: dp(448)
                     Layout.preferredHeight: dp(36)
                     radius: dp(10)
                     color: "#0f1621"
                     border.color: "#243041"
                     border.width: 1
+
+                    Item {
+                        width: dp(18)
+                        height: dp(18)
+                        anchors.left: parent.left
+                        anchors.leftMargin: dp(12)
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Rectangle {
+                            width: dp(10)
+                            height: dp(10)
+                            radius: width / 2
+                            color: "transparent"
+                            border.color: "#5a6b7f"
+                            border.width: 1.5
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.leftMargin: dp(1)
+                            anchors.topMargin: dp(1)
+                        }
+
+                        Rectangle {
+                            width: dp(8)
+                            height: dp(1.5)
+                            radius: height / 2
+                            color: "#5a6b7f"
+                            rotation: 45
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.rightMargin: dp(2)
+                            anchors.bottomMargin: dp(3)
+                        }
+                    }
+
                     TextInput {
                         id: toolbarSearch
                         anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
+                        anchors.leftMargin: dp(38)
+                        anchors.rightMargin: dp(14)
                         color: "#dbe3ed"
                         font.pixelSize: sp(14)
                         verticalAlignment: TextInput.AlignVCenter
@@ -311,6 +485,8 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                Item { Layout.fillWidth: true }
 
                 Rectangle {
                     width: dp(36)
@@ -350,7 +526,7 @@ ApplicationWindow {
             spacing: 0
 
             Rectangle {
-                Layout.preferredWidth: leftPanelOpen ? dp(220) : 0
+                Layout.preferredWidth: leftPanelOpen ? dp(220) : dp(58)
                 Layout.fillHeight: true
                 clip: true
                 color: "#080b10"
@@ -392,17 +568,31 @@ ApplicationWindow {
                         spacing: 6
 
                         Rectangle {
+                            id: homeSidebarRow
+                            property bool selected: appWindow.isHomeSelected()
+                            property string itemColor: selected ? "#f2f5f9" : "#8b9bb5"
                             Layout.fillWidth: true
                             Layout.preferredHeight: dp(40)
                             radius: dp(10)
-                            color: stackView.currentItem && stackView.currentItem.objectName === "homePage" ? "#1e2b3d" : "transparent"
+                            color: selected ? "#1e2b3d" : "transparent"
                             MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: appWindow.goHome() }
-                            Text {
+                            Canvas {
+                                id: homeIconCanvas
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: parent.left
-                                anchors.leftMargin: 16
+                                anchors.leftMargin: dp(16)
+                                width: dp(20)
+                                height: dp(20)
+                                onPaint: appWindow.paintSidebarIcon(getContext("2d"), "home", width, height, homeSidebarRow.itemColor)
+                                Connections { target: homeSidebarRow; function onItemColorChanged() { homeIconCanvas.requestPaint() } }
+                            }
+                            Text {
+                                visible: leftPanelOpen
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: dp(46)
                                 text: "Home"
-                                color: "#f2f5f9"
+                                color: parent.itemColor
                                 font.pixelSize: sp(14)
                                 font.weight: Font.Medium
                             }
@@ -411,7 +601,7 @@ ApplicationWindow {
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; Layout.leftMargin: 12; Layout.rightMargin: 12; color: "#141b24" }
 
                         ColumnLayout {
-                            visible: !appWindow.isAuthenticated
+                            visible: leftPanelOpen && !appWindow.isAuthenticated
                             Layout.fillWidth: true
                             spacing: 6
                             Layout.leftMargin: 16
@@ -445,14 +635,27 @@ ApplicationWindow {
                             }
                         }
 
-                        Text {
-                            visible: appWindow.isAuthenticated
-                            text: appState.serverName || "Connected"
-                            color: "#7eb87e"
-                            font.pixelSize: sp(12)
+                        RowLayout {
+                            visible: leftPanelOpen && appWindow.isAuthenticated
                             Layout.leftMargin: 16
+                            Layout.rightMargin: 16
                             Layout.fillWidth: true
-                            elide: Text.ElideRight
+                            spacing: 8
+
+                            Canvas {
+                                Layout.preferredWidth: dp(20)
+                                Layout.preferredHeight: dp(20)
+                                Layout.alignment: Qt.AlignVCenter
+                                onPaint: appWindow.paintSidebarIcon(getContext("2d"), "server", width, height, "#7eb87e")
+                            }
+
+                            Text {
+                                text: appState.serverName || "Connected"
+                                color: "#7eb87e"
+                                font.pixelSize: sp(12)
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                            }
                         }
 
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; Layout.leftMargin: 12; Layout.rightMargin: 12; color: "#141b24" }
@@ -460,18 +663,35 @@ ApplicationWindow {
                         Repeater {
                             model: appWindow.sections
                             delegate: Rectangle {
+                                id: sectionSidebarRow
+                                property bool selected: appWindow.isSectionSelected(modelData.key)
+                                property string itemColor: selected ? "#f2f5f9" : "#8b9bb5"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: dp(40)
                                 radius: dp(10)
-                                color: "transparent"
+                                color: selected ? "#1e2b3d" : "transparent"
                                 MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: appWindow.navigateTo("sectiondetail", modelData.key) }
-                                Text {
+                                Canvas {
+                                    id: sectionIconCanvas
                                     anchors.verticalCenter: parent.verticalCenter
                                     anchors.left: parent.left
-                                    anchors.leftMargin: 16
+                                    anchors.leftMargin: dp(16)
+                                    width: dp(20)
+                                    height: dp(20)
+                                    onPaint: appWindow.paintSidebarIcon(getContext("2d"), appWindow.sectionIconType(modelData), width, height, sectionSidebarRow.itemColor)
+                                    Connections { target: sectionSidebarRow; function onItemColorChanged() { sectionIconCanvas.requestPaint() } }
+                                }
+                                Text {
+                                    visible: leftPanelOpen
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: dp(46)
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: dp(12)
                                     text: modelData.title || ""
-                                    color: "#8b9bb5"
+                                    color: parent.itemColor
                                     font.pixelSize: sp(14)
+                                    elide: Text.ElideRight
                                 }
                             }
                         }
