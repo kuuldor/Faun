@@ -205,6 +205,7 @@ private:
     QSet<QString> m_hubAttemptedServerUrls;
     QVector<HubInfo> m_hubs;
     QMap<QString, QJsonArray> m_sectionCache;
+    QMap<QString, QJsonArray> m_sectionFilterOptionsCache;
     QString m_currentSectionContentCacheKey;
     QMap<QString, QJsonArray> m_childrenCache;
 };

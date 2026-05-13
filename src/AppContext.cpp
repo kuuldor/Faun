@@ -339,9 +339,17 @@ void AppContext::browseSectionContent(const QString &sectionKey, const QString &
 
 void AppContext::fetchSectionFilterOptions(const QString &filterKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || filterKey.isEmpty()) return;
+    const QString cacheKey = m_serverUrl + "|" + filterKey;
+    if (m_sectionFilterOptionsCache.contains(cacheKey)) {
+        setSectionFilterOptionsJson("[]");
+        setSectionFilterOptionsJson(QString::fromUtf8(QJsonDocument(m_sectionFilterOptionsCache[cacheKey]).toJson(QJsonDocument::Compact)));
+        return;
+    }
+
     setSectionFilterOptionsJson("[]");
-    m_client->fetchSectionFilterOptions(m_nam, m_serverUrl, m_authToken, filterKey, [this](bool ok, const QString &error, const QJsonArray &options) {
+    m_client->fetchSectionFilterOptions(m_nam, m_serverUrl, m_authToken, filterKey, [this, cacheKey](bool ok, const QString &error, const QJsonArray &options) {
         if (ok) {
+            m_sectionFilterOptionsCache[cacheKey] = options;
             setSectionFilterOptionsJson(QString::fromUtf8(QJsonDocument(options).toJson(QJsonDocument::Compact)));
         } else {
             qWarning("Failed to fetch section filter options: %s", qPrintable(error));

@@ -20,7 +20,8 @@ RowLayout {
     }
 
     ToolButton {
-        text: (root.state.activeCategoryTitle.length > 0 ? root.state.activeCategoryTitle : root.state.displayTitle(root.state.currentShortcut().title || "All")) + " ▾"
+        visible: root.state.filterChoices.length > 0 || root.state.activeCategoryTitle.length > 0
+        text: (root.state.activeCategoryTitle.length > 0 ? root.state.activeCategoryTitle : "All") + " ▾"
         font.family: "Arial"
         font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
         font.weight: Font.DemiBold
@@ -35,8 +36,11 @@ RowLayout {
 
                 delegate: MenuItem {
                     property bool separator: modelData.type === "separator"
+                    property bool selected: modelData.type === "allFilters" && root.state.activeCategoryTitle.length === 0
                     property var entryItem: modelData.item || ({})
                     text: {
+                        if (modelData.type === "allFilters")
+                            return "All"
                         if (modelData.type === "filter")
                             return entryItem.title || entryItem.filter || ""
                         if (modelData.type === "advanced")
@@ -44,18 +48,28 @@ RowLayout {
                         return root.state.displayTitle(entryItem.title || entryItem.key || "")
                     }
                     enabled: !separator && modelData.type !== "advanced"
-                    checkable: modelData.type === "shortcut"
-                    checked: modelData.type === "shortcut" && root.state.activeCategoryKey.length === 0 && root.state.selectedShortcutKey === entryItem.key
                     height: separator ? (root.helpers ? root.helpers.dp(9) : 9) : implicitHeight
 
-                    contentItem: Text {
+                    contentItem: Row {
                         visible: !separator
-                        text: parent.text
-                        color: parent.enabled ? "#d7dde6" : "#7f8fa3"
-                        font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
-                        verticalAlignment: Text.AlignVCenter
+                        spacing: root.helpers ? root.helpers.dp(8) : 8
                         leftPadding: root.helpers ? root.helpers.dp(12) : 12
                         rightPadding: root.helpers ? root.helpers.dp(12) : 12
+
+                        Text {
+                            width: root.helpers ? root.helpers.dp(14) : 14
+                            text: parent.parent.selected ? "✓" : ""
+                            color: parent.parent.enabled ? "#d7dde6" : "#7f8fa3"
+                            font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
+                            verticalAlignment: Text.AlignVCenter
+                        }
+
+                        Text {
+                            text: parent.parent.text
+                            color: parent.parent.enabled ? "#d7dde6" : "#7f8fa3"
+                            font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
 
                     background: Item {
@@ -72,7 +86,9 @@ RowLayout {
                     }
 
                     onTriggered: {
-                        if (modelData.type === "shortcut")
+                        if (modelData.type === "allFilters")
+                            root.state.clearFilter()
+                        else if (modelData.type === "shortcut")
                             root.state.selectShortcut(entryItem.key)
                         else if (modelData.type === "filter")
                             root.state.chooseMetadataFilter(entryItem)
@@ -113,8 +129,6 @@ RowLayout {
 
                 delegate: MenuItem {
                     text: root.state.mediaTypeTitle(modelData)
-                    checkable: true
-                    checked: root.state.activeType && root.state.activeType.key === modelData.key
                     onTriggered: root.state.selectType(modelData.key)
                 }
             }
@@ -137,8 +151,6 @@ RowLayout {
 
                 delegate: MenuItem {
                     text: modelData.title || modelData.key || ""
-                    checkable: true
-                    checked: root.state.selectedSortKey === modelData.key
                     onTriggered: root.state.selectSort(modelData.key)
                 }
             }

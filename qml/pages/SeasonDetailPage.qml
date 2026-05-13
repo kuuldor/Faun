@@ -222,16 +222,46 @@ Item {
                         y: parent.height + 4
 
                         MenuItem {
+                            property bool selected: root.episodeViewMode === "grid"
                             text: "Grid"
-                            checkable: true
-                            checked: root.episodeViewMode === "grid"
+                            contentItem: Row {
+                                spacing: root.helpers ? root.helpers.dp(8) : 8
+                                Text {
+                                    width: root.helpers ? root.helpers.dp(14) : 14
+                                    text: parent.parent.selected ? "✓" : ""
+                                    color: "#d7dde6"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                Text {
+                                    text: parent.parent.text
+                                    color: "#d7dde6"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
                             onTriggered: root.episodeViewMode = "grid"
                         }
 
                         MenuItem {
+                            property bool selected: root.episodeViewMode === "list"
                             text: "List"
-                            checkable: true
-                            checked: root.episodeViewMode === "list"
+                            contentItem: Row {
+                                spacing: root.helpers ? root.helpers.dp(8) : 8
+                                Text {
+                                    width: root.helpers ? root.helpers.dp(14) : 14
+                                    text: parent.parent.selected ? "✓" : ""
+                                    color: "#d7dde6"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                Text {
+                                    text: parent.parent.text
+                                    color: "#d7dde6"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
                             onTriggered: root.episodeViewMode = "list"
                         }
                     }

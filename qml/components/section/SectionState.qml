@@ -15,6 +15,7 @@ QtObject {
     property string pendingFilterTitle: ""
     property string pendingFilterKey: ""
     property string pendingFilterName: ""
+    property var typeCapabilityCache: ({})
     property string sectionTitle: sectionDetail.title1 || sectionDetail.title || sectionDetail.librarySectionTitle || "Library"
 
     signal navigateTo(string view, var key)
@@ -65,6 +66,7 @@ QtObject {
     }
 
     onSectionDetailChanged: {
+        rebuildTypeCapabilityCache()
         ensureDefaults()
         refreshLibraryContent()
     }
@@ -87,6 +89,7 @@ QtObject {
         pendingFilterTitle = ""
         pendingFilterKey = ""
         pendingFilterName = ""
+        typeCapabilityCache = ({})
     }
 
     function isShortcutDirectory(dir) {
@@ -162,24 +165,38 @@ QtObject {
 
     function shortcutMenuEntries() {
         var entries = []
-        var status = statusShortcuts || []
-        var byItems = byImageShortcuts || []
         var filters = filterChoices || []
+        var statusFilters = []
+        var contentFilters = []
+        var otherFilters = []
 
-        for (var i = 0; i < status.length; i++)
-            entries.push({ type: "shortcut", item: status[i] })
-
-        if (status.length > 0 && byItems.length > 0)
+        entries.push({ type: "allFilters", item: { title: "All" } })
+        if (filters.length > 0)
             entries.push({ type: "separator" })
 
-        for (var j = 0; j < byItems.length; j++)
-            entries.push({ type: "shortcut", item: byItems[j] })
+        for (var k = 0; k < filters.length; k++) {
+            if (isStatusFilter(filters[k]))
+                statusFilters.push(filters[k])
+            else if (isContentMetadataFilter(filters[k]))
+                contentFilters.push(filters[k])
+            else
+                otherFilters.push(filters[k])
+        }
 
-        if ((status.length > 0 || byItems.length > 0) && filters.length > 0)
+        for (var s = 0; s < statusFilters.length; s++)
+            entries.push({ type: "filter", item: statusFilters[s] })
+
+        if (statusFilters.length > 0 && contentFilters.length > 0)
             entries.push({ type: "separator" })
 
-        for (var k = 0; k < filters.length; k++)
-            entries.push({ type: "filter", item: filters[k] })
+        for (var c = 0; c < contentFilters.length; c++)
+            entries.push({ type: "filter", item: contentFilters[c] })
+
+        if ((statusFilters.length > 0 || contentFilters.length > 0) && otherFilters.length > 0)
+            entries.push({ type: "separator" })
+
+        for (var o = 0; o < otherFilters.length; o++)
+            entries.push({ type: "filter", item: otherFilters[o] })
 
         if (filters.length > 0) {
             entries.push({ type: "separator" })
@@ -189,17 +206,92 @@ QtObject {
         return entries
     }
 
+    function isStatusFilter(filter) {
+        var name = (filter.filter || filter.key || filter.title || "").toString().toLowerCase()
+        var statusNames = {
+            watched: true,
+            unwatched: true,
+            unmatched: true,
+            duplicate: true,
+            duplicates: true,
+            inprogress: true,
+            progress: true,
+            viewoffset: true
+        }
+        return statusNames[name] === true || filter.filterType === "boolean"
+    }
+
+    function isContentMetadataFilter(filter) {
+        var name = (filter.filter || filter.key || filter.title || "").toString()
+        var normalized = name.toLowerCase()
+        var contentNames = {
+            genre: true,
+            year: true,
+            decade: true,
+            contentrating: true,
+            collection: true,
+            director: true,
+            actor: true,
+            writer: true,
+            producer: true,
+            country: true,
+            studio: true,
+            label: true,
+            labels: true,
+            artist: true,
+            album: true,
+            track: true,
+            style: true,
+            mood: true,
+            audioLanguage: true,
+            audiolanguage: true,
+            subtitleLanguage: true,
+            subtitlelanguage: true,
+            language: true,
+            originallanguage: true
+        }
+        return contentNames[normalized] === true
+    }
+
     function typePivots() {
         var result = []
         var seen = {}
+
+        function capabilityCount(pivot) {
+            if (!pivot)
+                return 0
+            return (pivot.Filter ? pivot.Filter.length : 0) + (pivot.Sort ? pivot.Sort.length : 0)
+        }
+
+        function mergePivot(existing, incoming) {
+            var merged = {}
+            for (var oldKey in existing)
+                merged[oldKey] = existing[oldKey]
+            for (var newKey in incoming) {
+                if (newKey === "Filter" || newKey === "Sort") {
+                    if (incoming[newKey] && incoming[newKey].length > 0)
+                        merged[newKey] = incoming[newKey]
+                } else if (incoming[newKey] !== undefined && incoming[newKey] !== null && incoming[newKey] !== "") {
+                    merged[newKey] = incoming[newKey]
+                }
+            }
+            return merged
+        }
 
         function addPivot(pivot) {
             if (!pivot || !isMediaTypePivot(pivot))
                 return
             var key = pivot.key || ""
-            if (key.length === 0 || seen[key])
+            if (key.length === 0)
                 return
-            seen[key] = true
+            if (seen[key] !== undefined) {
+                var index = seen[key]
+                var existing = result[index]
+                if (capabilityCount(pivot) > capabilityCount(existing))
+                    result[index] = mergePivot(existing, pivot)
+                return
+            }
+            seen[key] = result.length
             result.push(pivot)
         }
 
@@ -229,6 +321,39 @@ QtObject {
                 addPivot({ key: folderDir.key, title: "Folder", type: "folder" })
         }
         return result
+    }
+
+    function capabilityCacheKey(typeChoice) {
+        if (!typeChoice)
+            return sectionKey + "|"
+        return sectionKey + "|" + (typeChoice.key || typeChoice.type || typeChoice.title || "")
+    }
+
+    function rebuildTypeCapabilityCache() {
+        var cache = {}
+        var choices = typePivots()
+        for (var i = 0; i < choices.length; i++) {
+            var choice = choices[i]
+            cache[capabilityCacheKey(choice)] = {
+                filters: normalizedFilterChoices(choice.Filter || []),
+                sorts: normalizedSortChoices(choice.Sort || [])
+            }
+        }
+        typeCapabilityCache = cache
+    }
+
+    function capabilitiesForType(typeChoice) {
+        if (!typeChoice)
+            return { filters: [], sorts: [] }
+
+        var key = capabilityCacheKey(typeChoice)
+        if (typeCapabilityCache && typeCapabilityCache[key])
+            return typeCapabilityCache[key]
+
+        return {
+            filters: normalizedFilterChoices(typeChoice.Filter || []),
+            sorts: normalizedSortChoices(typeChoice.Sort || [])
+        }
     }
 
     function isMediaTypePivot(pivot) {
@@ -319,127 +444,53 @@ QtObject {
         return raw.length > 0 ? raw : "Media"
     }
 
-    function allFilterChoices() {
-        var source = []
-        if (activeType && activeType.Filter && activeType.Filter.length > 0)
-            source = activeType.Filter
-
-        var dirs = sectionDetail.Directory || []
-        if (source.length === 0) {
-            for (var i = 0; i < dirs.length; i++) {
-                if (dirs[i].Filter && dirs[i].Filter.length > 0) {
-                    source = dirs[i].Filter
-                    break
-                }
-            }
-        }
-
-        var defaults = [
-            { title: "Genre", filter: "genre", key: "/library/sections/" + sectionKey + "/genre" },
-            { title: "Year", filter: "year", key: "/library/sections/" + sectionKey + "/year" },
-            { title: "Decade", filter: "decade", key: "/library/sections/" + sectionKey + "/decade" },
-            { title: "Content Rating", filter: "contentRating", key: "/library/sections/" + sectionKey + "/contentRating" },
-            { title: "Collection", filter: "collection", key: "/library/sections/" + sectionKey + "/collection" },
-            { title: "Director", filter: "director", key: "/library/sections/" + sectionKey + "/director" },
-            { title: "Actor", filter: "actor", key: "/library/sections/" + sectionKey + "/actor" },
-            { title: "Writer", filter: "writer", key: "/library/sections/" + sectionKey + "/writer" },
-            { title: "Producer", filter: "producer", key: "/library/sections/" + sectionKey + "/producer" },
-            { title: "Country", filter: "country", key: "/library/sections/" + sectionKey + "/country" },
-            { title: "Studio", filter: "studio", key: "/library/sections/" + sectionKey + "/studio" },
-            { title: "Resolution", filter: "resolution", key: "/library/sections/" + sectionKey + "/resolution" },
-            { title: "Audio Language", filter: "audioLanguage", key: "/library/sections/" + sectionKey + "/audioLanguage" },
-            { title: "Subtitle Language", filter: "subtitleLanguage", key: "/library/sections/" + sectionKey + "/subtitleLanguage" },
-            { title: "Edition", filter: "editionTitle", key: "/library/sections/" + sectionKey + "/editionTitle" },
-            { title: "Labels", filter: "label", key: "/library/sections/" + sectionKey + "/label" },
-            { title: "Folder Location", filter: "location", key: "/library/sections/" + sectionKey + "/location" }
-        ]
-
-        function matchingFilter(fallback) {
-            for (var s = 0; s < source.length; s++) {
-                var candidate = source[s]
-                if (candidate.filter === fallback.filter || candidate.key === fallback.key)
-                    return candidate
-            }
-            return null
-        }
-
-        var ordered = []
-        for (var d = 0; d < defaults.length; d++) {
-            var fallback = defaults[d]
-            var sourceItem = matchingFilter(fallback) || {}
-            ordered.push({
-                title: fallback.title,
-                filter: sourceItem.filter || fallback.filter,
-                key: sourceItem.key || fallback.key,
-                type: sourceItem.type || fallback.type || "",
-                filterType: sourceItem.filterType || fallback.filterType || ""
+    function normalizedFilterChoices(source) {
+        var result = []
+        for (var i = 0; i < source.length; i++) {
+            var item = source[i]
+            var key = item.key || ""
+            var filter = item.filter || item.name || ""
+            if (key.length === 0 || filter.length === 0)
+                continue
+            result.push({
+                title: item.title || item.prompt || filter,
+                filter: filter,
+                key: key,
+                type: item.type || "",
+                filterType: item.filterType || "",
+                advanced: item.advanced || false
             })
         }
-        return ordered
+        return result
+    }
+
+    function allFilterChoices() {
+        return capabilitiesForType(activeType).filters
+    }
+
+    function normalizedSortChoices(source) {
+        var result = []
+        for (var i = 0; i < source.length; i++) {
+            var item = source[i]
+            var key = item.key || ""
+            if (key.length === 0)
+                continue
+            result.push({
+                title: item.title || key,
+                key: key,
+                descKey: item.descKey || "",
+                defaultDirection: item.defaultDirection || "asc",
+                default: item.default || false
+            })
+        }
+        return result
     }
 
     function allSortChoices() {
-        var source = []
-        if (activeType && activeType.Sort && activeType.Sort.length > 0)
-            source = activeType.Sort
-
-        var dirs = sectionDetail.Directory || []
-        if (source.length === 0) {
-            for (var i = 0; i < dirs.length; i++) {
-                if (dirs[i].Sort && dirs[i].Sort.length > 0) {
-                    source = dirs[i].Sort
-                    break
-                }
-            }
-        }
-
-        var defaults = [
-            { title: "Title", key: "titleSort", defaultDirection: "asc" },
-            { title: "Year", key: "year", defaultDirection: "desc", descKey: "year:desc" },
-            { title: "Release Date", key: "originallyAvailableAt", defaultDirection: "desc", descKey: "originallyAvailableAt:desc" },
-            { title: "Critic Rating", key: "rating", defaultDirection: "desc", descKey: "rating:desc" },
-            { title: "Audience Rating", key: "audienceRating", defaultDirection: "desc", descKey: "audienceRating:desc" },
-            { title: "Rating", key: "userRating", defaultDirection: "desc", descKey: "userRating:desc" },
-            { title: "Content Rating", key: "contentRating", defaultDirection: "asc", descKey: "contentRating:desc" },
-            { title: "Duration", key: "duration", defaultDirection: "desc", descKey: "duration:desc" },
-            { title: "Progress", key: "viewOffset", defaultDirection: "desc", descKey: "viewOffset:desc" },
-            { title: "Plays", key: "viewCount", defaultDirection: "desc", descKey: "viewCount:desc" },
-            { title: "Date Added", key: "addedAt", defaultDirection: "desc", descKey: "addedAt:desc" },
-            { title: "Date Viewed", key: "lastViewedAt", defaultDirection: "desc", descKey: "lastViewedAt:desc" },
-            { title: "Resolution", key: "mediaHeight", defaultDirection: "desc", descKey: "mediaHeight:desc" },
-            { title: "Bitrate", key: "mediaBitrate", defaultDirection: "desc", descKey: "mediaBitrate:desc" },
-            { title: "Randomly", key: "random", defaultDirection: "asc" }
-        ]
-
-        function matchingSort(fallback) {
-            var wanted = [ fallback.key, fallback.descKey ]
-            for (var s = 0; s < source.length; s++) {
-                var candidate = source[s]
-                var candidateKey = candidate.key || ""
-                for (var w = 0; w < wanted.length; w++) {
-                    var key = wanted[w] || ""
-                    if (key.length === 0)
-                        continue
-                    if (candidateKey === key || candidateKey === key + ":asc" || candidateKey === key + ":desc")
-                        return candidate
-                }
-            }
-            return null
-        }
-
-        var ordered = []
-        for (var d = 0; d < defaults.length; d++) {
-            var fallback = defaults[d]
-            var sourceItem = matchingSort(fallback) || {}
-            ordered.push({
-                title: fallback.title,
-                key: fallback.key,
-                descKey: sourceItem.descKey || fallback.descKey || "",
-                defaultDirection: sourceItem.defaultDirection || fallback.defaultDirection || "asc",
-                default: sourceItem.default || fallback.default || false
-            })
-        }
-        return ordered
+        var choices = capabilitiesForType(activeType).sorts
+        if (choices.length > 0)
+            return choices
+        return [{ title: "Title", key: "titleSort", defaultDirection: "asc", default: true }]
     }
 
     function ensureDefaults() {
@@ -515,6 +566,12 @@ QtObject {
 
     function baseSectionAllKey() {
         return "/library/sections/" + sectionKey + "/all"
+    }
+
+    function activeTypeBaseKey() {
+        if (activeType && activeType.key)
+            return absoluteSectionKey(activeType.key)
+        return baseSectionAllKey()
     }
 
     function absoluteSectionKey(key) {
@@ -602,6 +659,8 @@ QtObject {
             return ""
         if (sort.defaultDirection === "desc" && sort.descKey)
             return sort.descKey
+        if (sort.defaultDirection === "desc" && (sort.key || "").indexOf(":") < 0)
+            return (sort.key || "") + ":desc"
         return sort.key || ""
     }
 
@@ -636,9 +695,25 @@ QtObject {
         refreshLibraryContent()
     }
 
+    function clearFilter() {
+        activeCategoryKey = ""
+        activeCategoryTitle = ""
+        pendingFilterTitle = ""
+        pendingFilterKey = ""
+        pendingFilterName = ""
+        selectedShortcutKey = "all"
+        refreshLibraryContent()
+    }
+
     function selectType(key) {
         selectedTypeKey = key || ""
         selectedSortKey = ""
+        selectedShortcutKey = "all"
+        activeCategoryKey = ""
+        activeCategoryTitle = ""
+        pendingFilterTitle = ""
+        pendingFilterKey = ""
+        pendingFilterName = ""
         ensureDefaults()
         refreshLibraryContent()
     }
@@ -652,15 +727,32 @@ QtObject {
         pendingFilterTitle = filter.title || filter.filter || "Filter"
         pendingFilterKey = filter.key || ""
         pendingFilterName = filter.filter || ""
+        if (filter.filterType === "boolean") {
+            applyDirectFilter(filter, "1")
+            return
+        }
         if (pendingFilterKey.length > 0)
             appState.fetchSectionFilterOptions(pendingFilterKey)
+    }
+
+    function applyDirectFilter(filter, value) {
+        var filterName = filter.filter || ""
+        if (filterName.length === 0)
+            return
+        activeCategoryKey = mergedContentKey(activeTypeBaseKey(), [{ name: filterName, value: value }])
+        activeCategoryTitle = filter.title || filter.filter || "Filtered"
+        pendingFilterTitle = ""
+        pendingFilterKey = ""
+        pendingFilterName = ""
+        selectedShortcutKey = "all"
+        refreshLibraryContent()
     }
 
     function selectFilterOption(option) {
         var value = option.key || option.id || option.ratingKey || option.title || option.tag || ""
         if (value.length === 0 || pendingFilterName.length === 0)
             return
-        var key = mergedContentKey(baseSectionAllKey(), [{ name: pendingFilterName, value: value }])
+        var key = mergedContentKey(activeTypeBaseKey(), [{ name: pendingFilterName, value: value }])
         activeCategoryKey = key
         activeCategoryTitle = option.title || option.tag || pendingFilterTitle
         selectedShortcutKey = "all"
@@ -693,7 +785,7 @@ QtObject {
                 value = ""
             if (value.length === 0 || filterName.length === 0)
                 return
-            activeCategoryKey = mergedContentKey(baseSectionAllKey(), [{ name: filterName, value: value }])
+            activeCategoryKey = mergedContentKey(activeTypeBaseKey(), [{ name: filterName, value: value }])
         }
         activeCategoryTitle = item.title || item.tag || "Filtered"
         selectedShortcutKey = "all"
