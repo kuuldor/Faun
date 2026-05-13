@@ -463,7 +463,7 @@ QtObject {
     function folderContentsWithParent() {
         var result = (contents || []).slice()
         if (canNavigateFolderUp())
-            result.unshift({ __folderParent: true, title: "Parent Folder" })
+            result.unshift({ __folderParent: true, title: ".." })
         return result
     }
 

@@ -211,6 +211,39 @@ Item {
         ctx.stroke()
     }
 
+    function paintParentFolderIcon(ctx, width, height, color) {
+        ctx.reset()
+        ctx.clearRect(0, 0, width, height)
+        ctx.strokeStyle = color
+        ctx.fillStyle = color
+        ctx.lineWidth = Math.max(3.2, root.helpers ? root.helpers.dp(3.2) : 3.2)
+        ctx.lineCap = "round"
+        ctx.lineJoin = "round"
+
+        var cornerX = width * 0.28
+        var cornerY = height * 0.66
+        var rightX = width * 0.82
+        var topY = height * 0.16
+
+        ctx.beginPath()
+        ctx.moveTo(cornerX, cornerY)
+        ctx.lineTo(rightX, cornerY)
+        ctx.stroke()
+
+        ctx.beginPath()
+        ctx.moveTo(cornerX, topY)
+        ctx.lineTo(cornerX, cornerY)
+        ctx.stroke()
+
+        var a = width * 0.2
+        ctx.beginPath()
+        ctx.moveTo(cornerX, topY - a * 0.1)
+        ctx.lineTo(cornerX - a, topY + a)
+        ctx.lineTo(cornerX + a, topY + a)
+        ctx.closePath()
+        ctx.fill()
+    }
+
     function activateFolderListItem(item) {
         if (item.__folderParent) {
             root.state.navigateFolderUp()
@@ -305,7 +338,12 @@ Item {
                         anchors.centerIn: parent
                         width: root.helpers ? root.helpers.dp(34) : 34
                         height: root.helpers ? root.helpers.dp(34) : 34
-                        onPaint: root.paintFolderIcon(getContext("2d"), width, height, "#8b9bb5")
+                        onPaint: {
+                            if (modelData.__folderParent)
+                                root.paintParentFolderIcon(getContext("2d"), width, height, "#8b9bb5")
+                            else
+                                root.paintFolderIcon(getContext("2d"), width, height, "#8b9bb5")
+                        }
                     }
 
                     Image {
