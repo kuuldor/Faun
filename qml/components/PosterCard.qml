@@ -14,6 +14,7 @@ Item {
     property int cardHeight: helpers ? helpers.dp(baseCardHeight) : baseCardHeight
     property int titleHeight: (helpers ? helpers.dp(baseTitleHeight) : baseTitleHeight) + (helpers ? helpers.dp(12) : 12)
     property bool showParentTitle: false
+    property string subtitle: ""
     signal activated(var key)
 
     function parentDisplayTitle() {
@@ -35,6 +36,24 @@ Item {
         var title = itemTitle()
         var parentTitle = parentDisplayTitle()
         return parentTitle.length > 0 && title.length > 0 && parentTitle !== title
+    }
+
+    function isMusicItem() {
+        if (!itemData) return false
+        var t = itemData.media_type || itemData.item_subtype || ""
+        return t === "track" || t === "album"
+    }
+
+    function firstLineTitle() {
+        if (!hasSplitTitle()) return itemTitle()
+        if (isMusicItem()) return itemTitle()
+        return parentDisplayTitle()
+    }
+
+    function secondLineTitle() {
+        if (!hasSplitTitle()) return ""
+        if (isMusicItem()) return parentDisplayTitle()
+        return itemTitle()
     }
 
     Rectangle {
@@ -104,7 +123,7 @@ Item {
 
             Text {
                 width: parent.width
-                text: root.hasSplitTitle() ? root.parentDisplayTitle() : root.itemTitle()
+                text: root.firstLineTitle()
                 color: "#c7d1de"
                 font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
                 elide: Text.ElideRight
@@ -116,7 +135,7 @@ Item {
             Text {
                 width: parent.width
                 visible: root.hasSplitTitle()
-                text: root.itemTitle()
+                text: root.secondLineTitle()
                 color: "#7f8fa3"
                 font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
                 elide: Text.ElideRight
@@ -128,6 +147,7 @@ Item {
             Text {
                 width: parent.width
                 text: {
+                    if (root.subtitle.length > 0) return root.subtitle
                     if (!root.helpers) return ""
                     var ep = root.helpers.formatEpisodeInfo(root.itemData)
                     if (ep) return ep

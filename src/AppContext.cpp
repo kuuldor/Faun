@@ -590,6 +590,10 @@ void AppContext::setPlaybackItemJson(const QString &v) {
     if (m_playbackItemJson != v) { m_playbackItemJson = v; emit playbackItemJsonChanged(); }
 }
 
+void AppContext::setSearchResultsJson(const QString &v) {
+    if (m_searchResultsJson != v) { m_searchResultsJson = v; emit searchResultsJsonChanged(); }
+}
+
 void AppContext::setPlayQueueJson(const QString &v) {
     if (m_playQueueJson != v) { m_playQueueJson = v; emit playQueueJsonChanged(); }
 }
@@ -751,4 +755,23 @@ void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 dura
 
     auto *reply = m_nam->post(req, QByteArray());
     connect(reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
+}
+
+void AppContext::performSearch(const QString &query) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    if (query.trimmed().isEmpty()) {
+        setSearchResultsJson("[]");
+        return;
+    }
+
+    m_client->fetchSearch(m_nam, m_serverUrl, m_authToken, query.trimmed(), [this](bool ok, const QString &error, const QVector<HubInfo> &hubs) {
+        if (!ok) {
+            qWarning("Search failed: %s", qPrintable(error));
+            return;
+        }
+        QJsonArray arr;
+        for (const auto &h : hubs)
+            arr.append(h.toJson());
+        setSearchResultsJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+    });
 }

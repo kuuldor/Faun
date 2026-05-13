@@ -45,6 +45,7 @@ class AppContext : public QObject {
     Q_PROPERTY(int playQueueIndex READ playQueueIndex NOTIFY playQueueIndexChanged)
     Q_PROPERTY(bool hasPreviousQueueItem READ hasPreviousQueueItem NOTIFY playQueueIndexChanged)
     Q_PROPERTY(bool hasNextQueueItem READ hasNextQueueItem NOTIFY playQueueIndexChanged)
+    Q_PROPERTY(QString searchResultsJson READ searchResultsJson WRITE setSearchResultsJson NOTIFY searchResultsJsonChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -76,6 +77,7 @@ public:
     int playQueueIndex() const { return m_playQueueIndex; }
     bool hasPreviousQueueItem() const { return m_playQueueIndex > 0; }
     bool hasNextQueueItem() const { return m_playQueueIndex >= 0 && m_playQueueIndex + 1 < m_playQueue.size(); }
+    QString searchResultsJson() const { return m_searchResultsJson; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -98,6 +100,7 @@ public:
     void setUiScale(double v);
     void setPlaybackStreamUrl(const QString &v);
     void setPlaybackItemJson(const QString &v);
+    void setSearchResultsJson(const QString &v);
 
     Q_INVOKABLE void startDeviceLogin();
     Q_INVOKABLE void trySavedAuth();
@@ -122,6 +125,7 @@ public:
     Q_INVOKABLE void playQueueAt(int index);
     Q_INVOKABLE void clearPlayQueue();
     Q_INVOKABLE void reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs);
+    Q_INVOKABLE void performSearch(const QString &query);
 
 signals:
     void authTokenChanged();
@@ -149,6 +153,7 @@ signals:
     void playbackItemJsonChanged();
     void playQueueJsonChanged();
     void playQueueIndexChanged();
+    void searchResultsJsonChanged();
 
 private:
     void setServerUrl(const QString &v);
@@ -208,4 +213,5 @@ private:
     QMap<QString, QJsonArray> m_sectionFilterOptionsCache;
     QString m_currentSectionContentCacheKey;
     QMap<QString, QJsonArray> m_childrenCache;
+    QString m_searchResultsJson{"[]"};
 };

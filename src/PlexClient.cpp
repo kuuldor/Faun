@@ -139,6 +139,33 @@ void PlexClient::fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, c
     });
 }
 
+void PlexClient::fetchSearch(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &query, HubsCallback callback) {
+    QString urlStr = trimmedBaseUrl(baseUrl) + "/hubs/search";
+    QUrl url(urlStr);
+    QUrlQuery urlQuery(url);
+    urlQuery.addQueryItem("query", query);
+    urlQuery.addQueryItem("limit", "6");
+    url.setQuery(urlQuery);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray hubArray = container["Hub"].toArray();
+        QVector<HubInfo> hubs;
+        for (const auto &val : hubArray) {
+            hubs.append(parseHub(val.toObject()));
+        }
+        callback(true, {}, hubs);
+    });
+}
+
 void PlexClient::fetchHub(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &hubKey, HubCallback callback) {
     QString urlStr = hubKey;
     if (!urlStr.startsWith("http://") && !urlStr.startsWith("https://")) {

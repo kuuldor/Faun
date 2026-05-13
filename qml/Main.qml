@@ -40,6 +40,9 @@ ApplicationWindow {
         try { return JSON.parse(appState.sectionsJson) } catch (e) { return [] }
     }
     property bool hasPlexToken: appState.authToken.length > 0
+    property var searchResults: {
+        try { return JSON.parse(appState.searchResultsJson) } catch (e) { return [] }
+    }
     property bool isAuthenticated: hasPlexToken && appState.serverUrl.length > 0 && appState.loginStatus === "Connected"
     property bool leftPanelOpen: true
     property var navigationHistory: []
@@ -210,6 +213,7 @@ ApplicationWindow {
         if (item.objectName === "movieDetailPage" || item.objectName === "showDetailPage" || item.objectName === "episodeDetailPage")
             return { view: "itemdetail", key: detailKey() }
         if (item.objectName === "personDetailPage") return { view: "persondetail", person: currentPerson }
+        if (item.objectName === "searchPage") return { view: "search", key: item.searchQuery }
         if (item.objectName === "settingsPage") return { view: "settings" }
         return { view: "home" }
     }
@@ -256,6 +260,9 @@ ApplicationWindow {
         } else if (entry.view === "persondetail") {
             currentPerson = entry.person || {}
             stackView.replace(null, personDetailPage, {}, StackView.Immediate)
+        } else if (entry.view === "search") {
+            appState.performSearch(entry.key)
+            stackView.replace(null, searchPage, { searchQuery: entry.key }, StackView.Immediate)
         } else if (entry.view === "settings") {
             appState.fetchServers()
             stackView.replace(null, settingsPage, {}, StackView.Immediate)
@@ -288,6 +295,9 @@ ApplicationWindow {
             stackView.replace(null, hubDetailPage, { hubIndex: key }, StackView.Immediate)
         } else if (view === "itemdetail") {
             stackView.replace(null, detailRouterPage, { ratingKey: key }, StackView.Immediate)
+        } else if (view === "search") {
+            appState.performSearch(key)
+            stackView.replace(null, searchPage, { searchQuery: key }, StackView.Immediate)
         }
     }
 
@@ -475,6 +485,7 @@ ApplicationWindow {
                         color: "#dbe3ed"
                         font.pixelSize: sp(14)
                         verticalAlignment: TextInput.AlignVCenter
+                        Keys.onReturnPressed: appWindow.navigateTo("search", text)
                         Text {
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
@@ -847,6 +858,16 @@ ApplicationWindow {
                 color: "#dbe3ed"
                 font.pixelSize: sp(18)
             }
+        }
+    }
+
+    Component {
+        id: searchPage
+        SearchPage {
+            objectName: "searchPage"
+            appState: appWindow.stateContext
+            helpers: appWindow
+            onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
         }
     }
 }

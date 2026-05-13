@@ -44,6 +44,7 @@ qt_add_qml_module(faun-app
         qml/pages/HubDetailPage.qml
         qml/pages/MovieDetailPage.qml
         qml/pages/PersonDetailPage.qml
+        qml/pages/SearchPage.qml
         qml/pages/SeasonDetailPage.qml
         qml/pages/SectionDetailPage.qml
         qml/pages/SettingsPage.qml

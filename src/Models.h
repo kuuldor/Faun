@@ -54,6 +54,7 @@ struct MediaItem {
 public:
     QString ratingKey;
     QString title;
+    QString tag;
     QString summary;
     int year = 0;
     qint64 durationMs = 0;
@@ -73,6 +74,7 @@ public:
         obj["rating_key"] = ratingKey;
         obj["title"] = title;
         obj["summary"] = summary;
+        if (!tag.isEmpty()) obj["tag"] = tag;
         if (year) obj["year"] = year;
         if (durationMs) obj["duration_ms"] = durationMs;
         if (!thumb.isEmpty()) obj["thumb"] = thumb;
@@ -91,7 +93,10 @@ public:
     static MediaItem fromJson(const QJsonObject &obj) {
         MediaItem item;
         item.ratingKey = obj["ratingKey"].toString("0");
-        item.title = obj["title"].toString("Untitled");
+        item.tag = obj["tag"].toString();
+        item.title = obj["title"].toString();
+        if (item.title.isEmpty())
+            item.title = item.tag.isEmpty() ? QStringLiteral("Untitled") : item.tag;
         item.summary = obj["summary"].toString();
         item.year = obj["year"].toInt();
         item.durationMs = static_cast<qint64>(obj["duration"].toDouble());
