@@ -45,7 +45,7 @@ Faun/
 - QML-visible properties via `Q_PROPERTY`:
   - `authToken`, `loginCode`, `loginStatus`, `serverUrl`, `serverName`
   - `hubDataJson`, `heroItemJson`, `serversJson`, `sectionsJson`
-  - `currentHubJson`, `sectionContentsJson`, `itemDetailJson`, `childrenJson`
+  - `currentHubJson`, `sectionDetailJson`, `sectionHubsJson`, `sectionCategoriesJson`, `sectionFilterOptionsJson`, `sectionContentsJson`, `itemDetailJson`, `childrenJson`
   - `personDetailJson`, `personMediaJson`
   - `uiScale` — persisted UI scaling factor for fonts and key dimensions
 - QML-invokable methods:
@@ -135,7 +135,7 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 | Page | Navigation | Content |
 |------|-----------|---------|
 | Home | Root (`replace`) | Hero banner + hub rails |
-| Section Detail | Replace + history | Grid of all items in a library section |
+| Section Detail | Replace + history | Recommended, Library, and Categories tabs for a library section |
 | Hub Detail | Replace + history | Grid of items in a hub |
 | Detail Router | Replace + history | Fetches metadata and routes by `item_kind` / `item_subtype` |
 | Movie Detail | Internal replace | Playable movie metadata, Cast & Crew, Media Info, Related |
@@ -157,6 +157,14 @@ Reusable controls live in `qml/components/`:
 - `DetailHeader.qml`
 - `CastCrewRail.qml`
 - `MediaInfoTags.qml`
+
+Section-specific controls live in `qml/components/section/`:
+- `SectionState.qml` owns section metadata parsing, active tab/filter/type/sort state, content key construction, and quick-index buckets.
+- `SectionHeader.qml` renders the compact title/server area and centered section tabs.
+- `SectionRecommendedView.qml` renders section hub rails.
+- `SectionLibraryToolbar.qml` renders filter, media type, sort, and count controls.
+- `SectionLibraryGrid.qml` renders the poster grid and title quick index.
+- `SectionCategoriesView.qml` renders genre/category cards and forwards category selection.
 
 `CastCrewRail` preserves Plex person identifiers (`id`, `tagKey`, and `filter`) when creating person entries. Avatars are circular; photos use `Qt5Compat.GraphicalEffects.OpacityMask`, and missing photos fall back to first/last initials.
 
@@ -325,7 +333,11 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 | `heroItemJson` | JSON object — first item from first non-empty hub |
 | `serversJson` | JSON array of MediaServer objects |
 | `sectionsJson` | JSON array of library section directories |
-| `sectionContentsJson` | JSON array — items in browsed section |
+| `sectionDetailJson` | JSON object — PMS section metadata, filters, sorts, and type pivots |
+| `sectionHubsJson` | JSON array — section-specific recommended hubs |
+| `sectionCategoriesJson` | JSON array — section categories/genres |
+| `sectionFilterOptionsJson` | JSON array — current metadata filter option list |
+| `sectionContentsJson` | JSON array — items in browsed section or active section filter |
 | `currentHubJson` | JSON object — hub selected via `selectHub()` |
 | `itemDetailJson` | JSON object — full metadata for selected item |
 | `childrenJson` | JSON array — children (seasons/episodes) fetched via browseChildren |
@@ -396,10 +408,19 @@ QML Component.onCompleted
 
 ```
 Left panel section click
-  → AppContext::browseSection(key)   ──→ Plex PMS /library/sections/{key}/all
-  → caches result in m_sectionCache[key]
-  → updates sectionContentsJson
-  ← sectionDetailPage shows grid of items
+  → AppContext::browseSection(key)
+    → Plex PMS /library/sections/{key}?includeDetails=1
+    → Plex PMS /hubs/sections/{key}?count=18
+    → Plex PMS /library/sections/{key}/categories
+    → Plex PMS /library/sections/{key}/all
+  → updates sectionDetailJson, sectionHubsJson, sectionCategoriesJson, sectionContentsJson
+  ← SectionDetailPage shows Recommended, Library, or Categories tab
+
+Library tab controls
+  → SectionState reads PMS section metadata for status shortcuts, media type pivots, filters, and sorts
+  → media type dropdown uses PMS Type/Meta.Type/Directory pivots and hides search-only entries
+  → content fetches preserve Plex-provided keys when available, otherwise use /library/sections/{key}/all
+  → title quick index is generated from active section contents using Plex sort-title fields when available
 ```
 
 ### Item Detail

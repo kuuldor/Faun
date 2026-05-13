@@ -7,17 +7,107 @@ Item {
 
     property var state
     property var helpers
+    property int quickIndexRowHeight: helpers ? helpers.dp(15) : 15
+    property real scrollTrackTop: libraryGrid.y + (verticalScrollBar.height > 0 ? verticalScrollBar.y : 0)
+    property real scrollTrackHeight: Math.max(0, verticalScrollBar.height > 0 ? verticalScrollBar.height : libraryGrid.height)
+    property var visibleQuickIndex: compactQuickIndex()
 
     signal itemActivated(var item, var key)
+
+    function indexLabelRank(label) {
+        if (label === "#")
+            return 0
+        if (label.length === 1 && label >= "A" && label <= "Z")
+            return label.charCodeAt(0) - "A".charCodeAt(0) + 1
+        return 1000
+    }
+
+    function sortedIndexLabels(labels) {
+        var result = labels.slice()
+        result.sort(function(a, b) {
+            var rankA = indexLabelRank(a)
+            var rankB = indexLabelRank(b)
+            if (rankA !== rankB)
+                return rankA - rankB
+            return a.localeCompare(b)
+        })
+        return result
+    }
+
+    function compactQuickIndex() {
+        var source = sortedIndexLabels(state ? state.quickIndex || [] : [])
+        if (source.length <= 1)
+            return source
+
+        var available = scrollTrackHeight
+        var maxItems = Math.max(1, Math.floor(available / quickIndexRowHeight))
+        if (source.length <= maxItems)
+            return source
+
+        if (maxItems === 1)
+            return [source[0]]
+
+        var counts = {}
+        var contents = state ? state.contents || [] : []
+        for (var c = 0; c < contents.length; c++) {
+            var charLabel = state.itemFirstChar(contents[c])
+            counts[charLabel] = (counts[charLabel] || 0) + 1
+        }
+
+        var selected = {}
+        selected[source[0]] = true
+        selected[source[source.length - 1]] = true
+
+        while (Object.keys(selected).length < maxItems) {
+            var bestLabel = ""
+            var bestScore = -1
+            var bestIndex = -1
+
+            for (var i = 0; i < source.length; i++) {
+                var label = source[i]
+                if (selected[label])
+                    continue
+
+                var nearest = source.length
+                for (var j = 0; j < source.length; j++) {
+                    if (selected[source[j]])
+                        nearest = Math.min(nearest, Math.abs(i - j))
+                }
+
+                var score = (counts[label] || 1) * Math.max(1, nearest)
+                if (score > bestScore || (score === bestScore && i < bestIndex)) {
+                    bestLabel = label
+                    bestScore = score
+                    bestIndex = i
+                }
+            }
+
+            if (bestLabel.length === 0)
+                break
+            selected[bestLabel] = true
+        }
+
+        var result = []
+        for (var r = 0; r < source.length; r++) {
+            if (selected[source[r]])
+                result.push(source[r])
+        }
+        return sortedIndexLabels(result)
+    }
 
     function scrollByPage(direction) {
         libraryGrid.scrollByPage(direction)
     }
 
     function scrollToIndex(label) {
+        if (!state)
+            return
+
+        var columns = Math.max(1, Math.floor(libraryGrid.width / libraryGrid.cellWidth))
         for (var i = 0; i < state.contents.length; i++) {
             if (state.itemFirstChar(state.contents[i]) === label) {
-                libraryGrid.positionViewAtIndex(i, GridView.Beginning)
+                var rowIndex = Math.floor(i / columns) * columns
+                libraryGrid.positionViewAtIndex(rowIndex, GridView.Beginning)
                 return
             }
         }
@@ -41,7 +131,10 @@ Item {
         clip: true
         focus: true
         activeFocusOnTab: true
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: ScrollBar {
+            id: verticalScrollBar
+            policy: ScrollBar.AsNeeded
+        }
 
         function scrollByPage(direction) {
             var maxY = Math.max(0, contentHeight - height)
@@ -62,14 +155,17 @@ Item {
 
     Column {
         id: quickIndexColumn
-        visible: root.state.titleSortActive && root.state.quickIndex.length > 1
+        visible: root.state && root.state.titleSortActive && root.visibleQuickIndex.length > 1
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.top: parent.top
+        anchors.topMargin: root.scrollTrackTop
+        height: root.scrollTrackHeight
         width: root.helpers ? root.helpers.dp(22) : 22
         spacing: 3
+        clip: true
 
         Repeater {
-            model: root.state.quickIndex
+            model: root.visibleQuickIndex
 
             delegate: Text {
                 text: modelData

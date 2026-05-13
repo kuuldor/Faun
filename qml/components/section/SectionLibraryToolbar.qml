@@ -97,8 +97,8 @@ RowLayout {
     }
 
     ToolButton {
-        visible: root.state.typeChoices.length > 1
-        text: (root.state.activeType ? root.state.activeType.title || "Type" : "Type") + " ▾"
+        visible: root.state.typeChoices.length > 0
+        text: root.state.mediaTypeTitle(root.state.activeType) + " ▾"
         font.family: "Arial"
         font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
         font.weight: Font.DemiBold
@@ -112,7 +112,7 @@ RowLayout {
                 model: root.state.typeChoices
 
                 delegate: MenuItem {
-                    text: modelData.title || modelData.type || "Type"
+                    text: root.state.mediaTypeTitle(modelData)
                     checkable: true
                     checked: root.state.activeType && root.state.activeType.key === modelData.key
                     onTriggered: root.state.selectType(modelData.key)

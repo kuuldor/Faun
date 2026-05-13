@@ -191,13 +191,132 @@ QtObject {
 
     function typePivots() {
         var result = []
+        var seen = {}
+
+        function addPivot(pivot) {
+            if (!pivot || !isMediaTypePivot(pivot))
+                return
+            var key = pivot.key || ""
+            if (key.length === 0 || seen[key])
+                return
+            seen[key] = true
+            result.push(pivot)
+        }
+
+        var types = sectionDetail.Type || []
+        for (var t = 0; t < types.length; t++)
+            addPivot(types[t])
+
+        var metaTypes = sectionDetail.Meta && sectionDetail.Meta.Type ? sectionDetail.Meta.Type : []
+        for (var m = 0; m < metaTypes.length; m++)
+            addPivot(metaTypes[m])
+
         var dirs = sectionDetail.Directory || []
         for (var i = 0; i < dirs.length; i++) {
             var dir = dirs[i]
-            if (dir.Filter || dir.Sort)
-                result.push(dir)
+            addPivot(dir)
+        }
+
+        if (result.length === 0) {
+            var fallback = fallbackMediaTypePivot()
+            if (fallback)
+                addPivot(fallback)
+        }
+
+        for (var j = 0; j < dirs.length; j++) {
+            var folderDir = dirs[j]
+            if (folderDir.key === "folder")
+                addPivot({ key: folderDir.key, title: "Folder", type: "folder" })
         }
         return result
+    }
+
+    function isMediaTypePivot(pivot) {
+        if (!pivot)
+            return false
+        if (pivot.search || (pivot.key || "").toString().indexOf("search") === 0)
+            return false
+        if (pivot.key === "folder")
+            return true
+        var key = (pivot.key || "").toString()
+        var typeValue = (pivot.type || "").toString()
+        var title = (pivot.title || "").toString().toLowerCase()
+
+        if (key.indexOf("/all?type=") >= 0 || key.indexOf("all?type=") === 0 || key.indexOf("?type=") >= 0)
+            return true
+        if (pivot.Filter || pivot.Sort)
+            return true
+        if (typeValue === "1" || typeValue === "2" || typeValue === "3" || typeValue === "4" || typeValue === "8" || typeValue === "9" || typeValue === "10")
+            return true
+        return title === "movies"
+            || title === "movie"
+            || title === "tv shows"
+            || title === "shows"
+            || title === "seasons"
+            || title === "episodes"
+            || title === "artists"
+            || title === "albums"
+            || title === "tracks"
+    }
+
+    function fallbackMediaTypePivot() {
+        var sectionType = (sectionDetail.type || sectionDetail.librarySectionType || sectionDetail.viewGroup || "").toString().toLowerCase()
+        if ((!sectionType || sectionType === "secondary") && contents.length > 0)
+            sectionType = (contents[0].media_type || contents[0].type || "").toString().toLowerCase()
+
+        var typeNumber = ""
+        var title = ""
+        if (sectionType === "movie") {
+            typeNumber = "1"
+            title = "Movies"
+        } else if (sectionType === "show") {
+            typeNumber = "2"
+            title = "TV Shows"
+        } else if (sectionType === "season") {
+            typeNumber = "3"
+            title = "Seasons"
+        } else if (sectionType === "episode") {
+            typeNumber = "4"
+            title = "Episodes"
+        } else if (sectionType === "artist") {
+            typeNumber = "8"
+            title = "Artists"
+        } else if (sectionType === "album") {
+            typeNumber = "9"
+            title = "Albums"
+        } else if (sectionType === "track") {
+            typeNumber = "10"
+            title = "Tracks"
+        }
+
+        if (typeNumber.length === 0)
+            return null
+        return { key: "/library/sections/" + sectionKey + "/all?type=" + typeNumber, title: title, type: typeNumber }
+    }
+
+    function mediaTypeTitle(typeChoice) {
+        if (!typeChoice)
+            return "Media"
+
+        var raw = (typeChoice.title || typeChoice.type || typeChoice.key || "").toString()
+        var normalized = raw.toLowerCase()
+        if (normalized === "movie" || normalized === "movies")
+            return "Movies"
+        if (normalized === "show" || normalized === "shows" || normalized === "tv show" || normalized === "tv shows")
+            return "TV Shows"
+        if (normalized === "season" || normalized === "seasons")
+            return "Seasons"
+        if (normalized === "episode" || normalized === "episodes")
+            return "Episodes"
+        if (normalized === "artist" || normalized === "artists")
+            return "Artists"
+        if (normalized === "album" || normalized === "albums")
+            return "Albums"
+        if (normalized === "track" || normalized === "tracks")
+            return "Tracks"
+        if (normalized === "folder" || typeChoice.key === "folder")
+            return "Folder"
+        return raw.length > 0 ? raw : "Media"
     }
 
     function allFilterChoices() {
@@ -494,7 +613,7 @@ QtObject {
         var shortcutKey = shortcut ? shortcut.key || "all" : "all"
         var base = ""
         if (shortcutKey === "all" && activeType && activeType.key)
-            base = mergedContentKey(baseSectionAllKey(), queryParamsFromKey(activeType.key))
+            base = absoluteSectionKey(activeType.key)
         else if (shortcutKey === "all")
             base = baseSectionAllKey()
         else
@@ -597,8 +716,34 @@ QtObject {
         refreshLibraryContent()
     }
 
+    function itemIndexTitle(item) {
+        if (!item)
+            return ""
+
+        var sortTitle = item.titleSort || item.title_sort || item.sortTitle || item.tagSort || item.tag_sort || ""
+        sortTitle = sortTitle.toString().trim()
+        if (sortTitle.length > 0)
+            return sortTitle
+
+        var displayTitle = item.title || item.tag || ""
+        displayTitle = displayTitle.toString().trim()
+        if (displayTitle.length === 0)
+            return ""
+
+        if (titleSortActive) {
+            var lower = displayTitle.toLowerCase()
+            if (lower.indexOf("the ") === 0)
+                return displayTitle.substring(4).trim()
+            if (lower.indexOf("an ") === 0)
+                return displayTitle.substring(3).trim()
+            if (lower.indexOf("a ") === 0)
+                return displayTitle.substring(2).trim()
+        }
+        return displayTitle
+    }
+
     function itemFirstChar(item) {
-        var title = item.title || item.tag || ""
+        var title = itemIndexTitle(item)
         if (title.length === 0)
             return "#"
         var c = title.charAt(0).toUpperCase()

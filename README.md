@@ -7,6 +7,7 @@ Faun is a desktop client for Plex Media Server. It focuses on browsing Plex libr
 - Sign in to Plex with the standard `plex.tv/link` device-code flow.
 - Pick a Plex Media Server and browse its libraries.
 - Browse home hubs, recently added media, Continue Watching, and library sections.
+- Use library tabs for Recommended, Library, and Categories views, with filtering, media type selection, sorting, and a title index for quick jumps.
 - Open typed detail pages for movies, shows, seasons, episodes, people, and artists.
 - View show seasons, season episode lists, cast and crew, media details, and related person/artist media.
 - Play videos in a full-window player with seek, skip, play/pause, mute, volume, previous/next, and keyboard controls.

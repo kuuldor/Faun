@@ -45,7 +45,10 @@
 
 ### Library browsing
 - [x] Library sections populated from PMS `/library/sections`
-- [x] Section detail page: grid of all items in a library section
+- [x] Section detail page with Recommended, Library, and Categories tabs
+- [x] Library toolbar with status filter, media type, sort, item count, and metadata filter menus
+- [x] Media type choices use PMS section metadata and hide search-only entries
+- [x] Title quick index with compacting, count-weighted label selection, and sort-title based jumps
 - [x] Section data cached per key in `m_sectionCache`
 - [x] Hub detail page: grid from selected hub
 
@@ -139,7 +142,7 @@
 ## Phase 4: Polish & cross-platform
 
 - [ ] Search functionality (results as you type)
-- [ ] Library filters (All, Unwatched, Genre, sort options)
+- [x] Library filters (All, Unwatched, Genre, sort options)
 - [ ] Watched/unwatched status indicators
 - [ ] Mark as watched / unwatched via Plex API
 - [ ] Handle network errors gracefully with user-visible feedback
