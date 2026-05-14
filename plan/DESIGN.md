@@ -132,34 +132,34 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 
 - **Top toolbar**: hamburger (toggle left panel), "Faun" logo, back button (history-aware), search bar, settings icon, login status icon
 - **Left panel** (collapsible, 220px): Home + library sections from Plex API + login panel / server name
-- **Right content**: StackView with replace-based navigation (no push animation)
+- **Right content**: StackView with push/pop navigation and immediate transitions
 - **Hero banner**: featured item with backdrop art, dynamic title, year, duration, episode info
 - **Hub rails**: horizontal scrollable poster cards with hover effects
 - **Continue Watching**: combines Plex Continue Watching and On Deck, de-dupes by item key, sorts by last viewed time
 - **See all**: hidden for hubs where Plex reports no more items than the rail already contains
-- **Navigation**: `historyDepth`-tracked replace-based, back restores exact previous page
+- **Navigation**: StackView depth drives the back button; back reveals the preserved previous page instance
 - **Color palette**: dark blue-grey (`#0b0f14` base, `#1a2331` cards, `#f1b66a` accent)
 
 ### Pages
 
 | Page | Navigation | Content |
 |------|-----------|---------|
-| Home | Root (`replace`) | Hero banner + hub rails |
-| Search | Replace + history | Search query, hub-style results by type with poster cards |
-| Section Detail | Replace + history | Recommended, Library, and Categories tabs for a library section |
-| Hub Detail | Replace + history | Grid of items in a hub |
-| Detail Router | Replace + history | Fetches metadata and routes by `item_kind` / `item_subtype` |
-| Movie Detail | Internal replace | Playable movie metadata, Cast & Crew, Media Info, Related |
-| Show Detail | Internal replace | Collection metadata and seasons rail |
-| Season Detail | Replace + history | Season poster, episode count, episode list with grid/list toggle |
-| Episode Detail | Internal replace | Playable episode metadata and parent links |
-| Track Detail | Internal replace | Playable track metadata, artist/album links, Play button, Media Info |
-| Album Detail | Replace + history | Album art, track listing with media info pills, Play button |
-| Person Detail | Replace + history | Local PMS person/artist profile, biography, related media |
-| Collection Detail | Replace + history | Plex collection poster, metadata, child items grid |
-| Photo Detail | Replace + history | Full-size image, title, metadata |
-| Playlist Detail | Replace + history | Playlist title, item count, child items grid |
-| Settings | Replace + history | UI scale, server list, manual URL, token, re-auth |
+| Home | Stack root | Hero banner + hub rails |
+| Search | Push | Search query, hub-style results by type with poster cards |
+| Section Detail | Library root on selection | Recommended, Library, and Categories tabs for a library section |
+| Hub Detail | Push | Grid of items in a hub |
+| Detail Router | Push, then replace self | Fetches metadata and routes by `item_kind` / `item_subtype` |
+| Movie Detail | Router target | Playable movie metadata, Cast & Crew, Media Info, Related |
+| Show Detail | Router target | Collection metadata and seasons rail |
+| Season Detail | Router target | Season poster, episode count, episode list with grid/list toggle |
+| Episode Detail | Router target | Playable episode metadata and parent links |
+| Track Detail | Router target | Playable track metadata, artist/album links, Play button, Media Info |
+| Album Detail | Router target | Album art, track listing with media info pills, Play button |
+| Person Detail | Push or router target | Local PMS person/artist profile, biography, related media |
+| Collection Detail | Router target | Plex collection poster, metadata, child items grid |
+| Photo Detail | Router target | Full-size image, title, metadata |
+| Playlist Detail | Router target | Playlist title, item count, child items grid |
+| Settings | Push | UI scale, server list, manual URL, token, re-auth |
 
 ### QML Modularization
 
@@ -476,7 +476,7 @@ Episode click (from season detail)
   → EpisodeDetailPage renders parent links, metadata, play button, Cast & Crew, Media Info
 ```
 
-Back navigation between Show → Season → Episode is tracked via `navigationHistory` with `currentHistoryEntry()` storing view + key pairs.
+Back navigation between Show -> Season -> Episode is handled by `StackView.pop()`. Each visible page instance remains on the stack, so local QML state such as scroll position and view mode is preserved. `DetailRouterPage` is a temporary loader and replaces only itself with the resolved typed detail page.
 
 ### Person / Artist Detail
 
@@ -544,14 +544,14 @@ Auth token, server URL, server name, and UI scale are saved to `QSettings` on ch
 
 ## Navigation
 
-Uses a `StackView` with history-managed replacement (no push animation for all pages):
+Uses a `StackView` with immediate push/pop navigation:
 
-- `navigationHistory` stores `{view, key}` pairs (views: `home`, `sectiondetail`, `hubdetail`, `itemdetail`, `persondetail`, `search`, `settings`)
-- `historyDepth` (reactive `int`) drives back button state (dim when no history)
-- `goBack()` pops from history, re-fetches data from cache, replaces page instantly
-- `goHome()` clears history, replaces to home
-- Search view preserved in back history — back button restores search results
-- All pages use `replace()` with `StackView.Immediate` — StackView depth stays at 1
+- User-visible navigation calls `push()` so the previous page instance remains alive with its tab, filter, sort, folder drill-down, scroll position, and other local QML state intact.
+- `DetailRouterPage` is the exception: it is pushed as a temporary loader, then `replace(currentItem, typedDetailPage, ..., StackView.Immediate)` swaps only the router for the resolved detail page.
+- `goBack()` first lets the current page handle local back behavior, such as folder-up navigation in a section folder view, then calls one-step `pop(StackView.Immediate)`.
+- Selecting a new library clears the stack and pushes that `SectionDetailPage` as the new root.
+- `historyDepth` mirrors `StackView.depth - 1` and only drives back button enabled/disabled styling.
+- Preserved list pages are not refetched on back because changing their model would reset scroll position. Detail pages may reload their keyed data because they bind to shared `AppState` detail JSON.
 
 ## Threading Model (mpv + Qt)
 

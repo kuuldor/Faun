@@ -31,7 +31,7 @@
 ### UI — Plex Web-style layout
 - [x] Top toolbar: hamburger, logo, history-aware back button, search, settings, login status
 - [x] Collapsible left panel: Home + library sections from Plex API
-- [x] Right content area with StackView (replace-based navigation)
+- [x] Right content area with StackView push/pop navigation
 - [x] Dark theme color palette
 - [x] Modular QML structure with shell, pages, and reusable components
 - [x] Persisted UI scale setting with Settings slider
@@ -115,13 +115,14 @@
 - [x] Invalid rating_key ("0") guard prevents broken detail routing
 
 ### Navigation
-- [x] History-aware replace-based navigation (no push animation)
-- [x] `historyDepth` reactive counter for back button state
-- [x] Global cross-library navigation history
-- [x] Immediate transitions (`StackView.Immediate`)
-- [x] Settings page uses replace (no push animation), full history tracking
+- [x] StackView push/pop navigation with immediate transitions
+- [x] Previous page instances preserve tab, filter, sort, folder, view mode, and scroll state
+- [x] `historyDepth` mirrors `StackView.depth - 1` for back button state
+- [x] Selecting a new library clears navigation history and makes that library the root
+- [x] `DetailRouterPage` replaces only itself with the resolved typed detail page
+- [x] Page-level back handling for section folder-up navigation
 - [x] Status button (✓) no longer opens settings — only gear button does
-- [x] Back button refetches item detail data via cached keys
+- [x] Back button skips list-page refetches so preserved scroll positions survive
 - [x] Detail router resolves typed pages without adding extra history entries
 - [x] Back navigation preserves person detail pages
 

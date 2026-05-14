@@ -9,6 +9,7 @@ Item {
 
     property var appState
     property var helpers
+    property string ratingKey: ""
     property var detail: {
         try { return JSON.parse(appState.itemDetailJson) } catch (e) { return null }
     }
@@ -34,15 +35,18 @@ Item {
         pageFlick.scrollByPage(direction)
     }
 
-    Component.onCompleted: {
-        if (detail && detail.rating_key)
-            appState.browseChildren(detail.rating_key)
+    Component.onCompleted: loadShowChildren()
+    onRatingKeyChanged: loadShowChildren()
+
+    function loadShowChildren() {
+        if (ratingKey)
+            appState.browseChildren(ratingKey)
     }
 
     Connections {
         target: appState
         function onItemDetailJsonChanged() {
-            if (root.detail && root.detail.rating_key)
+            if (root.detail && root.detail.rating_key && root.detail.rating_key.toString() === root.ratingKey.toString())
                 root.appState.browseChildren(root.detail.rating_key)
         }
     }

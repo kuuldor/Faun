@@ -28,6 +28,14 @@ Item {
             pageFlick.scrollByPage(direction)
     }
 
+    function handleBack() {
+        if (sectionState.canNavigateFolderUp()) {
+            sectionState.navigateFolderUp()
+            return true
+        }
+        return false
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 20

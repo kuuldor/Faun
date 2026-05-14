@@ -45,12 +45,9 @@ ApplicationWindow {
     }
     property bool isAuthenticated: hasPlexToken && appState.serverUrl.length > 0 && appState.loginStatus === "Connected"
     property bool leftPanelOpen: true
-    property var navigationHistory: []
     property int historyDepth: 0
-    property var currentPerson: ({})
     property var stateContext: appState
     property real uiScale: appState.uiScale
-    property var currentExplicitHub: null
 
     function sp(px) {
         return Math.max(1, Math.round(px * uiScale))
@@ -189,35 +186,6 @@ ApplicationWindow {
         ctx.stroke()
     }
 
-    function updateHistoryDepth() {
-        historyDepth = navigationHistory.length
-    }
-
-    function detailKey() {
-        try {
-            var detail = JSON.parse(appState.itemDetailJson)
-            return detail && detail.rating_key ? detail.rating_key : ""
-        } catch (e) {
-            return ""
-        }
-    }
-
-    function currentHistoryEntry() {
-        var item = stackView.currentItem
-        if (!item) return { view: "home" }
-        if (item.objectName === "sectionDetailPage") return { view: "sectiondetail", key: item.sectionKey }
-        if (item.objectName === "hubDetailPage" && item.explicitHubData) return { view: "combinedhub", hub: item.explicitHubData }
-        if (item.objectName === "hubDetailPage") return { view: "hubdetail", key: item.hubIndex }
-        if (item.objectName === "detailRouterPage") return { view: "itemdetail", key: item.ratingKey }
-        if (item.objectName === "seasonDetailPage") return { view: "itemdetail", key: item.seasonKey }
-        if (item.objectName === "movieDetailPage" || item.objectName === "showDetailPage" || item.objectName === "episodeDetailPage")
-            return { view: "itemdetail", key: detailKey() }
-        if (item.objectName === "personDetailPage") return { view: "persondetail", person: currentPerson }
-        if (item.objectName === "searchPage") return { view: "search", key: item.searchQuery }
-        if (item.objectName === "settingsPage") return { view: "settings" }
-        return { view: "home" }
-    }
-
     function isHomeSelected() {
         return stackView.currentItem && stackView.currentItem.objectName === "homePage"
     }
@@ -230,114 +198,115 @@ ApplicationWindow {
 
     function goHome() {
         if (playerOverlay.visible) playerOverlay.close()
-        navigationHistory = []
-        updateHistoryDepth()
-        stackView.replace(null, homePage, {}, StackView.Immediate)
+        stackView.clear(StackView.Immediate)
+        stackView.push(homePage, {}, StackView.Immediate)
     }
 
     function goBack() {
-        if (navigationHistory.length === 0)
+        var item = stackView.currentItem
+        if (item && item.handleBack && item.handleBack())
+            return
+        if (stackView.depth <= 1)
             return
         if (playerOverlay.visible) playerOverlay.close()
-        var entry = navigationHistory.pop()
-        updateHistoryDepth()
-        replaceFromHistory(entry)
+        stackView.pop(StackView.Immediate)
+        resumeCurrentPageData()
     }
 
-    function replaceFromHistory(entry) {
-        if (entry.view === "sectiondetail") {
-            appState.browseSection(entry.key)
-            stackView.replace(null, sectionDetailPage, { sectionKey: entry.key }, StackView.Immediate)
-        } else if (entry.view === "hubdetail") {
-            appState.selectHub(entry.key)
-            currentExplicitHub = null
-            stackView.replace(null, hubDetailPage, { hubIndex: entry.key }, StackView.Immediate)
-        } else if (entry.view === "combinedhub") {
-            currentExplicitHub = entry.hub || null
-            stackView.replace(null, hubDetailPage, { explicitHubData: currentExplicitHub }, StackView.Immediate)
-        } else if (entry.view === "itemdetail") {
-            stackView.replace(null, detailRouterPage, { ratingKey: entry.key }, StackView.Immediate)
-        } else if (entry.view === "persondetail") {
-            currentPerson = entry.person || {}
-            stackView.replace(null, personDetailPage, {}, StackView.Immediate)
-        } else if (entry.view === "search") {
-            appState.performSearch(entry.key)
-            stackView.replace(null, searchPage, { searchQuery: entry.key }, StackView.Immediate)
-        } else if (entry.view === "settings") {
+    function resumeCurrentPageData() {
+        var item = stackView.currentItem
+        if (!item)
+            return
+
+        if (item.objectName === "sectionDetailPage"
+                || item.objectName === "hubDetailPage"
+                || item.objectName === "searchPage") {
+            return
+        } else if (item.objectName === "detailRouterPage" && item.ratingKey) {
+            appState.showItemDetail(item.ratingKey)
+        } else if ((item.objectName === "movieDetailPage"
+                || item.objectName === "episodeDetailPage"
+                || item.objectName === "trackDetailPage"
+                || item.objectName === "photoDetailPage") && item.ratingKey) {
+            appState.showItemDetail(item.ratingKey)
+        } else if (item.objectName === "showDetailPage" && item.ratingKey) {
+            appState.showItemDetail(item.ratingKey)
+            item.loadShowChildren()
+        } else if (item.objectName === "seasonDetailPage") {
+            item.loadSeason()
+        } else if (item.objectName === "albumDetailPage") {
+            item.loadAlbum()
+        } else if (item.objectName === "collectionDetailPage") {
+            item.loadCollection()
+        } else if (item.objectName === "playlistDetailPage") {
+            item.loadPlaylist()
+        } else if (item.objectName === "personDetailPage") {
+            appState.showPersonDetail(item.person || {})
+        } else if (item.objectName === "settingsPage") {
             appState.fetchServers()
-            stackView.replace(null, settingsPage, {}, StackView.Immediate)
-        } else {
-            stackView.replace(null, homePage, {}, StackView.Immediate)
         }
     }
 
     function navigateTo(view, key) {
         if (view === "persondetail") {
-            currentPerson = key || {}
-            navigationHistory.push(currentHistoryEntry())
-            updateHistoryDepth()
-            stackView.replace(null, personDetailPage, {}, StackView.Immediate)
+            stackView.push(personDetailPage, { person: key || {} }, StackView.Immediate)
             return
         }
 
-        navigationHistory.push(currentHistoryEntry())
-        updateHistoryDepth()
-
         if (view === "settings") {
             appState.fetchServers()
-            stackView.replace(null, settingsPage, {}, StackView.Immediate)
+            stackView.push(settingsPage, {}, StackView.Immediate)
         } else if (view === "sectiondetail") {
             appState.browseSection(key)
-            stackView.replace(null, sectionDetailPage, { sectionKey: key }, StackView.Immediate)
+            stackView.clear(StackView.Immediate)
+            stackView.push(sectionDetailPage, { sectionKey: key }, StackView.Immediate)
         } else if (view === "hubdetail") {
             appState.selectHub(key)
-            currentExplicitHub = null
-            stackView.replace(null, hubDetailPage, { hubIndex: key }, StackView.Immediate)
+            stackView.push(hubDetailPage, { hubIndex: key }, StackView.Immediate)
         } else if (view === "itemdetail") {
-            stackView.replace(null, detailRouterPage, { ratingKey: key }, StackView.Immediate)
+            stackView.push(detailRouterPage, { ratingKey: key }, StackView.Immediate)
         } else if (view === "search") {
             appState.performSearch(key)
-            stackView.replace(null, searchPage, { searchQuery: key }, StackView.Immediate)
+            stackView.push(searchPage, { searchQuery: key }, StackView.Immediate)
         }
     }
 
     function showCombinedHub(hub) {
-        navigationHistory.push(currentHistoryEntry())
-        updateHistoryDepth()
-        currentExplicitHub = hub || null
-        stackView.replace(null, hubDetailPage, { explicitHubData: currentExplicitHub }, StackView.Immediate)
+        stackView.push(hubDetailPage, { explicitHubData: hub || null }, StackView.Immediate)
     }
 
     function replaceDetailPage(itemKind, itemSubtype, key) {
+        var routerPage = stackView.currentItem
         if (itemKind === "playable" && itemSubtype === "movie") {
-            stackView.replace(null, movieDetailPage, {}, StackView.Immediate)
+            stackView.replace(routerPage, movieDetailPage, { ratingKey: key }, StackView.Immediate)
         } else if (itemKind === "playable" && itemSubtype === "episode") {
-            stackView.replace(null, episodeDetailPage, {}, StackView.Immediate)
+            stackView.replace(routerPage, episodeDetailPage, { ratingKey: key }, StackView.Immediate)
         } else if (itemKind === "playable" && itemSubtype === "track") {
-            stackView.replace(null, trackDetailPage, {}, StackView.Immediate)
+            stackView.replace(routerPage, trackDetailPage, { ratingKey: key }, StackView.Immediate)
         } else if (itemKind === "playable" && itemSubtype === "clip") {
-            stackView.replace(null, movieDetailPage, {}, StackView.Immediate)
+            stackView.replace(routerPage, movieDetailPage, { ratingKey: key }, StackView.Immediate)
         } else if (itemKind === "collection" && itemSubtype === "show") {
-            stackView.replace(null, showDetailPage, {}, StackView.Immediate)
+            stackView.replace(routerPage, showDetailPage, { ratingKey: key }, StackView.Immediate)
         } else if (itemKind === "collection" && itemSubtype === "season") {
-            stackView.replace(null, seasonDetailPage, { seasonKey: key }, StackView.Immediate)
+            stackView.replace(routerPage, seasonDetailPage, { seasonKey: key }, StackView.Immediate)
         } else if (itemKind === "collection" && itemSubtype === "album") {
-            stackView.replace(null, albumDetailPage, { albumKey: key }, StackView.Immediate)
+            stackView.replace(routerPage, albumDetailPage, { albumKey: key }, StackView.Immediate)
         } else if (itemKind === "collection" && itemSubtype === "collection") {
-            stackView.replace(null, collectionDetailPage, { collectionKey: key }, StackView.Immediate)
+            stackView.replace(routerPage, collectionDetailPage, { collectionKey: key }, StackView.Immediate)
         } else if (itemKind === "person") {
+            var person = {}
             try {
-                currentPerson = JSON.parse(appState.itemDetailJson)
+                person = JSON.parse(appState.itemDetailJson)
             } catch (e) {
-                currentPerson = { title: key, rating_key: key, item_subtype: itemSubtype }
+                person = { title: key, rating_key: key, item_subtype: itemSubtype }
             }
-            stackView.replace(null, personDetailPage, {}, StackView.Immediate)
+            stackView.replace(routerPage, personDetailPage, { person: person }, StackView.Immediate)
         } else if (itemKind === "photo") {
-            stackView.replace(null, photoDetailPage, {}, StackView.Immediate)
+            stackView.replace(routerPage, photoDetailPage, { ratingKey: key }, StackView.Immediate)
         } else if (itemKind === "playlist") {
-            stackView.replace(null, playlistDetailPage, { playlistKey: key }, StackView.Immediate)
+            stackView.replace(routerPage, playlistDetailPage, { playlistKey: key }, StackView.Immediate)
         } else {
-            stackView.replace(null, unknownDetailPage, {}, StackView.Immediate)
+            stackView.replace(routerPage, unknownDetailPage, {}, StackView.Immediate)
         }
     }
 
@@ -732,6 +701,8 @@ ApplicationWindow {
                     id: stackView
                     anchors.fill: parent
                     initialItem: homePage
+                    onDepthChanged: historyDepth = Math.max(0, depth - 1)
+                    Component.onCompleted: historyDepth = Math.max(0, depth - 1)
                 }
             }
         }
@@ -787,7 +758,6 @@ ApplicationWindow {
         HubDetailPage {
             appState: appWindow.stateContext
             helpers: appWindow
-            explicitHubData: appWindow.currentExplicitHub
             onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
         }
     }
@@ -844,7 +814,6 @@ ApplicationWindow {
         id: personDetailPage
         PersonDetailPage {
             appState: appWindow.stateContext
-            person: appWindow.currentPerson
             helpers: appWindow
             onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
         }

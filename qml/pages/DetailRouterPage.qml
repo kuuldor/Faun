@@ -19,8 +19,13 @@ Item {
             appState.showItemDetail(ratingKey)
     }
 
+    onRatingKeyChanged: {
+        if (ratingKey)
+            appState.showItemDetail(ratingKey)
+    }
+
     onDetailChanged: {
-        if (detail && detail.rating_key)
+        if (detail && detail.rating_key && detail.rating_key.toString() === ratingKey.toString())
             routeResolved(detail.item_kind || "unknown", detail.item_subtype || detail.media_type || "unknown", detail.rating_key)
     }
 
