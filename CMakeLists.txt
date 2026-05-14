@@ -49,7 +49,12 @@ qt_add_qml_module(faun-app
         qml/pages/SectionDetailPage.qml
         qml/pages/SettingsPage.qml
         qml/pages/ShowDetailPage.qml
-)
+        qml/pages/TrackDetailPage.qml
+        qml/pages/AlbumDetailPage.qml
+        qml/pages/CollectionDetailPage.qml
+        qml/pages/PhotoDetailPage.qml
+        qml/pages/PlaylistDetailPage.qml
+    )
 
 target_link_libraries(faun-app PRIVATE
     Qt6::Quick

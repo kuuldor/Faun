@@ -412,6 +412,24 @@ void AppContext::showPersonDetail(const QVariantMap &person) {
         if (pos >= 0)
             personId = filter.mid(pos + 1);
     }
+    if (personId.isEmpty()) {
+        const QString key = person.value("key").toString();
+        if (!key.isEmpty()) {
+            const int eq = key.indexOf('=');
+            if (eq >= 0) {
+                personId = key.mid(eq + 1);
+            } else {
+                const int lastSlash = key.lastIndexOf('/');
+                if (lastSlash >= 0) {
+                    const QString last = key.mid(lastSlash + 1);
+                    bool ok = false;
+                    last.toInt(&ok);
+                    if (ok)
+                        personId = last;
+                }
+            }
+        }
+    }
     if (personId.isEmpty())
         return;
 
@@ -423,11 +441,19 @@ void AppContext::showPersonDetail(const QVariantMap &person) {
         }
     });
 
-    m_client->fetchPersonMedia(m_nam, m_serverUrl, m_authToken, personId, [this](bool ok, const QString &, const QJsonArray &media) {
-        if (ok) {
-            setPersonMediaJson(QString::fromUtf8(QJsonDocument(media).toJson(QJsonDocument::Compact)));
-        }
-    });
+    const QString mediaKey = person.value("key").toString();
+    if (!mediaKey.isEmpty() && (mediaKey.startsWith('/') || mediaKey.startsWith("http"))) {
+        m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, mediaKey, [this](bool ok, const QString &, const QJsonArray &items) {
+            if (ok)
+                setPersonMediaJson(QString::fromUtf8(QJsonDocument(items).toJson(QJsonDocument::Compact)));
+        });
+    } else {
+        m_client->fetchPersonMedia(m_nam, m_serverUrl, m_authToken, personId, [this](bool ok, const QString &, const QJsonArray &media) {
+            if (ok) {
+                setPersonMediaJson(QString::fromUtf8(QJsonDocument(media).toJson(QJsonDocument::Compact)));
+            }
+        });
+    }
 }
 
 QString AppContext::childrenDataJson(const QString &key) const {

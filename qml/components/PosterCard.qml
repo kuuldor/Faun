@@ -16,6 +16,7 @@ Item {
     property bool showParentTitle: false
     property string subtitle: ""
     signal activated(var key)
+    signal personSelected(var person)
 
     function parentDisplayTitle() {
         if (!showParentTitle || !itemData)
@@ -42,6 +43,48 @@ Item {
         if (!itemData) return false
         var t = itemData.media_type || itemData.item_subtype || ""
         return t === "track" || t === "album"
+    }
+
+    function isPersonItem() {
+        if (!itemData) return false
+        if (itemData.tagKey || itemData.id)
+            return true
+        var t = itemData.media_type || itemData.item_subtype || ""
+        return t === "actor" || t === "director" || t === "artist" || t === "writer" || t === "producer" || t === "role"
+    }
+
+    function personObject() {
+        if (!itemData) return {}
+        var subtype = itemData.media_type || itemData.item_subtype || ""
+        if (subtype === "tag" && root.subtitle)
+            subtype = root.subtitle
+        var p = {
+            item_kind: "person",
+            item_subtype: subtype,
+            title: itemData.title || itemData.tag || "",
+            thumb: itemData.thumb || ""
+        }
+        if (itemData.id) p.id = itemData.id
+        if (itemData.tagKey) p.tagKey = itemData.tagKey
+        if (itemData.key) {
+            p.key = itemData.key
+            if (!p.tagKey) {
+                var idx = itemData.key.indexOf("=")
+                if (idx >= 0)
+                    p.tagKey = itemData.key.substring(idx + 1)
+            }
+        }
+        if (!p.tagKey && itemData.id) p.tagKey = itemData.id
+        return p
+    }
+
+    function handleClick() {
+        if (!itemData) return
+        if (itemData.rating_key && itemData.rating_key !== "0") {
+            root.activated(itemData.rating_key)
+        } else if (isPersonItem()) {
+            root.personSelected(personObject())
+        }
     }
 
     function firstLineTitle() {
@@ -101,12 +144,12 @@ Item {
             Text { anchors.centerIn: parent; text: "▶"; color: "#1d1406"; font.pixelSize: root.helpers ? root.helpers.sp(18) : 18 }
         }
 
-        HoverHandler { id: hoverHandler }
+         HoverHandler { id: hoverHandler }
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: if (root.itemData.rating_key) root.activated(root.itemData.rating_key)
+            onClicked: root.handleClick()
         }
     }
 
@@ -162,6 +205,6 @@ Item {
         }
 
         HoverHandler { id: titleHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: if (root.itemData.rating_key) root.activated(root.itemData.rating_key) }
+        TapHandler { onTapped: root.handleClick() }
     }
 }

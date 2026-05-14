@@ -835,12 +835,13 @@ QtObject {
     }
 
     function activateLibraryItem(item, key) {
-        if (item && (item.item_kind === "person" || isByImageShortcut(currentShortcut()))) {
-            selectPersonFilter(item)
+        if (key && key !== "0") {
+            root.navigateTo("itemdetail", key)
             return
         }
-        if (key && key !== "0")
-            root.navigateTo("itemdetail", key)
+        if (item && (item.item_kind === "person" || isByImageShortcut(currentShortcut()))) {
+            selectPersonFilter(item)
+        }
     }
 
     function selectCategory(category) {

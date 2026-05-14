@@ -313,10 +313,18 @@ ApplicationWindow {
             stackView.replace(null, movieDetailPage, {}, StackView.Immediate)
         } else if (itemKind === "playable" && itemSubtype === "episode") {
             stackView.replace(null, episodeDetailPage, {}, StackView.Immediate)
+        } else if (itemKind === "playable" && itemSubtype === "track") {
+            stackView.replace(null, trackDetailPage, {}, StackView.Immediate)
+        } else if (itemKind === "playable" && itemSubtype === "clip") {
+            stackView.replace(null, movieDetailPage, {}, StackView.Immediate)
         } else if (itemKind === "collection" && itemSubtype === "show") {
             stackView.replace(null, showDetailPage, {}, StackView.Immediate)
         } else if (itemKind === "collection" && itemSubtype === "season") {
             stackView.replace(null, seasonDetailPage, { seasonKey: key }, StackView.Immediate)
+        } else if (itemKind === "collection" && itemSubtype === "album") {
+            stackView.replace(null, albumDetailPage, { albumKey: key }, StackView.Immediate)
+        } else if (itemKind === "collection" && itemSubtype === "collection") {
+            stackView.replace(null, collectionDetailPage, { collectionKey: key }, StackView.Immediate)
         } else if (itemKind === "person") {
             try {
                 currentPerson = JSON.parse(appState.itemDetailJson)
@@ -324,6 +332,10 @@ ApplicationWindow {
                 currentPerson = { title: key, rating_key: key, item_subtype: itemSubtype }
             }
             stackView.replace(null, personDetailPage, {}, StackView.Immediate)
+        } else if (itemKind === "photo") {
+            stackView.replace(null, photoDetailPage, {}, StackView.Immediate)
+        } else if (itemKind === "playlist") {
+            stackView.replace(null, playlistDetailPage, { playlistKey: key }, StackView.Immediate)
         } else {
             stackView.replace(null, unknownDetailPage, {}, StackView.Immediate)
         }
@@ -865,6 +877,56 @@ ApplicationWindow {
         id: searchPage
         SearchPage {
             objectName: "searchPage"
+            appState: appWindow.stateContext
+            helpers: appWindow
+            onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
+        }
+    }
+
+    Component {
+        id: trackDetailPage
+        TrackDetailPage {
+            objectName: "trackDetailPage"
+            appState: appWindow.stateContext
+            helpers: appWindow
+            onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
+            onPersonSelected: function(person) { appWindow.navigateTo("persondetail", person) }
+        }
+    }
+
+    Component {
+        id: albumDetailPage
+        AlbumDetailPage {
+            objectName: "albumDetailPage"
+            appState: appWindow.stateContext
+            helpers: appWindow
+            onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
+        }
+    }
+
+    Component {
+        id: collectionDetailPage
+        CollectionDetailPage {
+            objectName: "collectionDetailPage"
+            appState: appWindow.stateContext
+            helpers: appWindow
+            onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
+        }
+    }
+
+    Component {
+        id: photoDetailPage
+        PhotoDetailPage {
+            objectName: "photoDetailPage"
+            appState: appWindow.stateContext
+            helpers: appWindow
+        }
+    }
+
+    Component {
+        id: playlistDetailPage
+        PlaylistDetailPage {
+            objectName: "playlistDetailPage"
             appState: appWindow.stateContext
             helpers: appWindow
             onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }

@@ -55,6 +55,9 @@ public:
     QString ratingKey;
     QString title;
     QString tag;
+    QString id;
+    QString tagKey;
+    QString key;
     QString summary;
     int year = 0;
     qint64 durationMs = 0;
@@ -75,6 +78,9 @@ public:
         obj["title"] = title;
         obj["summary"] = summary;
         if (!tag.isEmpty()) obj["tag"] = tag;
+        if (!id.isEmpty()) obj["id"] = id;
+        if (!tagKey.isEmpty()) obj["tagKey"] = tagKey;
+        if (!key.isEmpty()) obj["key"] = key;
         if (year) obj["year"] = year;
         if (durationMs) obj["duration_ms"] = durationMs;
         if (!thumb.isEmpty()) obj["thumb"] = thumb;
@@ -94,6 +100,9 @@ public:
         MediaItem item;
         item.ratingKey = obj["ratingKey"].toString("0");
         item.tag = obj["tag"].toString();
+        item.id = obj["id"].toString();
+        item.tagKey = obj["tagKey"].toString();
+        item.key = obj["key"].toString();
         item.title = obj["title"].toString();
         if (item.title.isEmpty())
             item.title = item.tag.isEmpty() ? QStringLiteral("Untitled") : item.tag;

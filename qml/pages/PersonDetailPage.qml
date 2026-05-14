@@ -30,7 +30,11 @@ Item {
     }
 
     function displayRole() {
-        return detail.profession || detail.Profession || person.role || detail.type || person.item_subtype || ""
+        var role = detail.profession || detail.Profession || person.role || detail.type || detail.item_subtype || ""
+        if (role && role !== "tag") return role
+        role = person.item_subtype || ""
+        if (role && role !== "tag") return role
+        return ""
     }
 
     function displayThumb() {

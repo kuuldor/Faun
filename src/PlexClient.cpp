@@ -263,12 +263,16 @@ QJsonObject PlexClient::normalizeMediaObject(const QJsonObject &obj) {
 
     const QString subtype = item.mediaType.isEmpty() ? obj["type"].toString() : item.mediaType;
     QString kind = "unknown";
-    if (subtype == "movie" || subtype == "episode" || subtype == "track") {
+    if (subtype == "movie" || subtype == "episode" || subtype == "track" || subtype == "clip") {
         kind = "playable";
-    } else if (subtype == "show" || subtype == "season" || subtype == "album") {
+    } else if (subtype == "show" || subtype == "season" || subtype == "album" || subtype == "collection") {
         kind = "collection";
     } else if (subtype == "artist" || subtype == "person" || subtype == "role" || subtype == "director") {
         kind = "person";
+    } else if (subtype == "photo") {
+        kind = "photo";
+    } else if (subtype == "playlist") {
+        kind = "playlist";
     }
 
     normalized["item_kind"] = kind;
