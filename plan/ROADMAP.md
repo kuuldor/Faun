@@ -54,7 +54,7 @@
 
 ### Item detail page
 - [x] Typed detail routing replaces the earlier single shared detail page
-- [x] Normalized item taxonomy: playable, collection, person
+- [x] Normalized item taxonomy: playable, collection, person, photo, playlist
 - [x] Backdrop art background with gradient overlay
 - [x] Poster + metadata (title, year, duration, rating, genre pills)
 - [x] Director info
@@ -71,6 +71,8 @@
 - [x] Artist pages use metadata + children endpoints for biography and albums
 - [x] Person/artist pages show portrait, role/type, available facts, related media/albums
 - [x] Long biography text is constrained with `More >` / `Less <`
+- [x] Person search results navigate to person detail via `tagKey` and `key` field
+- [x] Related media for search-result persons fetched from search `key` URL
 - [~] Rich Plex Web actor biography fields are not available from documented PMS person endpoints; Plex cloud metadata fetch currently requires unavailable auth
 
 ### TV show navigation
@@ -85,6 +87,19 @@
 - [x] `AppContext::browseChildren` with per-key cache
 - [x] Three-level hierarchy: Show → Season → Episode navigation
 
+### Music detail pages
+- [x] Track detail page: artist link, album link, Play button, Cast & Crew, Media Info
+- [x] Album detail page: album art, artist link, track listing with media info tags, ▶ Play button to queue entire album
+- [x] Album track rows: compact layout with codec/channels pills aligned right
+- [x] Clicking a track plays the album starting from that track
+- [x] Track and album poster card title order: item name first, artist second
+
+### Other detail pages
+- [x] Clip detail — routed to MovieDetailPage (same metadata structure)
+- [x] Collection detail page: poster, metadata, child items grid
+- [x] Photo detail page: full-size image, title, year, metadata
+- [x] Playlist detail page: title, item count, child items grid
+
 ### Poster cards
 - [x] Plex image proxy (`plexImageUrl` + `posterUrl` helpers)
 - [x] QML artwork network disk cache for Plex transcode images
@@ -94,6 +109,10 @@
 - [x] Rounded corners via `clip: true`
 - [x] Clickable item titles with hover underline (all 3 poster card variants)
 - [x] Home TV episode cards show show name plus smaller dimmer episode title
+- [x] `personSelected` signal for actor/director/artist navigation from search
+- [x] Music item title order: track/album name first, artist second
+- [x] `subtitle` property to override auto-computed metadata line
+- [x] Invalid rating_key ("0") guard prevents broken detail routing
 
 ### Navigation
 - [x] History-aware replace-based navigation (no push animation)
@@ -141,7 +160,9 @@
 
 ## Phase 4: Polish & cross-platform
 
-- [ ] Search functionality (results as you type)
+- [x] Search functionality (Enter to search, hub-style results by type)
+- [x] Search page with history navigation (back button restores results)
+- [x] Person search results navigate to person detail page
 - [x] Library filters (All, Unwatched, Genre, sort options)
 - [ ] Watched/unwatched status indicators
 - [ ] Mark as watched / unwatched via Plex API

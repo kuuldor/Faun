@@ -1,5 +1,7 @@
 # Unsupported Item Types — Implementation Plan
 
+**Status: Implemented** — All 10 steps completed. Remaining: search person navigation (implemented separately).
+
 ## Overview
 
 Several Plex media types result in "Unsupported item" when clicked from search results, library sections, or poster cards. This plan covers implementing detail pages and routing for all currently unsupported types.

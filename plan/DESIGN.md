@@ -21,16 +21,17 @@ Faun is a cross-platform Plex Media Player built with C++, Qt6, and libmpv. The 
 Faun/
   src/
     main.cpp                Application entry point
-    AppContext.h/.cpp        QObject — QML-visible state (auth, hubs, servers)
+    AppContext.h/.cpp        QObject — QML-visible state (auth, hubs, servers, search)
     PlexClient.h/.cpp        HTTP client (QNetworkAccessManager wrappers)
     Models.h                 Shared data structures
-    VideoSurface.h/.cpp      QQuickFramebufferObject video surface (stub)
+    VideoSurface.h/.cpp      QQuickFramebufferObject video surface
   qml/
     Main.qml                 Application shell, navigation, shared helpers
     components/              Reusable poster/detail/metadata controls
     pages/                   StackView pages and typed detail pages
   CMakeLists.txt
-  doc/openapi.json          Local Plex Media Server OpenAPI reference
+  doc/openapi.json           Local Plex Media Server OpenAPI reference
+  plan/                      Design, roadmap, and planning documents
 ```
 
 ## Component Responsibilities
@@ -47,7 +48,9 @@ Faun/
   - `hubDataJson`, `heroItemJson`, `serversJson`, `sectionsJson`
   - `currentHubJson`, `sectionDetailJson`, `sectionHubsJson`, `sectionCategoriesJson`, `sectionFilterOptionsJson`, `sectionContentsJson`, `itemDetailJson`, `childrenJson`
   - `personDetailJson`, `personMediaJson`
+  - `searchResultsJson` — populated by `performSearch()`, array of HubInfo hubs
   - `uiScale` — persisted UI scaling factor for fonts and key dimensions
+  - `playbackStreamUrl`, `playbackItemJson`, `playQueueJson`, `playQueueIndex`, `hasPreviousQueueItem`, `hasNextQueueItem`
 - QML-invokable methods:
   - `trySavedAuth()` — auto-login with saved token
   - `startDeviceLogin()`, `pollDeviceLogin()` — PIN-based auth
@@ -56,7 +59,10 @@ Faun/
   - `selectHub(int)`, `browseSection(key)`, `showItemDetail(key)` — navigation data
   - `browseChildren(key)` — fetch children (seasons/episodes)
   - `showPersonDetail(person)` — fetch local PMS person/artist detail and related media
+  - `performSearch(query)` — fetch `/hubs/search?query=...` and populate `searchResultsJson`
   - `sectionDataJson(key)`, `childrenDataJson(key)` — cached lookups
+  - `preparePlayback(key)`, `playQueuePrevious()`, `playQueueNext()`, `playQueueAt(index)`, `clearPlayQueue()`
+  - `reportTimeline(state, timeMs, durationMs)` — POST to `/:/timeline`
 - Owns a `QNetworkAccessManager` for HTTP requests
 - Token, server URL, server name, and UI scale persisted via `QSettings`
 - Section content cached per key in `m_sectionCache`
@@ -64,17 +70,19 @@ Faun/
 
 ### `PlexClient`
 - Stateless HTTP helper wrapping `QNetworkAccessManager`
-- Methods: `requestPin()`, `checkPin()`, `fetchResources()`, `fetchHubs()`, `fetchLibrarySections()`, `fetchSectionContents()`, `fetchItemDetails()`, `fetchChildren()`, `fetchPersonDetails()`, `fetchPersonMedia()`
+- Methods: `requestPin()`, `checkPin()`, `fetchResources()`, `fetchHubs()`, `fetchSearch()`, `fetchLibrarySections()`, `fetchSectionContents()`, `fetchSectionContentsByKey()`, `fetchItemDetails()`, `fetchChildren()`, `fetchPersonDetails()`, `fetchPersonMedia()`
 - All calls are async — results delivered via `std::function` callbacks
 - Handles Plex-specific headers (`X-Plex-Token`, `X-Plex-Client-Identifier`, etc.)
+- `fetchSearch()` hits `GET /hubs/search?query=...&limit=6`, returns `QVector<HubInfo>` grouped by type
 
 ### `Models.h`
 - C++ structs with `Q_GADGET` for QML integration:
   - `MediaServer` — name, uri, machineIdentifier
   - `HubInfo` — title, hubType, size, items[]
-  - `MediaItem` — ratingKey, title, summary, year, durationMs, thumb, art, grandparentThumb, mediaType, season/episode info
+  - `MediaItem` — ratingKey, title, tag, id, tagKey, key, summary, year, durationMs, thumb, art, grandparentThumb, mediaType, season/episode info
   - `PlayQueueEntry`, `PlaybackState`, `TimelineState`
 - Each struct has `toJson()` / `fromJson()` for serialization
+- `MediaItem` includes `id`, `tagKey`, and `key` fields for person identification from search results
 
 ### Normalized media taxonomy
 
@@ -82,13 +90,15 @@ Plex's raw `type` is preserved as `media_type`, and Faun also emits a stable app
 
 | Field | Values | Purpose |
 |-------|--------|---------|
-| `item_kind` | `playable`, `collection`, `person`, `unknown` | Selects the broad detail-page family |
-| `item_subtype` | `movie`, `episode`, `show`, `season`, future `track`, `album`, `artist` | Selects the concrete page within the family |
+| `item_kind` | `playable`, `collection`, `person`, `photo`, `playlist`, `unknown` | Selects the broad detail-page family |
+| `item_subtype` | `movie`, `episode`, `show`, `season`, `track`, `album`, `artist`, `clip`, `collection`, `photo`, `playlist` | Selects the concrete page within the family |
 
 Current mappings:
-- `movie`, `episode`, future `track` → `playable`
-- `show`, `season`, future `album` → `collection`
-- future `artist` and cast/crew/person-like entries → `person`
+- `movie`, `episode`, `track`, `clip` → `playable`
+- `show`, `season`, `album`, `collection` → `collection`
+- `artist`, `person`, `role`, `director` → `person`
+- `photo` → `photo`
+- `playlist` → `playlist`
 
 All QML pages use normalized snake_case fields such as `rating_key`, `duration_ms`, and `parent_rating_key`. Rich Plex fields such as `Media`, `Role`, `Director`, and `Genre` are preserved for detail rendering.
 
@@ -135,15 +145,21 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 | Page | Navigation | Content |
 |------|-----------|---------|
 | Home | Root (`replace`) | Hero banner + hub rails |
+| Search | Replace + history | Search query, hub-style results by type with poster cards |
 | Section Detail | Replace + history | Recommended, Library, and Categories tabs for a library section |
 | Hub Detail | Replace + history | Grid of items in a hub |
 | Detail Router | Replace + history | Fetches metadata and routes by `item_kind` / `item_subtype` |
 | Movie Detail | Internal replace | Playable movie metadata, Cast & Crew, Media Info, Related |
 | Show Detail | Internal replace | Collection metadata and seasons rail |
+| Season Detail | Replace + history | Season poster, episode count, episode list with grid/list toggle |
 | Episode Detail | Internal replace | Playable episode metadata and parent links |
-| Person Detail | Replace + history | Local PMS person/artist profile, biography when available, related media/albums |
+| Track Detail | Internal replace | Playable track metadata, artist/album links, Play button, Media Info |
+| Album Detail | Replace + history | Album art, track listing with media info pills, Play button |
+| Person Detail | Replace + history | Local PMS person/artist profile, biography, related media |
+| Collection Detail | Replace + history | Plex collection poster, metadata, child items grid |
+| Photo Detail | Replace + history | Full-size image, title, metadata |
+| Playlist Detail | Replace + history | Playlist title, item count, child items grid |
 | Settings | Replace + history | UI scale, server list, manual URL, token, re-auth |
-| Season Detail | Replace + history | Season poster, episode count, episode list with thumbnails |
 
 ### QML Modularization
 
@@ -153,10 +169,11 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 - passes `appState` and helpers explicitly into page components
 
 Reusable controls live in `qml/components/`:
-- `PosterCard.qml`
-- `DetailHeader.qml`
-- `CastCrewRail.qml`
-- `MediaInfoTags.qml`
+- `PosterCard.qml` — poster card with hover effects, dual-title support, person detection, `personSelected` signal
+- `DetailHeader.qml` — poster + metadata header with play/watched buttons
+- `CastCrewRail.qml` — horizontal cast/crew avatar rail
+- `MediaInfoTags.qml` — video/audio codec tag pills
+- `PlayerOverlay.qml` — full-window playback overlay with seek, queue, volume
 
 Section-specific controls live in `qml/components/section/`:
 - `SectionState.qml` owns section metadata parsing, active tab/filter/type/sort state, content key construction, and quick-index buckets.
@@ -168,7 +185,12 @@ Section-specific controls live in `qml/components/section/`:
 
 `CastCrewRail` preserves Plex person identifiers (`id`, `tagKey`, and `filter`) when creating person entries. Avatars are circular; photos use `Qt5Compat.GraphicalEffects.OpacityMask`, and missing photos fall back to first/last initials.
 
-StackView pages live in `qml/pages/`, including `DetailRouterPage.qml` and the typed detail pages.
+StackView pages live in `qml/pages/`:
+- `DetailRouterPage.qml`, `HomePage.qml`, `HubDetailPage.qml`, `SearchPage.qml`
+- `MovieDetailPage.qml`, `ShowDetailPage.qml`, `SeasonDetailPage.qml`, `EpisodeDetailPage.qml`
+- `TrackDetailPage.qml`, `AlbumDetailPage.qml`
+- `PersonDetailPage.qml`, `CollectionDetailPage.qml`, `PhotoDetailPage.qml`, `PlaylistDetailPage.qml`
+- `SettingsPage.qml`
 
 ### UI Scale
 
@@ -343,6 +365,7 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 | `childrenJson` | JSON array — children (seasons/episodes) fetched via browseChildren |
 | `personDetailJson` | JSON object — local PMS person/artist detail |
 | `personMediaJson` | JSON array — local PMS person media or artist children |
+| `searchResultsJson` | JSON array of HubInfo objects — results from `performSearch()` |
 | `playbackStreamUrl` | Stream URL for the current play queue item, extracted from item's Part key + auth token |
 | `playbackItemJson` | JSON object — current play queue item metadata for now-playing display |
 | `playQueueJson` | JSON array — normalized playable items in the active queue |
@@ -366,6 +389,7 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 | `showItemDetail(key)` | Fetch full item metadata |
 | `browseChildren(key)` | Fetch children (seasons or episodes) |
 | `showPersonDetail(person)` | Fetch person/artist detail plus related media |
+| `performSearch(query)` | Search via `/hubs/search?query=...`, populate `searchResultsJson` |
 | `sectionDataJson(key)` | Return cached section data |
 | `childrenDataJson(key)` | Return cached children data |
 | `preparePlayback(key)` | Build a play queue for the item, select the requested item, and load the current queue item |
@@ -475,6 +499,32 @@ Artist item click
 
 Plex Web-style rich actor biographies are not currently available through the documented PMS `/library/people/{personId}` response. The local OpenAPI spec notes that `tagKey` can be used with plex.tv services, but direct Plex cloud metadata fetches returned authentication errors with the current token flow, so Faun currently avoids that endpoint and uses local PMS data only.
 
+### Search
+
+```
+Toolbar Search Bar Enter key
+  → AppContext::performSearch(query)
+    → PlexClient::fetchSearch()        ──→ PMS /hubs/search?query=...&limit=6
+  ← searchResultsJson (array of HubInfo)
+
+SearchPage renders hubs with poster cards
+  → Person results route via personSelected → PersonDetailPage
+  → Non-person results route via activated → DetailRouterPage
+```
+
+### Person from Search Results
+
+```
+Search result poster card click (person-type)
+  → PosterCard.personSelected(personObject)
+    → personObject constructs from itemData: tagKey, id, key, title, thumb
+  → SearchPage → navigateTo("persondetail", person)
+  → AppContext::showPersonDetail(person)
+    → fetchPersonDetails:  PMS /library/people/{tagKey}       ──→ personDetailJson
+    → fetchSectionContentsByKey: person.key URL                 ──→ personMediaJson (related media)
+  ← PersonDetailPage renders portrait, facts, biography, media rail
+```
+
 ## QML Image Proxy
 
 Plex artwork requires transcode URLs with auth tokens:
@@ -496,10 +546,11 @@ Auth token, server URL, server name, and UI scale are saved to `QSettings` on ch
 
 Uses a `StackView` with history-managed replacement (no push animation for all pages):
 
-- `navigationHistory` stores `{view, key}` pairs
+- `navigationHistory` stores `{view, key}` pairs (views: `home`, `sectiondetail`, `hubdetail`, `itemdetail`, `persondetail`, `search`, `settings`)
 - `historyDepth` (reactive `int`) drives back button state (dim when no history)
 - `goBack()` pops from history, re-fetches data from cache, replaces page instantly
 - `goHome()` clears history, replaces to home
+- Search view preserved in back history — back button restores search results
 - All pages use `replace()` with `StackView.Immediate` — StackView depth stays at 1
 
 ## Threading Model (mpv + Qt)
