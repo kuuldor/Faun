@@ -82,7 +82,7 @@ Item {
                         visible: sectionState.activeTab === "recommended"
                         helpers: root.helpers
                         hubs: sectionState.visibleHubs
-                        onItemActivated: function(key) { root.navigateTo("itemdetail", key) }
+                        onItemActivated: function(item, key, queueItems) { sectionState.activateLibraryItem(item, key, queueItems) }
                     }
 
                     SectionCategoriesView {

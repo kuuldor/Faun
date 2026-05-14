@@ -80,8 +80,16 @@ Item {
 
     function handleClick() {
         if (!itemData) return
-        if (itemData.rating_key && itemData.rating_key !== "0") {
-            root.activated(itemData.rating_key)
+        var ratingKey = (itemData.rating_key || itemData.ratingKey || "").toString()
+        if ((ratingKey.length === 0 || ratingKey === "0") && itemData.key) {
+            var match = itemData.key.toString().match(/\/library\/metadata\/([0-9]+)/)
+            if (match && match.length > 1)
+                ratingKey = match[1]
+        }
+        if (ratingKey.length > 0 && ratingKey !== "0") {
+            root.activated(ratingKey)
+        } else if (itemData.key) {
+            root.activated("")
         } else if (isPersonItem()) {
             root.personSelected(personObject())
         }

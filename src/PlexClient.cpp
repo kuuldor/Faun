@@ -265,7 +265,7 @@ QJsonObject PlexClient::normalizeMediaObject(const QJsonObject &obj) {
     QString kind = "unknown";
     if (subtype == "movie" || subtype == "episode" || subtype == "track" || subtype == "clip") {
         kind = "playable";
-    } else if (subtype == "show" || subtype == "season" || subtype == "album" || subtype == "collection") {
+    } else if (subtype == "show" || subtype == "season" || subtype == "album" || subtype == "photoalbum" || subtype == "collection") {
         kind = "collection";
     } else if (subtype == "artist" || subtype == "person" || subtype == "role" || subtype == "director") {
         kind = "person";

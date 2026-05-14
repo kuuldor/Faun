@@ -15,6 +15,7 @@ QtObject {
     property string pendingFilterTitle: ""
     property string pendingFilterKey: ""
     property string pendingFilterName: ""
+    property bool typeSelectedExplicitly: false
     property var folderHistory: []
     property var typeCapabilityCache: ({})
     property string sectionTitle: sectionDetail.title1 || sectionDetail.title || sectionDetail.librarySectionTitle || "Library"
@@ -90,6 +91,7 @@ QtObject {
         pendingFilterTitle = ""
         pendingFilterKey = ""
         pendingFilterName = ""
+        typeSelectedExplicitly = false
         folderHistory = []
         typeCapabilityCache = ({})
     }
@@ -258,6 +260,7 @@ QtObject {
     function typePivots() {
         var result = []
         var seen = {}
+        var seenPhotoTypes = {}
 
         function capabilityCount(pivot) {
             if (!pivot)
@@ -283,9 +286,18 @@ QtObject {
         function addPivot(pivot) {
             if (!pivot || !isMediaTypePivot(pivot))
                 return
+            if (isPhotoSection())
+                pivot = normalizedPhotoPivot(pivot)
             var key = pivot.key || ""
             if (key.length === 0)
                 return
+            if (isPhotoSection()) {
+                var photoType = mediaTypeNumber(pivot)
+                if ((photoType === "13" || photoType === "14") && seenPhotoTypes[photoType])
+                    return
+                if (photoType === "13" || photoType === "14")
+                    seenPhotoTypes[photoType] = true
+            }
             if (seen[key] !== undefined) {
                 var index = seen[key]
                 var existing = result[index]
@@ -322,7 +334,65 @@ QtObject {
             if (folderDir.key === "folder")
                 addPivot({ key: folderDir.key, title: "Folder", type: "folder" })
         }
+
+        if (isPhotoSection()) {
+            if (!seenPhotoTypes["13"])
+                addPivot({ key: "/library/sections/" + sectionKey + "/all?type=13", title: "Photos", type: "13" })
+            if (!seenPhotoTypes["14"])
+                addPivot({ key: "/library/sections/" + sectionKey + "/all?type=14", title: "Albums", type: "14" })
+        }
         return result
+    }
+
+    function normalizedPhotoPivot(pivot) {
+        var normalized = {}
+        for (var field in pivot)
+            normalized[field] = pivot[field]
+
+        var photoType = mediaTypeNumber(normalized)
+        if (photoType === "13" || photoType === "14") {
+            normalized.type = photoType
+            if (photoType === "13") {
+                normalized.key = "/__faun/photo-flat/" + sectionKey
+                normalized.title = "Photos"
+            } else {
+                normalized.key = baseSectionAllKey()
+                if (!normalized.title || normalized.title.toString().toLowerCase() === "photos")
+                    normalized.title = "Albums"
+            }
+        }
+        return normalized
+    }
+
+    function mediaTypeNumber(pivot) {
+        if (!pivot)
+            return ""
+        var typeValue = (pivot.type || "").toString()
+        if (typeValue.length > 0 && typeValue.match(/^[0-9]+$/))
+            return typeValue
+        var normalizedType = typeValue.toLowerCase()
+        if (normalizedType === "photo")
+            return "13"
+        if (normalizedType === "photoalbum")
+            return "14"
+
+        var key = (pivot.key || "").toString()
+        var match = key.match(/[?&]type=([^&]+)/)
+        if (match && match.length > 1)
+            return decodeURIComponent(match[1])
+
+        var title = (pivot.title || pivot.prompt || "").toString().toLowerCase()
+        if (title === "photo" || title === "photos")
+            return "13"
+        if (title === "album" || title === "albums" || title === "photo album" || title === "photo albums")
+            return "14"
+        return ""
+    }
+
+    function isPhotoSection() {
+        var sectionType = (sectionDetail.type || sectionDetail.librarySectionType || sectionDetail.viewGroup || "").toString().toLowerCase()
+        var title = (sectionDetail.title || sectionDetail.title1 || sectionDetail.librarySectionTitle || "").toString().toLowerCase()
+        return sectionType.indexOf("photo") >= 0 || title.indexOf("photo") >= 0
     }
 
     function capabilityCacheKey(typeChoice) {
@@ -373,7 +443,7 @@ QtObject {
             return true
         if (pivot.Filter || pivot.Sort)
             return true
-        if (typeValue === "1" || typeValue === "2" || typeValue === "3" || typeValue === "4" || typeValue === "8" || typeValue === "9" || typeValue === "10")
+        if (typeValue === "1" || typeValue === "2" || typeValue === "3" || typeValue === "4" || typeValue === "8" || typeValue === "9" || typeValue === "10" || typeValue === "13" || typeValue === "14")
             return true
         return title === "movies"
             || title === "movie"
@@ -383,6 +453,9 @@ QtObject {
             || title === "episodes"
             || title === "artists"
             || title === "albums"
+            || title === "photo albums"
+            || title === "photos"
+            || title === "photo"
             || title === "tracks"
     }
 
@@ -414,6 +487,12 @@ QtObject {
         } else if (sectionType === "track") {
             typeNumber = "10"
             title = "Tracks"
+        } else if (sectionType === "photo") {
+            typeNumber = "13"
+            title = "Photos"
+        } else if (sectionType === "photoalbum") {
+            typeNumber = "14"
+            title = "Albums"
         }
 
         if (typeNumber.length === 0)
@@ -438,6 +517,10 @@ QtObject {
         if (normalized === "artist" || normalized === "artists")
             return "Artists"
         if (normalized === "album" || normalized === "albums")
+            return "Albums"
+        if (normalized === "photo" || normalized === "photos")
+            return "Photos"
+        if (normalized === "photoalbum" || normalized === "photo albums")
             return "Albums"
         if (normalized === "track" || normalized === "tracks")
             return "Tracks"
@@ -521,8 +604,33 @@ QtObject {
         var typeList = typeChoices || []
         if (!selectedShortcutKey && shortcutList.length > 0)
             selectedShortcutKey = shortcutList[0].key || "all"
-        if (!selectedTypeKey && typeList.length > 0)
-            selectedTypeKey = typeList[0].key || ""
+        if (selectedTypeKey) {
+            var selectedTypeExists = false
+            for (var t = 0; t < typeList.length; t++) {
+                if (typeList[t].key === selectedTypeKey) {
+                    selectedTypeExists = true
+                    break
+                }
+            }
+            if (!selectedTypeExists) {
+                selectedTypeKey = ""
+                typeSelectedExplicitly = false
+            }
+        }
+        if (!typeSelectedExplicitly && isPhotoSection() && activeCategoryKey.length === 0 && selectedTypeKey.indexOf("/__faun/photo-flat/") === 0)
+            selectedTypeKey = ""
+        if (!selectedTypeKey && typeList.length > 0) {
+            if (isPhotoSection()) {
+                for (var p = 0; p < typeList.length; p++) {
+                    if (mediaTypeNumber(typeList[p]) === "14") {
+                        selectedTypeKey = typeList[p].key || ""
+                        break
+                    }
+                }
+            }
+            if (!selectedTypeKey)
+                selectedTypeKey = typeList[0].key || ""
+        }
         if (!selectedSortKey) {
             var choices = allSortChoices()
             for (var i = 0; i < choices.length; i++) {
@@ -745,6 +853,7 @@ QtObject {
 
     function selectType(key) {
         selectedTypeKey = key || ""
+        typeSelectedExplicitly = true
         selectedSortKey = ""
         selectedShortcutKey = "all"
         activeCategoryKey = ""
@@ -834,14 +943,33 @@ QtObject {
         refreshLibraryContent()
     }
 
-    function activateLibraryItem(item, key) {
+    function activateLibraryItem(item, key, queueItems) {
         if (key && key !== "0") {
-            root.navigateTo("itemdetail", key)
+            if (isPhotoItem(item)) {
+                appState.preparePlaybackFromItems(key, queueItems || [])
+                return
+            }
+            root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} })
+            return
+        }
+        if (item && item.key && isPhotoSection()) {
+            activeCategoryKey = item.key
+            activeCategoryTitle = item.title || item.tag || "Album"
+            selectedShortcutKey = "all"
+            folderHistory = []
+            refreshLibraryContent()
             return
         }
         if (item && (item.item_kind === "person" || isByImageShortcut(currentShortcut()))) {
             selectPersonFilter(item)
         }
+    }
+
+    function isPhotoItem(item) {
+        if (!item)
+            return false
+        var subtype = (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase()
+        return subtype === "photo"
     }
 
     function selectCategory(category) {

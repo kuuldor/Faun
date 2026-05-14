@@ -8,6 +8,7 @@ Item {
     property var appState
     property var helpers
     property string ratingKey: ""
+    property var sourceItem: ({})
     property var detail: {
         try { return JSON.parse(appState.itemDetailJson) } catch (e) { return null }
     }

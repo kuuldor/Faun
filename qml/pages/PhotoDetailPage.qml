@@ -9,12 +9,26 @@ Item {
     property var appState
     property var helpers
     property string ratingKey: ""
+    property var sourceItem: ({})
     property var detail: {
         try { return JSON.parse(appState.itemDetailJson) } catch (e) { return null }
     }
+    property var displayItem: detail && detail.title ? detail : sourceItem
 
     function scrollByPage(direction) {
         pageFlick.scrollByPage(direction)
+    }
+
+    function photoImageSource() {
+        if (!displayItem || !helpers)
+            return ""
+        var path = displayItem.art || displayItem.thumb || ""
+        if (path.length === 0 && displayItem.Media && displayItem.Media.length > 0) {
+            var media = displayItem.Media[0]
+            if (media.Part && media.Part.length > 0)
+                path = media.Part[0].key || ""
+        }
+        return path.length > 0 ? helpers.plexImageUrl(path, 1920, 1080) : ""
     }
 
     Flickable {
@@ -52,26 +66,32 @@ Item {
             spacing: 20
 
             Text {
-                text: root.detail ? root.detail.title || "" : "Loading..."
+                text: root.displayItem ? root.displayItem.title || "" : "Loading..."
                 color: "#eef2f7"
                 font.pixelSize: root.helpers ? root.helpers.sp(28) : 28
                 font.weight: Font.DemiBold
             }
 
-            Image {
+            Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(
-                    implicitHeight,
-                    root.helpers ? root.helpers.dp(600) : 600
-                )
-                source: root.detail && root.helpers ? root.helpers.plexImageUrl(root.detail.thumb || root.detail.art, 1920, 1080) : ""
-                fillMode: Image.PreserveAspectFit
-                visible: source.length > 0
+                Layout.preferredHeight: Math.min(pageFlick.height - (root.helpers ? root.helpers.dp(140) : 140), root.helpers ? root.helpers.dp(720) : 720)
+                color: "#090d13"
+                border.color: "#1c2633"
+                border.width: 1
+                clip: true
+
+                Image {
+                    anchors.fill: parent
+                    anchors.margins: root.helpers ? root.helpers.dp(10) : 10
+                    source: root.photoImageSource()
+                    fillMode: Image.PreserveAspectFit
+                    visible: source.length > 0
+                }
             }
 
             Text {
-                visible: root.detail && root.detail.summary && root.detail.summary.length > 0
-                text: root.detail ? root.detail.summary : ""
+                visible: root.displayItem && root.displayItem.summary && root.displayItem.summary.length > 0
+                text: root.displayItem ? root.displayItem.summary : ""
                 color: "#8b9bb5"
                 font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
                 wrapMode: Text.WordWrap
@@ -81,16 +101,16 @@ Item {
 
             Text {
                 text: {
-                    if (!root.detail) return ""
+                    if (!root.displayItem) return ""
                     var parts = []
-                    if (root.detail.year)
-                        parts.push(root.detail.year + "")
-                    if (root.detail.media_type)
-                        parts.push(root.detail.media_type)
-                    if (root.detail.contentRating)
-                        parts.push(root.detail.contentRating)
-                    if (root.detail.rating && root.detail.rating > 0)
-                        parts.push("★ " + root.detail.rating.toFixed(1))
+                    if (root.displayItem.year)
+                        parts.push(root.displayItem.year + "")
+                    if (root.displayItem.media_type)
+                        parts.push(root.displayItem.media_type)
+                    if (root.displayItem.contentRating)
+                        parts.push(root.displayItem.contentRating)
+                    if (root.displayItem.rating && root.displayItem.rating > 0)
+                        parts.push("★ " + root.displayItem.rating.toFixed(1))
                     return parts.join("  •  ")
                 }
                 color: "#7f8fa3"

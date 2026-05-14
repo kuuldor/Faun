@@ -264,7 +264,13 @@ ApplicationWindow {
             appState.selectHub(key)
             stackView.push(hubDetailPage, { hubIndex: key }, StackView.Immediate)
         } else if (view === "itemdetail") {
-            stackView.push(detailRouterPage, { ratingKey: key }, StackView.Immediate)
+            var detailKey = key
+            var sourceItem = {}
+            if (key && typeof key === "object") {
+                sourceItem = key.sourceItem || key.item || {}
+                detailKey = key.ratingKey || key.rating_key || (sourceItem ? sourceItem.rating_key || sourceItem.ratingKey : "")
+            }
+            stackView.push(detailRouterPage, { ratingKey: detailKey || "", sourceItem: sourceItem }, StackView.Immediate)
         } else if (view === "search") {
             appState.performSearch(key)
             stackView.push(searchPage, { searchQuery: key }, StackView.Immediate)
@@ -277,6 +283,7 @@ ApplicationWindow {
 
     function replaceDetailPage(itemKind, itemSubtype, key) {
         var routerPage = stackView.currentItem
+        var sourceItem = routerPage && routerPage.sourceItem ? routerPage.sourceItem : {}
         if (itemKind === "playable" && itemSubtype === "movie") {
             stackView.replace(routerPage, movieDetailPage, { ratingKey: key }, StackView.Immediate)
         } else if (itemKind === "playable" && itemSubtype === "episode") {
@@ -290,9 +297,18 @@ ApplicationWindow {
         } else if (itemKind === "collection" && itemSubtype === "season") {
             stackView.replace(routerPage, seasonDetailPage, { seasonKey: key }, StackView.Immediate)
         } else if (itemKind === "collection" && itemSubtype === "album") {
-            stackView.replace(routerPage, albumDetailPage, { albumKey: key }, StackView.Immediate)
+            if (currentDetailIsPhotoAlbum(sourceItem))
+                stackView.replace(routerPage, collectionDetailPage, { collectionKey: key, sourceItem: sourceItem }, StackView.Immediate)
+            else
+                stackView.replace(routerPage, albumDetailPage, { albumKey: key }, StackView.Immediate)
+        } else if (itemKind === "collection" && itemSubtype === "photoalbum") {
+            stackView.replace(routerPage, collectionDetailPage, { collectionKey: key, sourceItem: sourceItem }, StackView.Immediate)
         } else if (itemKind === "collection" && itemSubtype === "collection") {
-            stackView.replace(routerPage, collectionDetailPage, { collectionKey: key }, StackView.Immediate)
+            stackView.replace(routerPage, collectionDetailPage, { collectionKey: key, sourceItem: sourceItem }, StackView.Immediate)
+        } else if (sourceItemIsPhotoAlbum(sourceItem)) {
+            stackView.replace(routerPage, collectionDetailPage, { collectionKey: key, sourceItem: sourceItem }, StackView.Immediate)
+        } else if (sourceItemIsPhoto(sourceItem)) {
+            stackView.replace(routerPage, photoDetailPage, { ratingKey: key, sourceItem: sourceItem }, StackView.Immediate)
         } else if (itemKind === "person") {
             var person = {}
             try {
@@ -302,11 +318,49 @@ ApplicationWindow {
             }
             stackView.replace(routerPage, personDetailPage, { person: person }, StackView.Immediate)
         } else if (itemKind === "photo") {
-            stackView.replace(routerPage, photoDetailPage, { ratingKey: key }, StackView.Immediate)
+            stackView.replace(routerPage, photoDetailPage, { ratingKey: key, sourceItem: sourceItem }, StackView.Immediate)
         } else if (itemKind === "playlist") {
             stackView.replace(routerPage, playlistDetailPage, { playlistKey: key }, StackView.Immediate)
         } else {
             stackView.replace(routerPage, unknownDetailPage, {}, StackView.Immediate)
+        }
+    }
+
+    function currentDetailIsPhotoAlbum(sourceItem) {
+        try {
+            var detail = JSON.parse(appState.itemDetailJson)
+            var subtype = (detail.item_subtype || detail.media_type || detail.type || "").toString().toLowerCase()
+            var sectionType = (detail.librarySectionType || detail.library_section_type || detail.viewGroup || detail.view_group || "").toString().toLowerCase()
+            var sectionTitle = (detail.librarySectionTitle || detail.library_section_title || "").toString().toLowerCase()
+            return sourceItemIsPhotoAlbum(sourceItem) || subtype === "photoalbum" || (subtype === "album" && (sectionType.indexOf("photo") >= 0 || sectionTitle.indexOf("photo") >= 0 || currentSectionIsPhotoLibrary()))
+        } catch (e) {
+            return sourceItemIsPhotoAlbum(sourceItem)
+        }
+    }
+
+    function sourceItemSubtype(item) {
+        if (!item)
+            return ""
+        return (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase()
+    }
+
+    function sourceItemIsPhotoAlbum(item) {
+        var subtype = sourceItemSubtype(item)
+        return subtype === "photoalbum" || (subtype === "album" && currentSectionIsPhotoLibrary())
+    }
+
+    function sourceItemIsPhoto(item) {
+        return sourceItemSubtype(item) === "photo"
+    }
+
+    function currentSectionIsPhotoLibrary() {
+        try {
+            var section = JSON.parse(appState.sectionDetailJson)
+            var sectionType = (section.type || section.librarySectionType || section.viewGroup || "").toString().toLowerCase()
+            var sectionTitle = (section.title || section.title1 || section.librarySectionTitle || "").toString().toLowerCase()
+            return sectionType.indexOf("photo") >= 0 || sectionTitle.indexOf("photo") >= 0
+        } catch (e) {
+            return false
         }
     }
 

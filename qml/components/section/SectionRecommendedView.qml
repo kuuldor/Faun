@@ -9,7 +9,7 @@ ColumnLayout {
     property var helpers
     property var hubs: []
 
-    signal itemActivated(var key)
+    signal itemActivated(var item, var key, var queueItems)
 
     Layout.fillWidth: true
     spacing: 28
@@ -18,11 +18,14 @@ ColumnLayout {
         model: root.hubs
 
         delegate: ColumnLayout {
+            id: hubDelegate
+            property var hubData: modelData
+
             Layout.fillWidth: true
             spacing: 14
 
             Text {
-                text: modelData.title || ""
+                text: hubDelegate.hubData.title || ""
                 color: "#eef2f7"
                 font.pixelSize: root.helpers ? root.helpers.sp(20) : 20
                 font.weight: Font.DemiBold
@@ -40,13 +43,13 @@ ColumnLayout {
                     spacing: 16
 
                     Repeater {
-                        model: modelData.items || []
+                        model: hubDelegate.hubData.items || []
 
                         delegate: PosterCard {
                             itemData: modelData
                             helpers: root.helpers
                             showParentTitle: true
-                            onActivated: function(key) { root.itemActivated(key) }
+                            onActivated: function(key) { root.itemActivated(modelData, key, hubDelegate.hubData.items || []) }
                         }
                     }
                 }

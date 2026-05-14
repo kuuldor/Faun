@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QSet>
+#include <QVariant>
 #include <QtQml/qqmlregistration.h>
 #include <QVariantMap>
 
@@ -120,6 +121,7 @@ public:
     Q_INVOKABLE void connectDiscoveredServer(const QString &serverUrl, const QString &serverName);
     Q_INVOKABLE void selectHub(int hubIndex);
     Q_INVOKABLE void preparePlayback(const QString &ratingKey);
+    Q_INVOKABLE void preparePlaybackFromItems(const QString &ratingKey, const QVariant &items);
     Q_INVOKABLE void playQueuePrevious();
     Q_INVOKABLE void playQueueNext();
     Q_INVOKABLE void playQueueAt(int index);

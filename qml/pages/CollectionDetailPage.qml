@@ -10,9 +10,11 @@ Item {
     property var appState
     property var helpers
     property string collectionKey: ""
+    property var sourceItem: ({})
     property var detail: {
         try { return JSON.parse(appState.itemDetailJson) } catch (e) { return null }
     }
+    property var displayItem: detail && detail.title ? detail : sourceItem
     property var childItems: {
         try { return JSON.parse(appState.childrenJson) } catch (e) { return [] }
     }
@@ -31,6 +33,57 @@ Item {
             appState.showItemDetail(collectionKey)
             appState.browseChildren(collectionKey)
         }
+    }
+
+    function isPhotoCollection() {
+        if (!displayItem)
+            return false
+        var subtype = (displayItem.item_subtype || displayItem.media_type || displayItem.type || "").toString().toLowerCase()
+        var sectionType = (displayItem.librarySectionType || displayItem.library_section_type || displayItem.viewGroup || displayItem.view_group || "").toString().toLowerCase()
+        var sectionTitle = (displayItem.librarySectionTitle || displayItem.library_section_title || "").toString().toLowerCase()
+        return subtype === "photoalbum" || (subtype === "album" && (sectionType.indexOf("photo") >= 0 || sectionTitle.indexOf("photo") >= 0))
+    }
+
+    function collectionImageSource() {
+        if (!displayItem || !helpers)
+            return ""
+        var image = displayItem.thumb || displayItem.art || ""
+        if (image.length === 0)
+            return ""
+        return helpers.plexImageUrl(image, isPhotoCollection() ? 640 : 400, isPhotoCollection() ? 360 : 600)
+    }
+
+    function childCardHeight(item) {
+        var subtype = item ? (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase() : ""
+        if (subtype === "photo" || subtype === "photoalbum" || isPhotoCollection())
+            return 140
+        return 210
+    }
+
+    function activateChild(item, key) {
+        if (key && key !== "0") {
+            if (isPhotoItem(item)) {
+                appState.preparePlaybackFromItems(key, childItems)
+                return
+            }
+            root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} })
+            return
+        }
+        var ratingKey = item ? (item.rating_key || item.ratingKey || "").toString() : ""
+        if (ratingKey.length > 0 && ratingKey !== "0") {
+            if (isPhotoItem(item)) {
+                appState.preparePlaybackFromItems(ratingKey, childItems)
+                return
+            }
+            root.navigateTo("itemdetail", { ratingKey: ratingKey, sourceItem: item || {} })
+        }
+    }
+
+    function isPhotoItem(item) {
+        if (!item)
+            return false
+        var subtype = (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase()
+        return subtype === "photo"
     }
 
     Flickable {
@@ -68,14 +121,14 @@ Item {
             spacing: 20
 
             Text {
-                text: root.detail ? root.detail.title || "" : "Loading..."
+                text: root.displayItem ? root.displayItem.title || "" : "Loading..."
                 color: "#eef2f7"
                 font.pixelSize: root.helpers ? root.helpers.sp(28) : 28
                 font.weight: Font.DemiBold
             }
 
             RowLayout {
-                visible: root.detail != null
+                visible: root.displayItem != null && !root.isPhotoCollection()
                 spacing: 24
                 Layout.fillWidth: true
                 Rectangle {
@@ -88,7 +141,7 @@ Item {
                     clip: true
                     Image {
                         anchors.fill: parent
-                        source: root.detail && root.helpers ? root.helpers.posterUrl(root.detail) : ""
+                        source: root.collectionImageSource()
                         fillMode: Image.PreserveAspectCrop
                     }
                 }
@@ -96,18 +149,18 @@ Item {
                     spacing: 8
                     Text {
                         text: {
-                            if (!root.detail) return ""
+                            if (!root.displayItem) return ""
                             var parts = []
                             if (root.childItems.length > 0)
                                 parts.push(root.childItems.length + " items")
-                            else if (root.detail.leafCount > 0)
-                                parts.push(root.detail.leafCount + " items")
-                            if (root.detail.year)
-                                parts.push(root.detail.year + "")
-                            if (root.detail.contentRating)
-                                parts.push(root.detail.contentRating)
-                            if (root.detail.rating && root.detail.rating > 0)
-                                parts.push("★ " + root.detail.rating.toFixed(1))
+                            else if (root.displayItem.leafCount > 0)
+                                parts.push(root.displayItem.leafCount + " items")
+                            if (root.displayItem.year)
+                                parts.push(root.displayItem.year + "")
+                            if (root.displayItem.contentRating)
+                                parts.push(root.displayItem.contentRating)
+                            if (root.displayItem.rating && root.displayItem.rating > 0)
+                                parts.push("★ " + root.displayItem.rating.toFixed(1))
                             return parts.join("  •  ")
                         }
                         color: "#9fb0c4"
@@ -116,9 +169,9 @@ Item {
                     Flow {
                         Layout.fillWidth: true
                         spacing: 8
-                        visible: root.detail && root.detail.Genre && root.detail.Genre.length > 0
+                        visible: root.displayItem && root.displayItem.Genre && root.displayItem.Genre.length > 0
                         Repeater {
-                            model: root.detail ? (root.detail.Genre || []) : []
+                            model: root.displayItem ? (root.displayItem.Genre || []) : []
                             delegate: Rectangle {
                                 width: genreText.implicitWidth + (root.helpers ? root.helpers.dp(20) : 20)
                                 height: root.helpers ? root.helpers.dp(28) : 28
@@ -137,8 +190,8 @@ Item {
                         }
                     }
                     Text {
-                        visible: root.detail && root.detail.summary && root.detail.summary.length > 0
-                        text: root.detail ? root.detail.summary : ""
+                        visible: root.displayItem && root.displayItem.summary && root.displayItem.summary.length > 0
+                        text: root.displayItem ? root.displayItem.summary : ""
                         color: "#8b9bb5"
                         font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
                         wrapMode: Text.WordWrap
@@ -160,7 +213,7 @@ Item {
 
             Text {
                 visible: root.childItems.length > 0
-                text: "Items"
+                text: root.isPhotoCollection() ? "Photos" : "Items"
                 color: "#eef2f7"
                 font.pixelSize: root.helpers ? root.helpers.sp(22) : 22
                 font.weight: Font.DemiBold
@@ -180,11 +233,11 @@ Item {
                 delegate: PosterCard {
                     width: root.helpers ? root.helpers.dp(140) : 140
                     baseCardWidth: 140
-                    baseCardHeight: 210
+                    baseCardHeight: root.childCardHeight(modelData)
                     baseTitleHeight: 40
                     itemData: modelData
                     helpers: root.helpers
-                    onActivated: function(key) { root.navigateTo("itemdetail", key) }
+                    onActivated: function(key) { root.activateChild(modelData, key) }
                 }
             }
 
