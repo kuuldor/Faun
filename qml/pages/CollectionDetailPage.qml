@@ -41,7 +41,13 @@ Item {
         var subtype = (displayItem.item_subtype || displayItem.media_type || displayItem.type || "").toString().toLowerCase()
         var sectionType = (displayItem.librarySectionType || displayItem.library_section_type || displayItem.viewGroup || displayItem.view_group || "").toString().toLowerCase()
         var sectionTitle = (displayItem.librarySectionTitle || displayItem.library_section_title || "").toString().toLowerCase()
-        return subtype === "photoalbum" || (subtype === "album" && (sectionType.indexOf("photo") >= 0 || sectionTitle.indexOf("photo") >= 0))
+        if (subtype === "photoalbum" || (subtype === "album" && (sectionType.indexOf("photo") >= 0 || sectionTitle.indexOf("photo") >= 0)))
+            return true
+        if (subtype === "photo") {
+            var key = (displayItem.key || "").toString()
+            return key.indexOf("/children") >= 0
+        }
+        return false
     }
 
     function collectionImageSource() {
@@ -63,7 +69,7 @@ Item {
     function activateChild(item, key) {
         if (key && key !== "0") {
             if (isPhotoItem(item)) {
-                appState.preparePlaybackFromItems(key, childItems)
+                appState.preparePlaybackFromItems(key, JSON.stringify(childItems))
                 return
             }
             root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} })
@@ -151,10 +157,11 @@ Item {
                         text: {
                             if (!root.displayItem) return ""
                             var parts = []
+                            var label = root.isPhotoCollection() ? "photos" : "items"
                             if (root.childItems.length > 0)
-                                parts.push(root.childItems.length + " items")
+                                parts.push(root.childItems.length + " " + label)
                             else if (root.displayItem.leafCount > 0)
-                                parts.push(root.displayItem.leafCount + " items")
+                                parts.push(root.displayItem.leafCount + " " + label)
                             if (root.displayItem.year)
                                 parts.push(root.displayItem.year + "")
                             if (root.displayItem.contentRating)
@@ -204,6 +211,13 @@ Item {
                 }
             }
 
+            Text {
+                visible: root.isPhotoCollection() && root.childItems.length > 0
+                text: root.childItems.length + " photos"
+                color: "#9fb0c4"
+                font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
+            }
+
             Rectangle {
                 visible: root.childItems.length > 0
                 Layout.fillWidth: true
@@ -212,8 +226,8 @@ Item {
             }
 
             Text {
-                visible: root.childItems.length > 0
-                text: root.isPhotoCollection() ? "Photos" : "Items"
+                visible: root.childItems.length > 0 && !root.isPhotoCollection()
+                text: "Items"
                 color: "#eef2f7"
                 font.pixelSize: root.helpers ? root.helpers.sp(22) : 22
                 font.weight: Font.DemiBold

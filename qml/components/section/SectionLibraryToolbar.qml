@@ -114,7 +114,7 @@ RowLayout {
 
     ToolButton {
         visible: root.state.typeChoices.length > 0
-        text: root.state.mediaTypeTitle(root.state.activeType) + " ▾"
+        text: root.state.mediaTypeTitle(root.state.displayType()) + " ▾"
         font.family: "Arial"
         font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
         font.weight: Font.DemiBold

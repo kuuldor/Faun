@@ -766,7 +766,9 @@ void AppContext::preparePlayback(const QString &ratingKey) {
                     }
                 }
 
-                if (selectedIndex < 0) {
+    qDebug() << "preparePlaybackFromItems: queue:" << queue.size() << "selectedIndex:" << selectedIndex;
+
+    if (selectedIndex < 0) {
                     queue = QJsonArray{item};
                     selectedIndex = 0;
                 }
@@ -780,8 +782,14 @@ void AppContext::preparePlayback(const QString &ratingKey) {
 }
 
 void AppContext::preparePlaybackFromItems(const QString &ratingKey, const QVariant &items) {
-    const QJsonArray candidates = QJsonValue::fromVariant(items).toArray();
+    QJsonArray candidates;
+    if (items.typeId() == QMetaType::QString) {
+        candidates = QJsonDocument::fromJson(items.toString().toUtf8()).array();
+    } else {
+        candidates = QJsonValue::fromVariant(items).toArray();
+    }
     if (ratingKey.isEmpty() || candidates.isEmpty()) {
+        qDebug() << "preparePlaybackFromItems: empty, falling back to preparePlayback";
         preparePlayback(ratingKey);
         return;
     }
@@ -799,10 +807,12 @@ void AppContext::preparePlaybackFromItems(const QString &ratingKey, const QVaria
     }
 
     if (selectedIndex < 0) {
+        qDebug() << "preparePlaybackFromItems: selectedIndex -1, falling back";
         preparePlayback(ratingKey);
         return;
     }
 
+    qDebug() << "preparePlaybackFromItems: setting queue and playing";
     ++m_playbackRequestSerial;
     setPlaybackStreamUrl("");
     setQueueAndPlay(queue, selectedIndex);
@@ -838,12 +848,26 @@ void AppContext::loadQueueItem(int index) {
         setPlaybackItemJson(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact)));
 
         const QJsonArray media = item["Media"].toArray();
-        if (media.isEmpty())
+        if (media.isEmpty()) {
+            QString thumb = item["thumb"].toString();
+            if (thumb.isEmpty())
+                thumb = item["art"].toString();
+            if (!thumb.isEmpty()) {
+                QString base = m_serverUrl;
+                while (base.endsWith('/')) base.chop(1);
+                QString url = base + "/photo/:/transcode?url=" + QUrl::toPercentEncoding(thumb)
+                            + "&width=1920&height=1080"
+                            + "&X-Plex-Token=" + QUrl::toPercentEncoding(m_authToken);
+                setPlaybackStreamUrl(url);
+            }
             return;
+        }
 
         const QJsonArray parts = media.first().toObject()["Part"].toArray();
-        if (parts.isEmpty())
+        if (parts.isEmpty()) {
+            qDebug() << "loadQueueItem: no Parts";
             return;
+        }
 
         const QString partKey = parts.first().toObject()["key"].toString();
         const QString streamUrl = streamUrlForPartKey(partKey);

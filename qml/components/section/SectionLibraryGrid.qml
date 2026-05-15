@@ -127,9 +127,10 @@ Item {
     }
 
     function isFolderView() {
-        if (!state || !state.activeType)
+        if (!state)
             return false
-        return state.activeType.key === "folder" || state.activeType.type === "folder"
+        var type = state.displayType()
+        return type && (type.key === "folder" || type.type === "folder")
     }
 
     function folderTitle(item) {

@@ -346,11 +346,21 @@ ApplicationWindow {
 
     function sourceItemIsPhotoAlbum(item) {
         var subtype = sourceItemSubtype(item)
-        return subtype === "photoalbum" || (subtype === "album" && currentSectionIsPhotoLibrary())
+        if (subtype === "photoalbum" || (subtype === "album" && currentSectionIsPhotoLibrary()))
+            return true
+        if (subtype === "photo" && currentSectionIsPhotoLibrary()) {
+            var key = (item.key || "").toString()
+            return key.indexOf("/children") >= 0
+        }
+        return false
     }
 
     function sourceItemIsPhoto(item) {
-        return sourceItemSubtype(item) === "photo"
+        var subtype = sourceItemSubtype(item)
+        if (subtype !== "photo")
+            return false
+        var key = (item.key || "").toString()
+        return key.indexOf("/children") < 0
     }
 
     function currentSectionIsPhotoLibrary() {

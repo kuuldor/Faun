@@ -352,14 +352,14 @@ QtObject {
         var photoType = mediaTypeNumber(normalized)
         if (photoType === "13" || photoType === "14") {
             normalized.type = photoType
-            if (photoType === "13") {
-                normalized.key = "/__faun/photo-flat/" + sectionKey
-                normalized.title = "Photos"
-            } else {
-                normalized.key = baseSectionAllKey()
-                if (!normalized.title || normalized.title.toString().toLowerCase() === "photos")
-                    normalized.title = "Albums"
-            }
+        if (photoType === "13") {
+            normalized.key = "/__faun/photo-flat/" + sectionKey
+            normalized.title = "Photos"
+        } else {
+            normalized.key = baseSectionAllKey()
+            if (!normalized.title || normalized.title.toString().toLowerCase() === "photos")
+                normalized.title = "Albums"
+        }
         }
         return normalized
     }
@@ -530,17 +530,18 @@ QtObject {
     }
 
     function isFolderView() {
-        return activeType && (activeType.key === "folder" || activeType.type === "folder")
-    }
-
-    function canNavigateFolderUp() {
-        return isFolderView() && folderHistory.length > 0
+        var type = displayType()
+        return type && (type.key === "folder" || type.type === "folder")
     }
 
     function currentFolderTitle() {
         if (activeCategoryTitle.length > 0)
             return activeCategoryTitle
-        return mediaTypeTitle(activeType)
+        return mediaTypeTitle(displayType())
+    }
+
+    function canNavigateFolderUp() {
+        return isFolderView() && folderHistory.length > 0
     }
 
     function folderContentsWithParent() {
@@ -571,7 +572,7 @@ QtObject {
     }
 
     function allFilterChoices() {
-        return capabilitiesForType(activeType).filters
+        return capabilitiesForType(displayType()).filters
     }
 
     function normalizedSortChoices(source) {
@@ -593,7 +594,7 @@ QtObject {
     }
 
     function allSortChoices() {
-        var choices = capabilitiesForType(activeType).sorts
+        var choices = capabilitiesForType(displayType()).sorts
         if (choices.length > 0)
             return choices
         return [{ title: "Title", key: "titleSort", defaultDirection: "asc", default: true }]
@@ -662,6 +663,15 @@ QtObject {
         return choices[0]
     }
 
+    function displayType() {
+        var choices = typeChoices || []
+        for (var i = 0; i < choices.length; i++) {
+            if (choices[i].key === selectedTypeKey)
+                return choices[i]
+        }
+        return choices.length > 0 ? choices[0] : null
+    }
+
     function currentShortcut() {
         var choices = shortcuts || []
         for (var i = 0; i < choices.length; i++) {
@@ -700,8 +710,13 @@ QtObject {
     }
 
     function activeTypeBaseKey() {
-        if (activeType && activeType.key)
-            return absoluteSectionKey(activeType.key)
+        var type = displayType()
+        if (type && type.key) {
+            var key = type.key || ""
+            if (key.indexOf("/__faun/photo-flat/") === 0)
+                return baseSectionAllKey()
+            return absoluteSectionKey(type.key)
+        }
         return baseSectionAllKey()
     }
 
@@ -815,14 +830,17 @@ QtObject {
         var shortcut = currentShortcut()
         var shortcutKey = shortcut ? shortcut.key || "all" : "all"
         var base = ""
-        if (shortcutKey === "all" && activeType && activeType.key)
+        if (shortcutKey === "all" && selectedTypeKey.length > 0)
+            base = absoluteSectionKey(selectedTypeKey)
+        else if (shortcutKey === "all" && activeType && activeType.key)
             base = absoluteSectionKey(activeType.key)
         else if (shortcutKey === "all")
             base = baseSectionAllKey()
         else
             base = absoluteSectionKey(shortcutKey)
 
-        return replaceQueryParam(base, "sort", sortValue(currentSort()))
+        var key = replaceQueryParam(base, "sort", sortValue(currentSort()))
+        return key
     }
 
     function refreshLibraryContent() {
@@ -946,10 +964,19 @@ QtObject {
     function activateLibraryItem(item, key, queueItems) {
         if (key && key !== "0") {
             if (isPhotoItem(item)) {
-                appState.preparePlaybackFromItems(key, queueItems || [])
+                appState.preparePlaybackFromItems(key, JSON.stringify(queueItems || []))
                 return
             }
             root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} })
+            return
+        }
+        if (isPhotoSection() && item && (item.item_kind === "collection" || item.item_kind === "playable" || isPhotoContainer(item))) {
+            var extractedKey = extractRatingKeyFromItem(item)
+            if (isPhotoItem(item)) {
+                appState.preparePlaybackFromItems(extractedKey, JSON.stringify(queueItems || []))
+            } else {
+                root.navigateTo("itemdetail", { ratingKey: extractedKey, sourceItem: item || {} })
+            }
             return
         }
         if (item && item.key && isPhotoSection()) {
@@ -965,11 +992,35 @@ QtObject {
         }
     }
 
+    function extractRatingKeyFromItem(item) {
+        if (!item)
+            return ""
+        var ratingKey = (item.rating_key || item.ratingKey || "").toString()
+        if (ratingKey.length > 0 && ratingKey !== "0")
+            return ratingKey
+        if (item.key) {
+            var match = item.key.toString().match(/\/library\/metadata\/([0-9]+)/)
+            if (match && match.length > 1)
+                return match[1]
+        }
+        return ""
+    }
+
     function isPhotoItem(item) {
         if (!item)
             return false
         var subtype = (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase()
-        return subtype === "photo"
+        return subtype === "photo" && !isPhotoContainer(item)
+    }
+
+    function isPhotoContainer(item) {
+        if (!item)
+            return false
+        var subtype = (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase()
+        if (subtype !== "photo")
+            return false
+        var key = (item.key || "").toString()
+        return key.indexOf("/children") >= 0
     }
 
     function selectCategory(category) {
@@ -995,7 +1046,7 @@ QtObject {
         var parent = history.pop()
         folderHistory = history
         activeCategoryKey = parent.key || ""
-        activeCategoryTitle = parent.title || mediaTypeTitle(activeType)
+        activeCategoryTitle = parent.title || mediaTypeTitle(displayType())
         activeTab = "library"
         refreshLibraryContent()
     }
