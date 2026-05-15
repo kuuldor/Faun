@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import com.faun.app 1.0
 import com.faun.native 1.0
 
@@ -15,6 +16,11 @@ Rectangle {
     property var appState
     property var helpers
     property bool queueDrawerOpen: false
+    property bool fullscreen: false
+    property int repeatMode: 0
+    property bool shuffleMode: false
+    property var shuffleOrder: []
+    property int shuffleIndex: 0
     property var queueItems: {
         if (!appState) return []
         try { return JSON.parse(appState.playQueueJson) } catch (e) { return [] }
@@ -28,9 +34,11 @@ Rectangle {
         height: 20
         property string icon: ""
         property string iconColor: "#c5c7cc"
+        property string iconText: ""
 
         onIconChanged: requestPaint()
         onIconColorChanged: requestPaint()
+        onIconTextChanged: requestPaint()
 
         function triangle(ctx, ax, ay, bx, by, cx, cy) {
             ctx.beginPath()
@@ -65,6 +73,9 @@ Rectangle {
                 line(ctx, 16, 8, 16, 4); line(ctx, 16, 4, 12, 4)
                 line(ctx, 4, 12, 4, 16); line(ctx, 4, 16, 8, 16)
                 line(ctx, 16, 12, 16, 16); line(ctx, 16, 16, 12, 16)
+            } else if (icon === "restore") {
+                ctx.strokeRect(4, 8, 8, 8)
+                ctx.strokeRect(8, 4, 8, 8)
             } else if (icon === "previous") {
                 ctx.fillRect(2, 4, 3, 12)
                 triangle(ctx, 17, 4, 7, 10, 17, 16)
@@ -77,7 +88,7 @@ Rectangle {
                 ctx.fillRect(5, 4, 4, 14)
                 ctx.fillRect(13, 4, 4, 14)
             } else if (icon === "stop") {
-                ctx.fillRect(6, 6, 9, 9)
+                ctx.fillRect(4, 4, 12, 12)
             } else if (icon === "replay10" || icon === "forward30") {
                 var back = icon === "replay10"
                 ctx.lineWidth = 2
@@ -132,6 +143,14 @@ Rectangle {
                 ctx.closePath(); ctx.fill()
                 line(ctx, 15, 7, 19, 13); line(ctx, 19, 7, 15, 13)
             }
+
+            if (iconText.length > 0) {
+                ctx.font = "bold 9px sans-serif"
+                ctx.fillStyle = iconColor
+                ctx.textAlign = "center"
+                ctx.textBaseline = "middle"
+                ctx.fillText(iconText, 17, 17)
+            }
         }
     }
 
@@ -151,6 +170,41 @@ Rectangle {
     function resetAutoHide() {
         controlsContainer.opacity = 1.0
         autoHideTimer.restart()
+    }
+
+    function toggleRepeat() {
+        repeatMode = (repeatMode + 1) % 3
+    }
+
+    function toggleShuffle() {
+        shuffleMode = !shuffleMode
+        if (shuffleMode) {
+            shuffleIndex = 0
+            var arr = []
+            for (var i = 0; i < queueItems.length; i++) arr.push(i)
+            for (var j = arr.length - 1; j > 0; j--) {
+                var k = Math.floor(Math.random() * (j + 1))
+                var temp = arr[j]; arr[j] = arr[k]; arr[k] = temp
+            }
+            var cur = appState.playQueueIndex
+            var curPos = arr.indexOf(cur)
+            if (curPos >= 0) { arr.splice(curPos, 1); arr.unshift(cur) }
+            shuffleOrder = arr
+        }
+    }
+
+    function shuffleNext() {
+        if (shuffleIndex + 1 < shuffleOrder.length) {
+            shuffleIndex++
+            appState.playQueueAt(shuffleOrder[shuffleIndex])
+        }
+    }
+
+    function shufflePrev() {
+        if (shuffleIndex > 0) {
+            shuffleIndex--
+            appState.playQueueAt(shuffleOrder[shuffleIndex])
+        }
     }
 
     Timer {
@@ -174,10 +228,17 @@ Rectangle {
         id: video
         anchors.fill: parent
         onPlaybackEnded: {
-            if (appState.hasNextQueueItem)
-                appState.playQueueNext()
-            else
+            if (repeatMode === 2) {
+                appState.playQueueAt(appState.playQueueIndex)
+            } else if (appState.hasNextQueueItem) {
+                if (shuffleMode) shuffleNext()
+                else appState.playQueueNext()
+            } else if (repeatMode === 1) {
+                if (shuffleMode) toggleShuffle()
+                appState.playQueueAt(0)
+            } else {
                 close()
+            }
         }
     }
 
@@ -196,7 +257,14 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         onPositionChanged: resetAutoHide()
-        onClicked: {
+        onClicked: function(mouse) {
+            if (queueDrawerOpen) {
+                var drawerX = parent.width - queueDrawer.width
+                if (mouse.x < drawerX) {
+                    queueDrawerOpen = false
+                    return
+                }
+            }
             if (video.playing) video.mpvPause(); else video.mpvPlay()
             resetAutoHide()
         }
@@ -221,6 +289,13 @@ Rectangle {
                     GradientStop { position: 1.0; color: "transparent" }
                 }
 
+                MouseArea {
+                    anchors.fill: parent
+                    z: -1
+                    hoverEnabled: true
+                    onPositionChanged: resetAutoHide()
+                }
+
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 22
@@ -241,7 +316,15 @@ Rectangle {
                     Rectangle {
                         width: 34; height: 34; radius: 17; color: topRightHover.hovered ? "#302f33" : "transparent"
                         HoverHandler { id: topRightHover }
-                        PlayerControlIcon { anchors.centerIn: parent; icon: "fullscreen"; iconColor: "#b9bcc1" }
+                        MouseArea {
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                fullscreen = !fullscreen
+                                if (helpers && typeof helpers.visibility !== "undefined")
+                                    helpers.visibility = fullscreen ? Window.FullScreen : Window.Windowed
+                            }
+                        }
+                        PlayerControlIcon { anchors.centerIn: parent; icon: fullscreen ? "restore" : "fullscreen"; iconColor: "#b9bcc1" }
                     }
                 }
             }
@@ -257,6 +340,13 @@ Rectangle {
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: "#b81b1c20" }
                     GradientStop { position: 1.0; color: "#e51b1c20" }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    z: -1
+                    hoverEnabled: true
+                    onPositionChanged: resetAutoHide()
                 }
 
                 ColumnLayout {
@@ -330,13 +420,17 @@ Rectangle {
 
                             Rectangle {
                                 width: 36; height: 36; radius: 8; color: "transparent"
-                                opacity: appState.hasPreviousQueueItem ? 1.0 : 0.35
+                                opacity: appState.hasPreviousQueueItem || shuffleMode ? 1.0 : 0.35
                                 MouseArea {
                                     anchors.fill: parent
-                                    enabled: appState.hasPreviousQueueItem
+                                    enabled: appState.hasPreviousQueueItem || shuffleMode
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: { appState.playQueuePrevious(); resetAutoHide() }
+                                    onClicked: {
+                                        if (shuffleMode) shufflePrev()
+                                        else appState.playQueuePrevious()
+                                        resetAutoHide()
+                                    }
                                 }
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "previous"; iconColor: "#f5f6f8" }
                             }
@@ -375,13 +469,17 @@ Rectangle {
                             }
                             Rectangle {
                                 width: 36; height: 36; radius: 8; color: "transparent"
-                                opacity: appState.hasNextQueueItem ? 1.0 : 0.35
+                                opacity: appState.hasNextQueueItem || shuffleMode ? 1.0 : 0.35
                                 MouseArea {
                                     anchors.fill: parent
-                                    enabled: appState.hasNextQueueItem
+                                    enabled: appState.hasNextQueueItem || shuffleMode
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: { appState.playQueueNext(); resetAutoHide() }
+                                    onClicked: {
+                                        if (shuffleMode) shuffleNext()
+                                        else appState.playQueueNext()
+                                        resetAutoHide()
+                                    }
                                 }
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "next"; iconColor: "#f5f6f8" }
                             }
@@ -401,14 +499,29 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 6
 
-                            Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
-                                PlayerControlIcon { anchors.centerIn: parent; icon: "more"; iconColor: "#aeb1b7" }
+                            Item {
+                                width: 32; height: 32
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 6
+                                    color: "transparent"
+                                    PlayerControlIcon { anchors.centerIn: parent; icon: "more"; iconColor: "#aeb1b7" }
+                                }
                             }
                             Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
-                                PlayerControlIcon { anchors.centerIn: parent; icon: "repeat"; iconColor: "#aeb1b7" }
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: toggleRepeat()
+                                }
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "repeat"; iconColor: repeatMode > 0 ? "#e5a00d" : "#aeb1b7"; iconText: repeatMode === 2 ? "1" : "" }
                             }
                             Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
-                                PlayerControlIcon { anchors.centerIn: parent; icon: "shuffle"; iconColor: "#aeb1b7" }
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: toggleShuffle()
+                                }
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "shuffle"; iconColor: shuffleMode ? "#e5a00d" : "#aeb1b7" }
                             }
                             Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "sliders"; iconColor: "#aeb1b7" }
@@ -617,12 +730,13 @@ Rectangle {
                             }
 
                             HoverHandler { id: queueItemHover }
-                            MouseArea {
+                             MouseArea {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     appState.playQueueAt(index)
+                                    queueDrawerOpen = false
                                     resetAutoHide()
                                 }
                             }
@@ -636,14 +750,33 @@ Rectangle {
     function videoInfo() {
         try {
             var item = JSON.parse(appState.playbackItemJson)
-            var info = ""
-            if (item.season_number && item.episode_number)
-                info += "S" + item.season_number + " E" + item.episode_number
-            if (item.year) {
-                if (info.length > 0) info += "  \u2022  "
-                info += item.year
+            var parts = []
+            var subtype = (item.item_subtype || item.media_type || "").toString().toLowerCase()
+
+            if (subtype === "track") {
+                if (queueItems.length > 1) {
+                    var idx = appState.playQueueIndex + 1
+                    parts.push(idx + " / " + queueItems.length)
+                }
+                var artist = item.grandparent_title || item.grandparentTitle || ""
+                var album = item.parent_title || item.parentTitle || ""
+                if (artist) parts.push(artist)
+                if (album) parts.push(album)
+            } else if (subtype === "photo") {
+                if (queueItems.length > 1) {
+                    var idx = appState.playQueueIndex + 1
+                    parts.push(idx + " / " + queueItems.length)
+                }
+            } else {
+                if (item.season_number && item.episode_number)
+                    parts.push("S" + item.season_number + " E" + item.episode_number)
+                var artist = item.grandparent_title || item.grandparentTitle || ""
+                var album = item.parent_title || item.parentTitle || ""
+                if (artist) parts.push(artist)
+                if (album) parts.push(album)
             }
-            return info
+            if (item.year) parts.push(item.year + "")
+            return parts.join("  \u2022  ")
         } catch (e) { return "" }
     }
 
