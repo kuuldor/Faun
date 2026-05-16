@@ -29,6 +29,7 @@ public:
 
     Q_INVOKABLE void mpvPlay();
     Q_INVOKABLE void mpvPause();
+    Q_INVOKABLE void mpvReplay();
     Q_INVOKABLE void mpvStop();
     Q_INVOKABLE void mpvSeek(qint64 ms);
     Q_INVOKABLE void mpvSetVolume(int vol);

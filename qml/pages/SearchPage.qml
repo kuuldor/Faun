@@ -137,6 +137,7 @@ Item {
                                     showParentTitle: true
                                     subtitle: root.personLabel(hubRow.hubData)
                                     onActivated: function(key) { root.navigateTo("itemdetail", key) }
+                                    onPlayRequested: function(key) { root.appState.preparePlayback(key) }
                                     onPersonSelected: function(person) { root.navigateTo("persondetail", person) }
                                 }
                             }

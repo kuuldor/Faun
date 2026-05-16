@@ -98,6 +98,24 @@ void VideoSurface::mpvPause() {
     }
 }
 
+void VideoSurface::mpvReplay() {
+    if (!m_mpv || m_source.isEmpty())
+        return;
+
+    const QByteArray utf8 = m_source.toString().toUtf8();
+    const char *args[] = {"loadfile", utf8.constData(), "replace", nullptr};
+    mpv_command_async(m_mpv, 0, args);
+
+    if (m_position != 0) {
+        m_position = 0;
+        emit positionChanged();
+    }
+    if (!m_playing) {
+        m_playing = true;
+        emit playingChanged();
+    }
+}
+
 void VideoSurface::mpvStop() {
     if (m_mpv) {
         const char *args[] = {"stop", nullptr};

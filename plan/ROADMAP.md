@@ -68,8 +68,9 @@
 ### Person and artist pages
 - [x] Preserve cast/crew `id`, `tagKey`, and `filter` for PMS person lookup
 - [x] Fetch PMS `/library/people/{personId}` and `/library/people/{personId}/media`
-- [x] Artist pages use metadata + children endpoints for biography and albums
-- [x] Person/artist pages show portrait, role/type, available facts, related media/albums
+- [x] Artist pages use metadata tree first, with children/leaves fallback, for biography and release shelves
+- [x] Artist pages group releases into albums, singles/EPs, and compilations when available
+- [x] Person/artist pages show portrait, role/type, available facts, related media/release shelves
 - [x] Long biography text is constrained with `More >` / `Less <`
 - [x] Person search results navigate to person detail via `tagKey` and `key` field
 - [x] Related media for search-result persons fetched from search `key` URL
@@ -93,12 +94,16 @@
 - [x] Album track rows: compact layout with codec/channels pills aligned right
 - [x] Clicking a track plays the album starting from that track
 - [x] Track and album poster card title order: item name first, artist second
+- [x] Artist cover play queues all playable artist leaves, including artists with singles/EPs or tracks but no albums
+- [x] Track artwork prefers album cover, then track thumb, then artist fallback
+- [x] Music library type dropdown includes audio playlists
 
 ### Other detail pages
 - [x] Clip detail — routed to MovieDetailPage (same metadata structure)
 - [x] Collection detail page: poster, metadata, child items grid
 - [x] Photo detail page: full-size image, title, year, metadata
-- [x] Playlist detail page: title, item count, child items grid
+- [x] Playlist detail page: title, item count, playlist-specific item endpoint, compact list rows with album art
+- [x] Photo albums flatten nested photo containers for detail display and playback queues
 
 ### Poster cards
 - [x] Plex image proxy (`plexImageUrl` + `posterUrl` helpers)
@@ -113,6 +118,8 @@
 - [x] Music item title order: track/album name first, artist second
 - [x] `subtitle` property to override auto-computed metadata line
 - [x] Invalid rating_key ("0") guard prevents broken detail routing
+- [x] Hover play button has inactive outline state and active filled state
+- [x] Poster-card play starts collection playback for shows, seasons, albums, artists, playlists, and photo albums
 
 ### Navigation
 - [x] StackView push/pop navigation with immediate transitions
@@ -143,18 +150,21 @@
 ## Phase 3: Playback UI
 
 - [x] `PlayerOverlay` — full-window overlay with Plex Web-style two-toolbar layout
-- [x] Top bar: minimize (▼), fullscreen placeholder (⛶), gradient background
-- [x] Bottom bar: seek slider, video info (title, year/SxEx, timestamp), centered previous/next + play/pause + skip buttons, right menu + vertical volume slider/mute
+- [x] Top bar: minimize-to-bottom-bar, fullscreen, gradient background
+- [x] Bottom bar: seek slider, video info (title, queue position, timestamp), centered previous/next + play/pause + skip buttons, right menu + vertical volume slider/mute
 - [x] Auto-hide controls after 3s idle, reappear on mouse move/click
 - [x] Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
 - [x] 10-second timeline reporting timer (auto-stops on pause/close)
 - [x] Hero banner Play button wired to `preparePlayback`
 - [x] Detail page Play buttons wired to `preparePlayback`
-- [x] Player closes on back/home navigation, URL cleared for re-play
-- [x] Play queue creation: standalone media as single-item queues, episodes as season queues
+- [x] Player can minimize to the bottom bar without stopping playback
+- [x] Player closes on explicit close/back/home navigation, URL cleared for re-play
+- [x] Play queue creation: standalone media as single-item queues, episodes as season queues, collections as flattened playable queues
 - [x] Queue previous/next controls with disabled states
 - [x] Right-side queue drawer with current item highlight and click-to-play entries
 - [x] Auto-advance to next queue item at end of playback
+- [x] Repeat-one restarts the current item at end of playback
+- [x] Disabled placeholder controls remain visible but inert until implemented
 - [ ] Play queue editing (add, remove, reorder)
 - [ ] Chapter navigation
 - [ ] Audio track / subtitle track selection UI

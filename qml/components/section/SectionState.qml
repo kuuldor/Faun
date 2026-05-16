@@ -341,6 +341,8 @@ QtObject {
             if (!seenPhotoTypes["14"])
                 addPivot({ key: "/library/sections/" + sectionKey + "/all?type=14", title: "Albums", type: "14" })
         }
+        if (isMusicSection() && !hasMediaTypePivot(result, "playlist"))
+            addPivot({ key: "/playlists?playlistType=audio", title: "Playlists", type: "15" })
         return result
     }
 
@@ -375,6 +377,8 @@ QtObject {
             return "13"
         if (normalizedType === "photoalbum")
             return "14"
+        if (normalizedType === "playlist")
+            return "15"
 
         var key = (pivot.key || "").toString()
         var match = key.match(/[?&]type=([^&]+)/)
@@ -393,6 +397,29 @@ QtObject {
         var sectionType = (sectionDetail.type || sectionDetail.librarySectionType || sectionDetail.viewGroup || "").toString().toLowerCase()
         var title = (sectionDetail.title || sectionDetail.title1 || sectionDetail.librarySectionTitle || "").toString().toLowerCase()
         return sectionType.indexOf("photo") >= 0 || title.indexOf("photo") >= 0
+    }
+
+    function isMusicSection() {
+        if (isPhotoSection())
+            return false
+        var sectionType = (sectionDetail.type || sectionDetail.librarySectionType || sectionDetail.viewGroup || "").toString().toLowerCase()
+        var title = (sectionDetail.title || sectionDetail.title1 || sectionDetail.librarySectionTitle || "").toString().toLowerCase()
+        return sectionType === "artist" || sectionType === "album" || sectionType === "track"
+            || sectionType.indexOf("music") >= 0 || title.indexOf("music") >= 0
+    }
+
+    function hasMediaTypePivot(pivots, typeName) {
+        var normalizedTypeName = (typeName || "").toString().toLowerCase()
+        for (var i = 0; i < pivots.length; i++) {
+            var pivot = pivots[i]
+            var type = (pivot.type || "").toString().toLowerCase()
+            var title = (pivot.title || pivot.prompt || "").toString().toLowerCase()
+            if (type === normalizedTypeName || title === normalizedTypeName || title === normalizedTypeName + "s")
+                return true
+            if (normalizedTypeName === "playlist" && mediaTypeNumber(pivot) === "15")
+                return true
+        }
+        return false
     }
 
     function capabilityCacheKey(typeChoice) {
@@ -443,7 +470,7 @@ QtObject {
             return true
         if (pivot.Filter || pivot.Sort)
             return true
-        if (typeValue === "1" || typeValue === "2" || typeValue === "3" || typeValue === "4" || typeValue === "8" || typeValue === "9" || typeValue === "10" || typeValue === "13" || typeValue === "14")
+        if (typeValue === "1" || typeValue === "2" || typeValue === "3" || typeValue === "4" || typeValue === "8" || typeValue === "9" || typeValue === "10" || typeValue === "13" || typeValue === "14" || typeValue === "15")
             return true
         return title === "movies"
             || title === "movie"
@@ -454,6 +481,8 @@ QtObject {
             || title === "artists"
             || title === "albums"
             || title === "photo albums"
+            || title === "playlists"
+            || title === "playlist"
             || title === "photos"
             || title === "photo"
             || title === "tracks"
@@ -487,6 +516,9 @@ QtObject {
         } else if (sectionType === "track") {
             typeNumber = "10"
             title = "Tracks"
+        } else if (sectionType === "playlist") {
+            typeNumber = "15"
+            title = "Playlists"
         } else if (sectionType === "photo") {
             typeNumber = "13"
             title = "Photos"
@@ -524,6 +556,8 @@ QtObject {
             return "Albums"
         if (normalized === "track" || normalized === "tracks")
             return "Tracks"
+        if (normalized === "playlist" || normalized === "playlists")
+            return "Playlists"
         if (normalized === "folder" || typeChoice.key === "folder")
             return "Folder"
         return raw.length > 0 ? raw : "Media"
@@ -990,6 +1024,16 @@ QtObject {
         if (item && (item.item_kind === "person" || isByImageShortcut(currentShortcut()))) {
             selectPersonFilter(item)
         }
+    }
+
+    function playLibraryItem(item, key, queueItems) {
+        if (!key || key === "0")
+            return
+        if (isPhotoItem(item)) {
+            appState.preparePlaybackFromItems(key, JSON.stringify(queueItems || contents || []))
+            return
+        }
+        appState.preparePlayback(key)
     }
 
     function extractRatingKeyFromItem(item) {

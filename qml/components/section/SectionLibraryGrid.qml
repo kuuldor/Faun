@@ -13,6 +13,7 @@ Item {
     property var visibleQuickIndex: compactQuickIndex()
 
     signal itemActivated(var item, var key)
+    signal playRequested(var item, var key)
 
     function indexLabelRank(label) {
         if (label === "#")
@@ -293,6 +294,7 @@ Item {
             helpers: root.helpers
             showParentTitle: true
             onActivated: function(key) { root.itemActivated(modelData, key) }
+            onPlayRequested: function(key) { root.playRequested(modelData, key) }
         }
     }
 

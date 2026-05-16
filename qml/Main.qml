@@ -386,7 +386,15 @@ ApplicationWindow {
     function posterUrl(item) {
         if (!item) return ""
         var path = ""
-        if (item.grandparent_thumb && item.grandparent_thumb.length > 0) path = item.grandparent_thumb
+        var subtype = (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase()
+        if (subtype === "track") {
+            if (item.parent_thumb && item.parent_thumb.length > 0) path = item.parent_thumb
+            else if (item.parentThumb && item.parentThumb.length > 0) path = item.parentThumb
+            else if (item.thumb && item.thumb.length > 0) path = item.thumb
+            else if (item.grandparent_thumb && item.grandparent_thumb.length > 0) path = item.grandparent_thumb
+            else if (item.grandparentThumb && item.grandparentThumb.length > 0) path = item.grandparentThumb
+        } else if (item.grandparent_thumb && item.grandparent_thumb.length > 0) path = item.grandparent_thumb
+        else if (item.grandparentThumb && item.grandparentThumb.length > 0) path = item.grandparentThumb
         else if (item.thumb && item.thumb.length > 0) path = item.thumb
         return plexImageUrl(path, 240, 360)
     }

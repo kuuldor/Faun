@@ -42,7 +42,10 @@ public:
     void fetchSectionContents(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback);
     void fetchSectionContentsByKey(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &contentKey, SectionsCallback callback);
     void fetchItemDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
+    void fetchMetadataTree(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, ObjectCallback callback);
     void fetchChildren(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
+    void fetchAllLeaves(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
+    void fetchPlaylistItems(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &playlistKey, SectionsCallback callback);
     void fetchPersonDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &personId, SectionsCallback callback);
     void fetchPersonMedia(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &personId, SectionsCallback callback);
     void fetchSearch(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &query, HubsCallback callback);

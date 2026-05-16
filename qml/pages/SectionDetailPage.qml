@@ -83,6 +83,7 @@ Item {
                         helpers: root.helpers
                         hubs: sectionState.visibleHubs
                         onItemActivated: function(item, key, queueItems) { sectionState.activateLibraryItem(item, key, queueItems) }
+                        onPlayRequested: function(item, key, queueItems) { sectionState.playLibraryItem(item, key, queueItems) }
                     }
 
                     SectionCategoriesView {
@@ -113,6 +114,7 @@ Item {
                     state: sectionState
                     helpers: root.helpers
                     onItemActivated: function(item, key) { sectionState.activateLibraryItem(item, key) }
+                    onPlayRequested: function(item, key) { sectionState.playLibraryItem(item, key) }
                 }
             }
         }

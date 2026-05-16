@@ -1,6 +1,6 @@
 # Unsupported Item Types — Implementation Plan
 
-**Status: Implemented** — All 10 steps completed. Remaining: search person navigation (implemented separately).
+**Status: Implemented** — All 10 steps completed. Later follow-up work expanded playback, photo albums, playlists, and artist release handling.
 
 ## Overview
 
@@ -31,6 +31,15 @@ The routing chain is:
 | Collection | `unknown` → `collection` | `unknown` → `collection` | "Unsupported item" | CollectionDetailPage |
 | Photo | `unknown` → `photo` | `unknown` → `photo` | "Unsupported item" | PhotoDetailPage |
 | Playlist | `unknown` → `playlist` | `unknown` → `playlist` | "Unsupported item" | PlaylistDetailPage |
+
+### Follow-Up Behavior Now Implemented
+
+- Poster-card play buttons start playback directly while normal card/title clicks still navigate to detail pages.
+- Collection-like poster play expands the collection into a local play queue for shows, seasons, albums, artists, playlists, photo albums, and generic collections.
+- Photo album detail pages flatten nested photo containers and show/play all playable contents, including videos.
+- Playlist detail pages load `/playlists/{id}/items` and show compact list rows with album artwork.
+- Artist detail pages prefer `/library/metadata/{id}/tree`, falling back to children/leaves endpoints, and group release shelves as Albums, Singles & EPs, and Compilations.
+- Artist cover play queues playable leaves from the artist tree or fallback all-leaves endpoint.
 
 ---
 
@@ -186,7 +195,7 @@ File: `qml/pages/PlaylistDetailPage.qml`
 
 **Pattern:** HubDetailPage (grid of items), ~70 lines.
 
-**Layout:**
+**Original planned layout:**
 ```
 Playlist Title
 N items
@@ -194,12 +203,21 @@ N items
   [poster] [poster] [poster] ...
 ```
 
+**Implemented layout:** compact list rows because playlist entries are usually tracks from different albums:
+```
+Playlist Title
+N items
+
+  1 [album art] Track Title      Artist • Album • Duration
+  2 [album art] Track Title      Artist • Album • Duration
+```
+
 **Data from `itemDetailJson`:**
 `title`, `summary`, `leafCount`
 
-**On load:** calls `appState.showItemDetail(key)` + `appState.browseChildren(key)`.
+**On load:** calls `appState.showItemDetail(key)` + `appState.browsePlaylistItems(key)`.
 
-**Items grid:** `GridView` of `PosterCard` delegates. Click → `navigateTo("itemdetail", key)`.
+**Items list:** row delegates. Click → `preparePlaybackFromItems(key, childItems)` so the full playlist is queued from the selected item.
 
 **Signals:** `navigateTo`
 

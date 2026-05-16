@@ -8,19 +8,27 @@ import com.faun.native 1.0
 Rectangle {
     id: playerRoot
     anchors.fill: parent
-    color: "#000000"
+    color: minimized ? "transparent" : "#000000"
     visible: false
 
     property string title: ""
     property string posterUrl: ""
     property var appState
     property var helpers
+    property bool minimized: false
     property bool queueDrawerOpen: false
     property bool fullscreen: false
+    property bool fullscreenEnteredByPlayer: false
+    property int previousWindowVisibility: Window.Windowed
     property int repeatMode: 0
     property bool shuffleMode: false
     property var shuffleOrder: []
     property int shuffleIndex: 0
+    property real seekValue: 0
+    readonly property int bottomBarHeight: 104
+    readonly property int minimizedPreviewMargin: 14
+    readonly property int minimizedPreviewHeight: bottomBarHeight - minimizedPreviewMargin * 2
+    readonly property int minimizedPreviewWidth: Math.round(minimizedPreviewHeight * 16 / 9)
     property var queueItems: {
         if (!appState) return []
         try { return JSON.parse(appState.playQueueJson) } catch (e) { return [] }
@@ -114,8 +122,8 @@ Rectangle {
                 ctx.beginPath(); ctx.arc(10, 10, 1.4, 0, Math.PI * 2); ctx.fill()
                 ctx.beginPath(); ctx.arc(10, 15, 1.4, 0, Math.PI * 2); ctx.fill()
             } else if (icon === "repeat") {
-                line(ctx, 5, 6, 14, 6); line(ctx, 14, 6, 11, 3); line(ctx, 14, 6, 11, 9)
-                line(ctx, 15, 14, 6, 14); line(ctx, 6, 14, 9, 11); line(ctx, 6, 14, 9, 17)
+                line(ctx, 4, 6, 13, 6); line(ctx, 13, 6, 10, 3); line(ctx, 13, 6, 10, 9)
+                line(ctx, 15, 13, 6, 13); line(ctx, 6, 13, 9, 10); line(ctx, 6, 13, 9, 16)
             } else if (icon === "shuffle") {
                 line(ctx, 4, 6, 8, 6); line(ctx, 8, 6, 13, 14); line(ctx, 13, 14, 17, 14)
                 line(ctx, 4, 14, 8, 14); line(ctx, 8, 14, 13, 6); line(ctx, 13, 6, 17, 6)
@@ -145,11 +153,15 @@ Rectangle {
             }
 
             if (iconText.length > 0) {
-                ctx.font = "bold 9px sans-serif"
+                ctx.beginPath()
+                ctx.arc(16.5, 16.5, 4.2, 0, Math.PI * 2)
+                ctx.fillStyle = "#14161b"
+                ctx.fill()
+                ctx.font = "bold 7px sans-serif"
                 ctx.fillStyle = iconColor
                 ctx.textAlign = "center"
                 ctx.textBaseline = "middle"
-                ctx.fillText(iconText, 17, 17)
+                ctx.fillText(iconText, 16.5, 16.5)
             }
         }
     }
@@ -161,19 +173,84 @@ Rectangle {
     }
 
     function close() {
+        restoreFullscreen()
+        minimized = false
         playerRoot.visible = false
         queueDrawerOpen = false
+        resetPlaybackModes()
         video.mpvStop()
         closed()
     }
 
     function resetAutoHide() {
         controlsContainer.opacity = 1.0
+        if (minimized) {
+            autoHideTimer.stop()
+            return
+        }
         autoHideTimer.restart()
+    }
+
+    function minimizePlayback() {
+        restoreFullscreen()
+        queueDrawerOpen = false
+        minimized = true
+        resetAutoHide()
+    }
+
+    function restorePlaybackView() {
+        minimized = false
+        playerRoot.forceActiveFocus()
+        resetAutoHide()
     }
 
     function toggleRepeat() {
         repeatMode = (repeatMode + 1) % 3
+    }
+
+    function toggleFullscreen() {
+        var window = playerRoot.Window.window
+        if (!window)
+            return
+        if (!fullscreen) {
+            previousWindowVisibility = window.visibility
+            fullscreenEnteredByPlayer = true
+            fullscreen = true
+            window.visibility = Window.FullScreen
+        } else {
+            window.visibility = previousWindowVisibility
+            fullscreen = false
+            fullscreenEnteredByPlayer = false
+        }
+    }
+
+    function restoreFullscreen() {
+        if (!fullscreenEnteredByPlayer)
+            return
+        var window = playerRoot.Window.window
+        if (window)
+            window.visibility = previousWindowVisibility
+        fullscreen = false
+        fullscreenEnteredByPlayer = false
+    }
+
+    function resetPlaybackModes() {
+        repeatMode = 0
+        shuffleMode = false
+        resetShuffleState()
+    }
+
+    function resetShuffleState() {
+        shuffleOrder = []
+        shuffleIndex = 0
+    }
+
+    function hasShufflePrevious() {
+        return shuffleMode && shuffleIndex > 0
+    }
+
+    function hasShuffleNext() {
+        return shuffleMode && shuffleIndex + 1 < shuffleOrder.length
     }
 
     function toggleShuffle() {
@@ -190,6 +267,8 @@ Rectangle {
             var curPos = arr.indexOf(cur)
             if (curPos >= 0) { arr.splice(curPos, 1); arr.unshift(cur) }
             shuffleOrder = arr
+        } else {
+            resetShuffleState()
         }
     }
 
@@ -220,30 +299,69 @@ Rectangle {
         running: video.playing
         onTriggered: appState.reportTimeline("playing", video.position || 0, video.duration || 0)
         onRunningChanged: {
-            if (!running) appState.reportTimeline("stopped", video.position || 0, video.duration || 0)
+            if (!running && playerRoot.visible) appState.reportTimeline("stopped", video.position || 0, video.duration || 0)
         }
     }
 
     VideoSurface {
         id: video
-        anchors.fill: parent
+        x: playerRoot.minimized ? playerRoot.minimizedPreviewMargin : 0
+        y: playerRoot.minimized ? playerRoot.height - playerRoot.bottomBarHeight + playerRoot.minimizedPreviewMargin : 0
+        width: playerRoot.minimized ? playerRoot.minimizedPreviewWidth : playerRoot.width
+        height: playerRoot.minimized ? playerRoot.minimizedPreviewHeight : playerRoot.height
+        z: playerRoot.minimized ? 3 : 0
+        onPositionChanged: if (!seekSlider.pressed) playerRoot.seekValue = position || 0
         onPlaybackEnded: {
             if (repeatMode === 2) {
-                appState.playQueueAt(appState.playQueueIndex)
-            } else if (appState.hasNextQueueItem) {
-                if (shuffleMode) shuffleNext()
-                else appState.playQueueNext()
-            } else if (repeatMode === 1) {
-                if (shuffleMode) toggleShuffle()
+                video.mpvReplay()
+            } else if (shuffleMode && hasShuffleNext()) {
+                shuffleNext()
+            } else if (!shuffleMode && appState.hasNextQueueItem) {
+                appState.playQueueNext()
+            } else if (repeatMode === 1 && queueItems.length > 0) {
+                if (shuffleMode)
+                    toggleShuffle()
                 appState.playQueueAt(0)
             } else {
                 close()
             }
         }
+
+        MouseArea {
+            id: minimizedPreviewMouse
+            anchors.fill: parent
+            enabled: playerRoot.minimized
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: playerRoot.restorePlaybackView()
+        }
+    }
+
+    Rectangle {
+        visible: playerRoot.minimized && minimizedPreviewMouse.containsMouse
+        x: video.x + video.width / 2 - width / 2
+        y: video.y + 8
+        width: 34
+        height: 26
+        radius: 13
+        color: "#b0000000"
+        z: 4
+
+        PlayerControlIcon {
+            anchors.centerIn: parent
+            icon: "down"
+            iconColor: "#f0f2f5"
+            rotation: 180
+        }
     }
 
     Connections {
         target: appState
+        function onPlayQueueJsonChanged() {
+            shuffleMode = false
+            resetShuffleState()
+        }
+
         function onPlaybackStreamUrlChanged() {
             if (appState.playbackStreamUrl !== "") {
                 video.source = appState.playbackStreamUrl
@@ -255,6 +373,7 @@ Rectangle {
     MouseArea {
         id: mouseMonitor
         anchors.fill: parent
+        enabled: !playerRoot.minimized
         hoverEnabled: true
         onPositionChanged: resetAutoHide()
         onClicked: function(mouse) {
@@ -265,7 +384,9 @@ Rectangle {
                     return
                 }
             }
-            if (video.playing) video.mpvPause(); else video.mpvPlay()
+            if (mouse.button === Qt.LeftButton) {
+                if (video.playing) video.mpvPause(); else video.mpvPlay()
+            }
             resetAutoHide()
         }
     }
@@ -281,6 +402,7 @@ Rectangle {
             spacing: 0
 
             Rectangle {
+                visible: !playerRoot.minimized
                 Layout.fillWidth: true
                 Layout.preferredHeight: 64
                 gradient: Gradient {
@@ -291,9 +413,12 @@ Rectangle {
 
                 MouseArea {
                     anchors.fill: parent
-                    z: -1
                     hoverEnabled: true
                     onPositionChanged: resetAutoHide()
+                    onClicked: function(mouse) {
+                        mouse.accepted = true
+                        resetAutoHide()
+                    }
                 }
 
                 RowLayout {
@@ -305,7 +430,7 @@ Rectangle {
                         width: 34; height: 34; radius: 17; color: topLeftHover.hovered ? "#302f33" : "transparent"
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: close()
+                            onClicked: playerRoot.minimizePlayback()
                         }
                         HoverHandler { id: topLeftHover }
                         PlayerControlIcon { anchors.centerIn: parent; icon: "down"; iconColor: "#b9bcc1" }
@@ -318,11 +443,7 @@ Rectangle {
                         HoverHandler { id: topRightHover }
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                fullscreen = !fullscreen
-                                if (helpers && typeof helpers.visibility !== "undefined")
-                                    helpers.visibility = fullscreen ? Window.FullScreen : Window.Windowed
-                            }
+                            onClicked: toggleFullscreen()
                         }
                         PlayerControlIcon { anchors.centerIn: parent; icon: fullscreen ? "restore" : "fullscreen"; iconColor: "#b9bcc1" }
                     }
@@ -332,8 +453,9 @@ Rectangle {
             Item { Layout.fillHeight: true }
 
             Rectangle {
+                id: bottomBar
                 Layout.fillWidth: true
-                Layout.preferredHeight: 104
+                Layout.preferredHeight: playerRoot.bottomBarHeight
                 color: "#d01f2024"
                 border.color: "#36373c"
                 border.width: 1
@@ -344,9 +466,12 @@ Rectangle {
 
                 MouseArea {
                     anchors.fill: parent
-                    z: -1
                     hoverEnabled: true
                     onPositionChanged: resetAutoHide()
+                    onClicked: function(mouse) {
+                        mouse.accepted = true
+                        resetAutoHide()
+                    }
                 }
 
                 ColumnLayout {
@@ -362,7 +487,7 @@ Rectangle {
                         Layout.topMargin: 0
                         from: 0
                         to: video.duration || 1
-                        value: video.position || 0
+                        value: pressed ? playerRoot.seekValue : video.position || 0
                         enabled: video.duration > 0
                         stepSize: 1000
 
@@ -385,7 +510,18 @@ Rectangle {
                             radius: width / 2
                             color: seekSlider.pressed ? "#f6b82f" : "#e5a00d"
                         }
-                        onMoved: { video.mpvSeek(value); resetAutoHide() }
+                        onPressedChanged: {
+                            if (pressed) {
+                                playerRoot.seekValue = video.position || 0
+                            } else {
+                                video.mpvSeek(playerRoot.seekValue)
+                                resetAutoHide()
+                            }
+                        }
+                        onMoved: {
+                            playerRoot.seekValue = value
+                            resetAutoHide()
+                        }
                     }
 
                     Item {
@@ -394,8 +530,11 @@ Rectangle {
 
                         ColumnLayout {
                             anchors.left: parent.left
+                            anchors.leftMargin: playerRoot.minimized ? playerRoot.minimizedPreviewWidth + playerRoot.minimizedPreviewMargin * 2 : 0
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(420, Math.max(260, parent.width * 0.26))
+                            width: playerRoot.minimized
+                                ? Math.min(360, Math.max(180, parent.width * 0.24))
+                                : Math.min(420, Math.max(260, parent.width * 0.26))
                             spacing: 4
 
                             Text {
@@ -420,10 +559,10 @@ Rectangle {
 
                             Rectangle {
                                 width: 36; height: 36; radius: 8; color: "transparent"
-                                opacity: appState.hasPreviousQueueItem || shuffleMode ? 1.0 : 0.35
+                                opacity: (shuffleMode ? hasShufflePrevious() : appState.hasPreviousQueueItem) ? 1.0 : 0.35
                                 MouseArea {
                                     anchors.fill: parent
-                                    enabled: appState.hasPreviousQueueItem || shuffleMode
+                                    enabled: shuffleMode ? hasShufflePrevious() : appState.hasPreviousQueueItem
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
@@ -469,10 +608,10 @@ Rectangle {
                             }
                             Rectangle {
                                 width: 36; height: 36; radius: 8; color: "transparent"
-                                opacity: appState.hasNextQueueItem || shuffleMode ? 1.0 : 0.35
+                                opacity: (shuffleMode ? hasShuffleNext() : appState.hasNextQueueItem) ? 1.0 : 0.35
                                 MouseArea {
                                     anchors.fill: parent
-                                    enabled: appState.hasNextQueueItem || shuffleMode
+                                    enabled: shuffleMode ? hasShuffleNext() : appState.hasNextQueueItem
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
@@ -501,6 +640,7 @@ Rectangle {
 
                             Item {
                                 width: 32; height: 32
+                                opacity: 0.35
 
                                 Rectangle {
                                     anchors.fill: parent
@@ -524,6 +664,7 @@ Rectangle {
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "shuffle"; iconColor: shuffleMode ? "#e5a00d" : "#aeb1b7" }
                             }
                             Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
+                                opacity: 0.35
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "sliders"; iconColor: "#aeb1b7" }
                             }
                             Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
@@ -617,6 +758,10 @@ Rectangle {
             anchors.fill: parent
             hoverEnabled: true
             onPositionChanged: resetAutoHide()
+            onClicked: function(mouse) {
+                mouse.accepted = true
+                resetAutoHide()
+            }
         }
 
         ColumnLayout {
@@ -661,6 +806,7 @@ Rectangle {
             Flickable {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                visible: queueItems.length > 0
                 contentWidth: width
                 contentHeight: queueColumn.implicitHeight
                 clip: true
@@ -744,6 +890,17 @@ Rectangle {
                     }
                 }
             }
+
+            Text {
+                visible: queueItems.length === 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                text: "Queue is empty"
+                color: "#8e929a"
+                font.pixelSize: 14
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
         }
     }
 
@@ -753,22 +910,18 @@ Rectangle {
             var parts = []
             var subtype = (item.item_subtype || item.media_type || "").toString().toLowerCase()
 
+            if (queueItems.length > 1) {
+                var idx = appState.playQueueIndex + 1
+                parts.push(idx + " / " + queueItems.length)
+            }
+
             if (subtype === "track") {
-                if (queueItems.length > 1) {
-                    var idx = appState.playQueueIndex + 1
-                    parts.push(idx + " / " + queueItems.length)
-                }
                 var artist = item.grandparent_title || item.grandparentTitle || ""
                 var album = item.parent_title || item.parentTitle || ""
                 if (artist) parts.push(artist)
                 if (album) parts.push(album)
-            } else if (subtype === "photo") {
-                if (queueItems.length > 1) {
-                    var idx = appState.playQueueIndex + 1
-                    parts.push(idx + " / " + queueItems.length)
-                }
-            } else {
-                if (item.season_number && item.episode_number)
+            } else if (subtype !== "photo") {
+                if (subtype === "episode" && item.season_number && item.episode_number)
                     parts.push("S" + item.season_number + " E" + item.episode_number)
                 var artist = item.grandparent_title || item.grandparentTitle || ""
                 var album = item.parent_title || item.parentTitle || ""

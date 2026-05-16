@@ -298,6 +298,7 @@ Flickable {
                                 helpers: root.helpers
                                 showParentTitle: true
                                 onActivated: function(key) { root.navigateTo("itemdetail", key) }
+                                onPlayRequested: function(key) { root.appState.preparePlayback(key) }
                             }
                         }
                     }

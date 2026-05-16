@@ -29,8 +29,31 @@ Item {
     function loadPlaylist() {
         if (playlistKey) {
             appState.showItemDetail(playlistKey)
-            appState.browseChildren(playlistKey)
+            appState.browsePlaylistItems(playlistKey)
         }
+    }
+
+    function itemMetaText(item) {
+        if (!item || !helpers)
+            return ""
+
+        var parts = []
+        var artist = item.grandparent_title || item.grandparentTitle || item.parent_title || item.parentTitle || ""
+        var album = item.parent_title || item.parentTitle || ""
+        var dur = helpers.formatDuration(item.duration_ms)
+        if (artist)
+            parts.push(artist)
+        if (album && album !== artist)
+            parts.push(album)
+        if (dur)
+            parts.push(dur)
+        return parts.join("  •  ")
+    }
+
+    function playItem(item) {
+        var key = item ? (item.rating_key || item.ratingKey || "").toString() : ""
+        if (key.length > 0 && key !== "0")
+            appState.preparePlaybackFromItems(key, JSON.stringify(childItems))
     }
 
     Flickable {
@@ -106,25 +129,86 @@ Item {
                 color: "#1c2633"
             }
 
-            GridView {
-                id: itemsGrid
+            Repeater {
                 visible: root.childItems.length > 0
-                Layout.fillWidth: true
-                Layout.preferredHeight: itemsGrid.cellHeight * Math.ceil(root.childItems.length / Math.max(1, Math.floor(itemsGrid.width / itemsGrid.cellWidth)))
                 model: root.childItems
-                cellWidth: root.helpers ? root.helpers.dp(160) : 160
-                cellHeight: root.helpers ? root.helpers.dp(274) : 274
-                clip: true
-                interactive: false
+                delegate: Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: root.helpers ? root.helpers.dp(54) : 54
+                    radius: root.helpers ? root.helpers.dp(8) : 8
+                    color: itemHover.hovered ? "#1a2430" : "transparent"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: root.helpers ? root.helpers.dp(8) : 8
+                        spacing: root.helpers ? root.helpers.dp(12) : 12
 
-                delegate: PosterCard {
-                    width: root.helpers ? root.helpers.dp(140) : 140
-                    baseCardWidth: 140
-                    baseCardHeight: 210
-                    baseTitleHeight: 40
-                    itemData: modelData
-                    helpers: root.helpers
-                    onActivated: function(key) { root.navigateTo("itemdetail", key) }
+                        Text {
+                            text: (index + 1) + ""
+                            color: "#6b7f96"
+                            font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                            Layout.preferredWidth: 28
+                            horizontalAlignment: Text.AlignRight
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: root.helpers ? root.helpers.dp(42) : 42
+                            Layout.preferredHeight: root.helpers ? root.helpers.dp(42) : 42
+                            radius: root.helpers ? root.helpers.dp(5) : 5
+                            color: "#111823"
+                            border.color: "#263140"
+                            border.width: 1
+                            clip: true
+
+                            Image {
+                                id: playlistItemArt
+                                anchors.fill: parent
+                                source: root.helpers ? root.helpers.posterUrl(modelData) : ""
+                                fillMode: Image.PreserveAspectCrop
+                                visible: source != ""
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "♪"
+                                color: "#5f7084"
+                                font.pixelSize: root.helpers ? root.helpers.sp(17) : 17
+                                visible: !playlistItemArt.visible
+                            }
+                        }
+
+                        ColumnLayout {
+                            spacing: 2
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+
+                            Text {
+                                text: modelData.title || ""
+                                color: "#dbe3ed"
+                                font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: root.itemMetaText(modelData)
+                                color: "#7f90a6"
+                                font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
+                                visible: text.length > 0
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                    HoverHandler { id: itemHover }
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.playItem(modelData)
+                    }
                 }
             }
 

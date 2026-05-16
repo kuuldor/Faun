@@ -10,6 +10,7 @@ ColumnLayout {
     property var hubs: []
 
     signal itemActivated(var item, var key, var queueItems)
+    signal playRequested(var item, var key, var queueItems)
 
     Layout.fillWidth: true
     spacing: 28
@@ -50,6 +51,7 @@ ColumnLayout {
                             helpers: root.helpers
                             showParentTitle: true
                             onActivated: function(key) { root.itemActivated(modelData, key, hubDelegate.hubData.items || []) }
+                            onPlayRequested: function(key) { root.playRequested(modelData, key, hubDelegate.hubData.items || []) }
                         }
                     }
                 }

@@ -474,10 +474,77 @@ void PlexClient::fetchItemDetails(QNetworkAccessManager *nam, const QString &bas
     });
 }
 
+void PlexClient::fetchMetadataTree(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, ObjectCallback callback) {
+    QString urlStr = baseUrl;
+    while (urlStr.endsWith('/')) urlStr.chop(1);
+    urlStr += "/library/metadata/" + ratingKey + "/tree";
+    QUrl url(urlStr);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        callback(true, {}, doc.object()["MediaContainer"].toObject());
+    });
+}
+
 void PlexClient::fetchChildren(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback) {
     QString urlStr = baseUrl;
     while (urlStr.endsWith('/')) urlStr.chop(1);
     urlStr += "/library/metadata/" + ratingKey + "/children";
+    QUrl url(urlStr);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray metadata = container["Directory"].toArray();
+        const QJsonArray metadataItems = container["Metadata"].toArray();
+        for (const auto &item : metadataItems)
+            metadata.append(item);
+        callback(true, {}, PlexClient::normalizeMediaArray(metadata));
+    });
+}
+
+void PlexClient::fetchAllLeaves(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback) {
+    QString urlStr = baseUrl;
+    while (urlStr.endsWith('/')) urlStr.chop(1);
+    urlStr += "/library/metadata/" + ratingKey + "/allLeaves";
+    QUrl url(urlStr);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray metadata = container["Directory"].toArray();
+        const QJsonArray metadataItems = container["Metadata"].toArray();
+        for (const auto &item : metadataItems)
+            metadata.append(item);
+        callback(true, {}, PlexClient::normalizeMediaArray(metadata));
+    });
+}
+
+void PlexClient::fetchPlaylistItems(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &playlistKey, SectionsCallback callback) {
+    QString urlStr = baseUrl;
+    while (urlStr.endsWith('/')) urlStr.chop(1);
+    urlStr += "/playlists/" + playlistKey + "/items";
     QUrl url(urlStr);
     auto req = buildRequest(url, token);
     auto *reply = nam->get(req);

@@ -128,6 +128,7 @@ Item {
                                 itemData: modelData
                                 helpers: root.helpers
                                 onActivated: function(key) { root.navigateTo("itemdetail", key) }
+                                onPlayRequested: function(key) { root.appState.preparePlayback(key) }
                             }
                         }
                     }

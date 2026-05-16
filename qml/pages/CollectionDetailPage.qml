@@ -18,11 +18,13 @@ Item {
     property var childItems: {
         try { return JSON.parse(appState.childrenJson) } catch (e) { return [] }
     }
+    property string flattenedPhotoChildrenKey: ""
 
     signal navigateTo(string view, var key)
 
     Component.onCompleted: loadCollection()
     onCollectionKeyChanged: loadCollection()
+    onDisplayItemChanged: refreshPhotoChildrenMode()
 
     function scrollByPage(direction) {
         pageFlick.scrollByPage(direction)
@@ -30,9 +32,18 @@ Item {
 
     function loadCollection() {
         if (collectionKey) {
+            flattenedPhotoChildrenKey = ""
             appState.showItemDetail(collectionKey)
             appState.browseChildren(collectionKey)
+            refreshPhotoChildrenMode()
         }
+    }
+
+    function refreshPhotoChildrenMode() {
+        if (!collectionKey || flattenedPhotoChildrenKey === collectionKey || !isPhotoCollection())
+            return
+        flattenedPhotoChildrenKey = collectionKey
+        appState.browseFlattenedPhotoChildren(collectionKey)
     }
 
     function isPhotoCollection() {
@@ -68,7 +79,7 @@ Item {
 
     function activateChild(item, key) {
         if (key && key !== "0") {
-            if (isPhotoItem(item)) {
+            if (isPhotoItem(item) || (isPhotoCollection() && isPlayableItem(item))) {
                 appState.preparePlaybackFromItems(key, JSON.stringify(childItems))
                 return
             }
@@ -77,7 +88,7 @@ Item {
         }
         var ratingKey = item ? (item.rating_key || item.ratingKey || "").toString() : ""
         if (ratingKey.length > 0 && ratingKey !== "0") {
-            if (isPhotoItem(item)) {
+            if (isPhotoItem(item) || (isPhotoCollection() && isPlayableItem(item))) {
                 appState.preparePlaybackFromItems(ratingKey, childItems)
                 return
             }
@@ -85,11 +96,29 @@ Item {
         }
     }
 
+    function playChild(item, key) {
+        if (!key || key === "0")
+            return
+        if (isPhotoItem(item) || (isPhotoCollection() && isPlayableItem(item)))
+            appState.preparePlaybackFromItems(key, JSON.stringify(childItems))
+        else
+            appState.preparePlayback(key)
+    }
+
     function isPhotoItem(item) {
         if (!item)
             return false
         var subtype = (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase()
         return subtype === "photo"
+    }
+
+    function isPlayableItem(item) {
+        if (!item)
+            return false
+        var kind = (item.item_kind || "").toString().toLowerCase()
+        var subtype = (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase()
+        return kind === "playable" || kind === "photo"
+            || subtype === "movie" || subtype === "episode" || subtype === "track" || subtype === "clip" || subtype === "photo"
     }
 
     Flickable {
@@ -213,7 +242,7 @@ Item {
 
             Text {
                 visible: root.isPhotoCollection() && root.childItems.length > 0
-                text: root.childItems.length + " photos"
+                text: root.childItems.length + " items"
                 color: "#9fb0c4"
                 font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
             }
@@ -252,6 +281,7 @@ Item {
                     itemData: modelData
                     helpers: root.helpers
                     onActivated: function(key) { root.activateChild(modelData, key) }
+                    onPlayRequested: function(key) { root.playChild(modelData, key) }
                 }
             }
 

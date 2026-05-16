@@ -31,8 +31,9 @@ QString itemSubtype(const QJsonObject &item) {
 }
 
 QJsonObject normalizeQueueItem(QJsonObject item) {
-    if (item["rating_key"].toString().isEmpty() && !item["ratingKey"].toString().isEmpty())
-        item["rating_key"] = item["ratingKey"].toString();
+    const QString ratingKey = itemRatingKey(item);
+    if (!ratingKey.isEmpty())
+        item["rating_key"] = ratingKey;
     if (item["item_subtype"].toString().isEmpty()) {
         const QString subtype = itemSubtype(item);
         if (!subtype.isEmpty())
@@ -48,6 +49,100 @@ QJsonObject normalizeQueueItem(QJsonObject item) {
 bool isPlayableQueueItem(const QJsonObject &item) {
     const QString kind = item["item_kind"].toString();
     return (kind == "playable" || kind == "photo" || itemSubtype(item) == "photo") && !itemRatingKey(item).isEmpty();
+}
+
+bool isPhotoContainerQueueItem(const QJsonObject &item) {
+    if (itemSubtype(item) != "photo")
+        return false;
+    return item["key"].toString().contains(QStringLiteral("/children"));
+}
+
+bool isPhotoCollectionQueueItem(const QJsonObject &item) {
+    const QString subtype = itemSubtype(item);
+    const QString sectionType = item["librarySectionType"].toString().toLower()
+        + item["library_section_type"].toString().toLower()
+        + item["viewGroup"].toString().toLower()
+        + item["view_group"].toString().toLower();
+    const QString sectionTitle = item["librarySectionTitle"].toString().toLower()
+        + item["library_section_title"].toString().toLower();
+
+    return subtype == "photoalbum"
+        || isPhotoContainerQueueItem(item)
+        || (subtype == "album" && (sectionType.contains(QStringLiteral("photo")) || sectionTitle.contains(QStringLiteral("photo"))));
+}
+
+bool isCollectionQueueItem(const QJsonObject &item) {
+    const QString kind = item["item_kind"].toString().toLower();
+    const QString subtype = itemSubtype(item);
+    return kind == "collection"
+        || kind == "playlist"
+        || isPhotoCollectionQueueItem(item)
+        || subtype == "show"
+        || subtype == "season"
+        || subtype == "artist"
+        || subtype == "album"
+        || subtype == "photoalbum"
+        || subtype == "playlist"
+        || subtype == "collection";
+}
+
+QJsonObject normalizeMediaLikeItem(QJsonObject item) {
+    item = normalizeQueueItem(item);
+    const QString subtype = itemSubtype(item);
+    if (item["item_kind"].toString().isEmpty()) {
+        if (subtype == "movie" || subtype == "episode" || subtype == "track" || subtype == "clip")
+            item["item_kind"] = QStringLiteral("playable");
+        else if (subtype == "artist" || subtype == "show" || subtype == "season" || subtype == "album" || subtype == "photoalbum" || subtype == "collection")
+            item["item_kind"] = QStringLiteral("collection");
+        else if (subtype == "playlist")
+            item["item_kind"] = QStringLiteral("playlist");
+    }
+    if (item["parent_thumb"].toString().isEmpty() && !item["parentThumb"].toString().isEmpty())
+        item["parent_thumb"] = item["parentThumb"].toString();
+    return item;
+}
+
+bool isArtistReleaseItem(const QJsonObject &item) {
+    return isCollectionQueueItem(item) && itemSubtype(item) == "album" && !itemRatingKey(item).isEmpty();
+}
+
+void appendUniqueMediaItem(QJsonArray *items, QSet<QString> *seenKeys, const QJsonObject &item) {
+    const QString key = itemRatingKey(item);
+    if (key.isEmpty() || seenKeys->contains(key))
+        return;
+    seenKeys->insert(key);
+    items->append(item);
+}
+
+void collectArtistTreeMedia(const QJsonValue &value, QJsonArray *releases, QJsonArray *leaves, QSet<QString> *seenReleaseKeys, QSet<QString> *seenLeafKeys) {
+    if (value.isArray()) {
+        const QJsonArray array = value.toArray();
+        for (const auto &entry : array)
+            collectArtistTreeMedia(entry, releases, leaves, seenReleaseKeys, seenLeafKeys);
+        return;
+    }
+
+    if (!value.isObject())
+        return;
+
+    const QJsonObject object = value.toObject();
+    QJsonObject item = normalizeMediaLikeItem(object);
+    const QString key = itemRatingKey(item);
+    const QString subtype = itemSubtype(item);
+    if (!key.isEmpty()) {
+        if (isPlayableQueueItem(item)) {
+            appendUniqueMediaItem(leaves, seenLeafKeys, item);
+        } else if (isArtistReleaseItem(item)) {
+            appendUniqueMediaItem(releases, seenReleaseKeys, item);
+        } else if ((subtype == "single" || subtype == "ep" || subtype == "compilation") && !item["title"].toString().isEmpty()) {
+            item["item_kind"] = QStringLiteral("collection");
+            item["item_subtype"] = QStringLiteral("album");
+            appendUniqueMediaItem(releases, seenReleaseKeys, item);
+        }
+    }
+
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it)
+        collectArtistTreeMedia(it.value(), releases, leaves, seenReleaseKeys, seenLeafKeys);
 }
 
 bool currentSectionContentsHaveItems(const QString &json) {
@@ -453,13 +548,83 @@ void AppContext::showItemDetail(const QString &ratingKey) {
 
 void AppContext::browseChildren(const QString &ratingKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    const quint64 requestSerial = ++m_childrenRequestSerial;
     setChildrenJson("[]");
-    m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey](bool ok, const QString &, const QJsonArray &children) {
+    m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey, requestSerial](bool ok, const QString &, const QJsonArray &children) {
+        if (requestSerial != m_childrenRequestSerial)
+            return;
         if (ok) {
             m_childrenCache[ratingKey] = children;
             setChildrenJson(QString::fromUtf8(QJsonDocument(children).toJson(QJsonDocument::Compact)));
         }
     });
+}
+
+void AppContext::browsePlaylistItems(const QString &playlistKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || playlistKey.isEmpty()) return;
+    const quint64 requestSerial = ++m_childrenRequestSerial;
+    setChildrenJson("[]");
+    m_client->fetchPlaylistItems(m_nam, m_serverUrl, m_authToken, playlistKey, [this, playlistKey, requestSerial](bool ok, const QString &, const QJsonArray &items) {
+        if (requestSerial != m_childrenRequestSerial)
+            return;
+        if (ok) {
+            m_childrenCache[playlistKey] = items;
+            setChildrenJson(QString::fromUtf8(QJsonDocument(items).toJson(QJsonDocument::Compact)));
+        }
+    });
+}
+
+void AppContext::browseFlattenedPhotoChildren(const QString &ratingKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || ratingKey.isEmpty()) return;
+    const quint64 requestSerial = ++m_childrenRequestSerial;
+    setChildrenJson("[]");
+
+    auto pendingKeys = std::make_shared<QStringList>();
+    auto visitedKeys = std::make_shared<QSet<QString>>();
+    auto mediaItems = std::make_shared<QJsonArray>();
+    auto fetchNext = std::make_shared<std::function<void()>>();
+
+    pendingKeys->append(ratingKey);
+
+    *fetchNext = [this, requestSerial, ratingKey, pendingKeys, visitedKeys, mediaItems, fetchNext]() {
+        if (requestSerial != m_childrenRequestSerial)
+            return;
+
+        while (!pendingKeys->isEmpty()) {
+            const QString nextKey = pendingKeys->takeFirst();
+            if (nextKey.isEmpty() || visitedKeys->contains(nextKey))
+                continue;
+
+            visitedKeys->insert(nextKey);
+            m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, nextKey, [this, requestSerial, ratingKey, pendingKeys, visitedKeys, mediaItems, fetchNext](bool ok, const QString &, const QJsonArray &children) {
+                if (requestSerial != m_childrenRequestSerial)
+                    return;
+
+                if (ok) {
+                    for (const auto &value : children) {
+                        QJsonObject child = normalizeQueueItem(value.toObject());
+                        if (isPhotoCollectionQueueItem(child)) {
+                            const QString childKey = itemRatingKey(child);
+                            if (!childKey.isEmpty() && !visitedKeys->contains(childKey))
+                                pendingKeys->append(childKey);
+                            continue;
+                        }
+
+                        if (isPlayableQueueItem(child))
+                            mediaItems->append(child);
+                    }
+                }
+
+                (*fetchNext)();
+            });
+            return;
+        }
+
+        m_childrenCache[ratingKey] = *mediaItems;
+        setChildrenJson(QString::fromUtf8(QJsonDocument(*mediaItems).toJson(QJsonDocument::Compact)));
+    };
+
+    (*fetchNext)();
 }
 
 void AppContext::showPersonDetail(const QVariantMap &person) {
@@ -479,9 +644,90 @@ void AppContext::showPersonDetail(const QVariantMap &person) {
             if (ok && !metadata.isEmpty())
                 setPersonDetailJson(QString::fromUtf8(QJsonDocument(metadata.first().toObject()).toJson(QJsonDocument::Compact)));
         });
-        m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, ratingKey, [this](bool ok, const QString &, const QJsonArray &children) {
-            if (ok)
-                setPersonMediaJson(QString::fromUtf8(QJsonDocument(children).toJson(QJsonDocument::Compact)));
+        auto fetchFallback = std::make_shared<std::function<void()>>();
+        *fetchFallback = [this, ratingKey]() {
+            auto artistItems = std::make_shared<QJsonArray>();
+            auto maybePublish = std::make_shared<int>(0);
+            auto publish = [this, artistItems, maybePublish]() {
+                ++(*maybePublish);
+                if (*maybePublish == 2)
+                    setPersonMediaJson(QString::fromUtf8(QJsonDocument(*artistItems).toJson(QJsonDocument::Compact)));
+            };
+            m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, ratingKey, [artistItems, publish](bool ok, const QString &, const QJsonArray &children) {
+                if (ok) {
+                    for (const auto &value : children)
+                        artistItems->append(value);
+                }
+                publish();
+            });
+            m_client->fetchAllLeaves(m_nam, m_serverUrl, m_authToken, ratingKey, [artistItems, publish](bool ok, const QString &, const QJsonArray &leaves) {
+                if (ok) {
+                    QSet<QString> seenKeys;
+                    for (const auto &value : *artistItems)
+                        seenKeys.insert(itemRatingKey(value.toObject()));
+                    QMap<QString, QJsonObject> releaseStubs;
+                    QMap<QString, int> releaseCounts;
+                    for (const auto &value : leaves) {
+                        QJsonObject item = normalizeMediaLikeItem(value.toObject());
+                        const QString key = itemRatingKey(item);
+                        const QString parentKey = item["parent_rating_key"].toString();
+                        const QString parentTitle = item["parent_title"].toString();
+                        if (!parentKey.isEmpty() && !parentTitle.isEmpty() && !seenKeys.contains(parentKey)) {
+                            if (!releaseStubs.contains(parentKey)) {
+                                QJsonObject release;
+                                release["rating_key"] = parentKey;
+                                release["title"] = parentTitle;
+                                release["item_kind"] = QStringLiteral("collection");
+                                release["item_subtype"] = QStringLiteral("album");
+                                release["media_type"] = QStringLiteral("album");
+                                release["type"] = QStringLiteral("album");
+                                if (!item["parent_thumb"].toString().isEmpty())
+                                    release["thumb"] = item["parent_thumb"].toString();
+                                else if (!item["thumb"].toString().isEmpty())
+                                    release["thumb"] = item["thumb"].toString();
+                                if (!item["parentYear"].toString().isEmpty())
+                                    release["year"] = item["parentYear"];
+                                releaseStubs[parentKey] = release;
+                            }
+                            releaseCounts[parentKey] += 1;
+                        }
+                        if (isPlayableQueueItem(item) && !key.isEmpty() && !seenKeys.contains(key)) {
+                            seenKeys.insert(key);
+                            artistItems->append(item);
+                        }
+                    }
+                    for (auto it = releaseStubs.begin(); it != releaseStubs.end(); ++it) {
+                        QJsonObject release = it.value();
+                        release["leafCount"] = releaseCounts.value(it.key());
+                        artistItems->append(release);
+                        seenKeys.insert(it.key());
+                    }
+                }
+                publish();
+            });
+        };
+        m_client->fetchMetadataTree(m_nam, m_serverUrl, m_authToken, ratingKey, [this, fetchFallback](bool ok, const QString &, const QJsonObject &tree) {
+            if (!ok) {
+                (*fetchFallback)();
+                return;
+            }
+
+            QJsonArray releases;
+            QJsonArray leaves;
+            QSet<QString> seenReleaseKeys;
+            QSet<QString> seenLeafKeys;
+            collectArtistTreeMedia(tree, &releases, &leaves, &seenReleaseKeys, &seenLeafKeys);
+            if (releases.isEmpty() && leaves.isEmpty()) {
+                (*fetchFallback)();
+                return;
+            }
+
+            QJsonArray artistItems;
+            for (const auto &value : releases)
+                artistItems.append(value);
+            for (const auto &value : leaves)
+                artistItems.append(value);
+            setPersonMediaJson(QString::fromUtf8(QJsonDocument(artistItems).toJson(QJsonDocument::Compact)));
         });
         return;
     }
@@ -744,6 +990,21 @@ void AppContext::preparePlayback(const QString &ratingKey) {
         const QString parentKey = item["parent_rating_key"].toString();
         const QString subtype = itemSubtype(item);
 
+        if (subtype == "artist") {
+            prepareArtistPlayback(ratingKey);
+            return;
+        }
+
+        if (item["item_kind"].toString().toLower() == QStringLiteral("playlist") || subtype == "playlist") {
+            preparePlaylistPlayback(ratingKey);
+            return;
+        }
+
+        if (isCollectionQueueItem(item)) {
+            prepareCollectionPlaybackFromItem(ratingKey);
+            return;
+        }
+
         if (isPlayableQueueItem(item) && !parentKey.isEmpty()) {
             m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, parentKey, [this, item, subtype, requestSerial](bool childrenOk, const QString &, const QJsonArray &children) {
                 if (requestSerial != m_playbackRequestSerial)
@@ -751,7 +1012,7 @@ void AppContext::preparePlayback(const QString &ratingKey) {
 
                 QJsonArray queue;
                 int selectedIndex = -1;
-                const QString selectedKey = item["rating_key"].toString();
+                const QString selectedKey = itemRatingKey(item);
 
                 if (childrenOk) {
                     for (const auto &value : children) {
@@ -766,9 +1027,7 @@ void AppContext::preparePlayback(const QString &ratingKey) {
                     }
                 }
 
-    qDebug() << "preparePlaybackFromItems: queue:" << queue.size() << "selectedIndex:" << selectedIndex;
-
-    if (selectedIndex < 0) {
+                if (selectedIndex < 0) {
                     queue = QJsonArray{item};
                     selectedIndex = 0;
                 }
@@ -781,6 +1040,152 @@ void AppContext::preparePlayback(const QString &ratingKey) {
     });
 }
 
+void AppContext::prepareCollectionPlayback(const QString &ratingKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || ratingKey.isEmpty())
+        return;
+
+    prepareCollectionPlaybackFromItem(ratingKey);
+}
+
+void AppContext::prepareArtistPlayback(const QString &artistKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || artistKey.isEmpty())
+        return;
+
+    setPlaybackStreamUrl("");
+    const quint64 requestSerial = ++m_playbackRequestSerial;
+
+    auto fallback = [this, artistKey, requestSerial]() {
+        m_client->fetchAllLeaves(m_nam, m_serverUrl, m_authToken, artistKey, [this, artistKey, requestSerial](bool ok, const QString &, const QJsonArray &leaves) {
+            if (requestSerial != m_playbackRequestSerial)
+                return;
+
+            QJsonArray queue;
+            if (ok) {
+                for (const auto &value : leaves) {
+                    QJsonObject item = normalizeMediaLikeItem(value.toObject());
+                    if (isPlayableQueueItem(item))
+                        queue.append(item);
+                }
+            }
+
+            if (!queue.isEmpty()) {
+                setQueueAndPlay(queue, 0);
+                return;
+            }
+
+            prepareCollectionPlaybackFromItem(artistKey);
+        });
+    };
+
+    m_client->fetchMetadataTree(m_nam, m_serverUrl, m_authToken, artistKey, [this, requestSerial, fallback](bool ok, const QString &, const QJsonObject &tree) {
+        if (requestSerial != m_playbackRequestSerial)
+            return;
+
+        if (!ok) {
+            fallback();
+            return;
+        }
+
+        QJsonArray releases;
+        QJsonArray queue;
+        QSet<QString> seenReleaseKeys;
+        QSet<QString> seenLeafKeys;
+        collectArtistTreeMedia(tree, &releases, &queue, &seenReleaseKeys, &seenLeafKeys);
+        if (queue.isEmpty()) {
+            fallback();
+            return;
+        }
+
+        setQueueAndPlay(queue, 0);
+    });
+}
+
+void AppContext::preparePlaylistPlayback(const QString &playlistKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || playlistKey.isEmpty())
+        return;
+
+    setPlaybackStreamUrl("");
+    const quint64 requestSerial = ++m_playbackRequestSerial;
+
+    m_client->fetchPlaylistItems(m_nam, m_serverUrl, m_authToken, playlistKey, [this, requestSerial](bool ok, const QString &, const QJsonArray &items) {
+        if (requestSerial != m_playbackRequestSerial)
+            return;
+
+        QJsonArray queue;
+        if (ok) {
+            for (const auto &value : items) {
+                QJsonObject item = normalizeQueueItem(value.toObject());
+                if (isPlayableQueueItem(item))
+                    queue.append(item);
+            }
+        }
+
+        if (!queue.isEmpty())
+            setQueueAndPlay(queue, 0);
+        else
+            clearPlayQueue();
+    });
+}
+
+void AppContext::prepareCollectionPlaybackFromItem(const QString &ratingKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || ratingKey.isEmpty())
+        return;
+
+    setPlaybackStreamUrl("");
+    const quint64 requestSerial = ++m_playbackRequestSerial;
+
+    auto pendingKeys = std::make_shared<QStringList>();
+    auto visitedKeys = std::make_shared<QSet<QString>>();
+    auto queue = std::make_shared<QJsonArray>();
+    auto fetchNext = std::make_shared<std::function<void()>>();
+
+    pendingKeys->append(ratingKey);
+
+    *fetchNext = [this, requestSerial, pendingKeys, visitedKeys, queue, fetchNext]() {
+        if (requestSerial != m_playbackRequestSerial)
+            return;
+
+        while (!pendingKeys->isEmpty()) {
+            const QString nextKey = pendingKeys->takeFirst();
+            if (nextKey.isEmpty() || visitedKeys->contains(nextKey))
+                continue;
+
+            visitedKeys->insert(nextKey);
+            m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, nextKey, [this, requestSerial, pendingKeys, visitedKeys, queue, fetchNext](bool ok, const QString &, const QJsonArray &children) {
+                if (requestSerial != m_playbackRequestSerial)
+                    return;
+
+                if (ok) {
+                    for (const auto &value : children) {
+                        QJsonObject child = normalizeQueueItem(value.toObject());
+                        if (isCollectionQueueItem(child)) {
+                            const QString childKey = itemRatingKey(child);
+                            if (!childKey.isEmpty() && !visitedKeys->contains(childKey))
+                                pendingKeys->append(childKey);
+                            continue;
+                        }
+
+                        if (isPlayableQueueItem(child))
+                            queue->append(child);
+                    }
+                }
+
+                (*fetchNext)();
+            });
+            return;
+        }
+
+        if (!queue->isEmpty()) {
+            setQueueAndPlay(*queue, 0);
+            return;
+        }
+
+        clearPlayQueue();
+    };
+
+    (*fetchNext)();
+}
+
 void AppContext::preparePlaybackFromItems(const QString &ratingKey, const QVariant &items) {
     QJsonArray candidates;
     if (items.typeId() == QMetaType::QString) {
@@ -789,7 +1194,6 @@ void AppContext::preparePlaybackFromItems(const QString &ratingKey, const QVaria
         candidates = QJsonValue::fromVariant(items).toArray();
     }
     if (ratingKey.isEmpty() || candidates.isEmpty()) {
-        qDebug() << "preparePlaybackFromItems: empty, falling back to preparePlayback";
         preparePlayback(ratingKey);
         return;
     }
@@ -807,20 +1211,22 @@ void AppContext::preparePlaybackFromItems(const QString &ratingKey, const QVaria
     }
 
     if (selectedIndex < 0) {
-        qDebug() << "preparePlaybackFromItems: selectedIndex -1, falling back";
         preparePlayback(ratingKey);
         return;
     }
 
-    qDebug() << "preparePlaybackFromItems: setting queue and playing";
     ++m_playbackRequestSerial;
     setPlaybackStreamUrl("");
     setQueueAndPlay(queue, selectedIndex);
 }
 
 void AppContext::setQueueAndPlay(const QJsonArray &queue, int index) {
-    m_playQueue = queue;
-    setPlayQueueJson(QString::fromUtf8(QJsonDocument(queue).toJson(QJsonDocument::Compact)));
+    QJsonArray normalizedQueue;
+    for (const auto &value : queue)
+        normalizedQueue.append(normalizeQueueItem(value.toObject()));
+
+    m_playQueue = normalizedQueue;
+    setPlayQueueJson(QString::fromUtf8(QJsonDocument(normalizedQueue).toJson(QJsonDocument::Compact)));
     emit playQueueIndexChanged();
     loadQueueItem(index);
 }
@@ -829,8 +1235,8 @@ void AppContext::loadQueueItem(int index) {
     if (index < 0 || index >= m_playQueue.size())
         return;
 
-    const QJsonObject queueItem = m_playQueue.at(index).toObject();
-    const QString ratingKey = queueItem["rating_key"].toString();
+    const QJsonObject queueItem = normalizeQueueItem(m_playQueue.at(index).toObject());
+    const QString ratingKey = itemRatingKey(queueItem);
     if (ratingKey.isEmpty())
         return;
 
@@ -864,10 +1270,8 @@ void AppContext::loadQueueItem(int index) {
         }
 
         const QJsonArray parts = media.first().toObject()["Part"].toArray();
-        if (parts.isEmpty()) {
-            qDebug() << "loadQueueItem: no Parts";
+        if (parts.isEmpty())
             return;
-        }
 
         const QString partKey = parts.first().toObject()["key"].toString();
         const QString streamUrl = streamUrlForPartKey(partKey);
@@ -887,7 +1291,7 @@ void AppContext::playQueueNext() {
 }
 
 void AppContext::playQueueAt(int index) {
-    if (index >= 0 && index < m_playQueue.size() && index != m_playQueueIndex)
+    if (index >= 0 && index < m_playQueue.size())
         loadQueueItem(index);
 }
 

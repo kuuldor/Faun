@@ -113,6 +113,8 @@ public:
     Q_INVOKABLE void fetchSectionFilterOptions(const QString &filterKey);
     Q_INVOKABLE void showItemDetail(const QString &ratingKey);
     Q_INVOKABLE void browseChildren(const QString &ratingKey);
+    Q_INVOKABLE void browsePlaylistItems(const QString &playlistKey);
+    Q_INVOKABLE void browseFlattenedPhotoChildren(const QString &ratingKey);
     Q_INVOKABLE void showPersonDetail(const QVariantMap &person);
     Q_INVOKABLE QString childrenDataJson(const QString &key) const;
     Q_INVOKABLE QString sectionDataJson(const QString &sectionKey) const;
@@ -121,6 +123,9 @@ public:
     Q_INVOKABLE void connectDiscoveredServer(const QString &serverUrl, const QString &serverName);
     Q_INVOKABLE void selectHub(int hubIndex);
     Q_INVOKABLE void preparePlayback(const QString &ratingKey);
+    Q_INVOKABLE void prepareCollectionPlayback(const QString &ratingKey);
+    Q_INVOKABLE void prepareArtistPlayback(const QString &artistKey);
+    Q_INVOKABLE void preparePlaylistPlayback(const QString &playlistKey);
     Q_INVOKABLE void preparePlaybackFromItems(const QString &ratingKey, const QVariant &items);
     Q_INVOKABLE void playQueuePrevious();
     Q_INVOKABLE void playQueueNext();
@@ -173,6 +178,7 @@ private:
     void setPlayQueueIndexValue(int v);
     void setQueueAndPlay(const QJsonArray &queue, int index);
     void loadQueueItem(int index);
+    void prepareCollectionPlaybackFromItem(const QString &ratingKey);
     QString streamUrlForPartKey(const QString &partKey) const;
 
     QString m_authToken;
@@ -202,6 +208,7 @@ private:
     QJsonArray m_playQueue;
     int m_playQueueIndex = -1;
     quint64 m_playbackRequestSerial = 0;
+    quint64 m_childrenRequestSerial = 0;
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;

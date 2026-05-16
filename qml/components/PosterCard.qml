@@ -16,6 +16,7 @@ Item {
     property bool showParentTitle: false
     property string subtitle: ""
     signal activated(var key)
+    signal playRequested(var key)
     signal personSelected(var person)
 
     function parentDisplayTitle() {
@@ -78,7 +79,7 @@ Item {
         return p
     }
 
-    function handleClick() {
+    function ratingKey() {
         if (!itemData) return
         var ratingKey = (itemData.rating_key || itemData.ratingKey || "").toString()
         if ((ratingKey.length === 0 || ratingKey === "0") && itemData.key) {
@@ -86,6 +87,12 @@ Item {
             if (match && match.length > 1)
                 ratingKey = match[1]
         }
+        return ratingKey
+    }
+
+    function handleClick() {
+        if (!itemData) return
+        var ratingKey = root.ratingKey()
         if (ratingKey.length > 0 && ratingKey !== "0") {
             root.activated(ratingKey)
         } else if (itemData.key) {
@@ -93,6 +100,12 @@ Item {
         } else if (isPersonItem()) {
             root.personSelected(personObject())
         }
+    }
+
+    function handlePlayClick() {
+        var key = root.ratingKey()
+        if (key.length > 0 && key !== "0")
+            root.playRequested(key)
     }
 
     function firstLineTitle() {
@@ -141,20 +154,60 @@ Item {
             }
         }
 
-        Rectangle {
+        Item {
             anchors.centerIn: parent
             width: root.helpers ? root.helpers.dp(48) : 48
             height: root.helpers ? root.helpers.dp(48) : 48
-            radius: width / 2
-            color: "#f1b66a"
+            z: 2
             opacity: hoverHandler.hovered ? 1.0 : 0.0
             Behavior on opacity { NumberAnimation { duration: 150 } }
-            Text { anchors.centerIn: parent; text: "▶"; color: "#1d1406"; font.pixelSize: root.helpers ? root.helpers.sp(18) : 18 }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: playHover.hovered ? "#f1b66a" : "transparent"
+                border.color: "#f5f6f8"
+                border.width: root.helpers ? root.helpers.dp(2) : 2
+            }
+
+            Canvas {
+                id: playTriangle
+                anchors.centerIn: parent
+                width: root.helpers ? root.helpers.dp(17) : 17
+                height: root.helpers ? root.helpers.dp(19) : 19
+                onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.fillStyle = playHover.hovered ? "#0b0f14" : "#f5f6f8"
+                    ctx.beginPath()
+                    ctx.moveTo(width * 0.22, height * 0.12)
+                    ctx.lineTo(width * 0.22, height * 0.88)
+                    ctx.lineTo(width * 0.88, height * 0.5)
+                    ctx.closePath()
+                    ctx.fill()
+                }
+                Connections {
+                    target: playHover
+                    function onHoveredChanged() { playTriangle.requestPaint() }
+                }
+            }
+
+            HoverHandler { id: playHover; cursorShape: Qt.PointingHandCursor }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: function(mouse) {
+                    mouse.accepted = true
+                    root.handlePlayClick()
+                }
+            }
         }
 
          HoverHandler { id: hoverHandler }
         MouseArea {
             anchors.fill: parent
+            z: 1
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: root.handleClick()

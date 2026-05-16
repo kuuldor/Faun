@@ -8,10 +8,10 @@ Faun is a desktop client for Plex Media Server. It focuses on browsing Plex libr
 - Pick a Plex Media Server and browse its libraries.
 - Browse home hubs, recently added media, Continue Watching, and library sections.
 - Use library tabs for Recommended, Library, and Categories views, with filtering, media type selection, sorting, and a title index for quick jumps.
-- Open typed detail pages for movies, shows, seasons, episodes, people, and artists.
-- View show seasons, season episode lists, cast and crew, media details, and related person/artist media.
-- Play videos in a full-window player with seek, skip, play/pause, mute, volume, previous/next, and keyboard controls.
-- Use play queues: movies play as a single-item queue, while episodes queue their season siblings and auto-advance.
+- Open typed detail pages for movies, shows, seasons, episodes, tracks, albums, playlists, photos, people, and artists.
+- View show seasons, season episode lists, music releases, playlist track lists, photo album contents, cast and crew, media details, and related person/artist media.
+- Play videos, music, and photos in a full-window player with seek, skip, play/pause, mute, volume, previous/next, repeat, shuffle, fullscreen, minimize, and keyboard controls.
+- Use play queues: movies play as a single-item queue, episodes queue their season siblings, albums/playlists/artists/photo albums queue their playable contents, and playback auto-advances.
 - Open the queue drawer during playback and jump to another queued item.
 - Adjust UI scale from Settings.
 
@@ -33,12 +33,13 @@ Faun remembers your Plex token, selected server, server name, and UI scale betwe
 - `Esc`: close playback.
 - Previous/next buttons move through the active play queue when available.
 - The queue button opens a right-side play queue drawer.
+- The minimize button collapses playback into the bottom bar without stopping playback.
 - Controls auto-hide while idle and reappear on mouse movement.
 
 ## Notes
 
 - Faun direct-plays Plex media streams and relies on mpv for codec support.
-- Person and artist pages use data available from the selected Plex Media Server. Some richer Plex Web biography fields may not be available from the local server API.
+- Person and artist pages use data available from the selected Plex Media Server. Artist pages prefer the PMS metadata tree endpoint and fall back to children/leaves endpoints when needed.
 - Playlist editing, chapter navigation, and audio/subtitle track selection are planned future improvements.
 
 ## Build

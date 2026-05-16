@@ -108,8 +108,75 @@ Item {
 
     function mediaTitle() {
         if (person.item_subtype === "artist" || detail.item_subtype === "artist")
-            return mediaItems.length + " Albums"
+            return mediaItems.length + " Items"
         return "Movies & Shows in Media Libraries"
+    }
+
+    function isArtistDetail() {
+        return person.item_subtype === "artist" || detail.item_subtype === "artist" || detail.media_type === "artist"
+    }
+
+    function itemSubtype(item) {
+        return item ? (item.item_subtype || item.media_type || item.type || "").toString().toLowerCase() : ""
+    }
+
+    function artistTracks() {
+        var result = []
+        for (var i = 0; i < mediaItems.length; i++) {
+            var item = mediaItems[i]
+            if ((item.item_kind || "").toString().toLowerCase() === "playable" && itemSubtype(item) === "track")
+                result.push(item)
+        }
+        return result
+    }
+
+    function artistReleases() {
+        var result = []
+        for (var i = 0; i < mediaItems.length; i++) {
+            var item = mediaItems[i]
+            if ((item.item_kind || "").toString().toLowerCase() === "collection" && itemSubtype(item) === "album")
+                result.push(item)
+        }
+        return result
+    }
+
+    function releaseKind(item) {
+        var values = [
+            item ? item.subtype : "",
+            item ? item.subType : "",
+            item ? item.secondaryType : "",
+            item ? item.albumType : "",
+            item ? item.format : ""
+        ].join(" ").toLowerCase()
+        if (values.indexOf("compilation") >= 0)
+            return "compilations"
+        if (values.indexOf("single") >= 0 || values.indexOf("ep") >= 0)
+            return "singles"
+        return "albums"
+    }
+
+    function releasesForKind(kind) {
+        var result = []
+        var releases = artistReleases()
+        for (var i = 0; i < releases.length; i++) {
+            if (releaseKind(releases[i]) === kind)
+                result.push(releases[i])
+        }
+        return result
+    }
+
+    function artistReleaseSections() {
+        var sections = []
+        var albums = releasesForKind("albums")
+        var singles = releasesForKind("singles")
+        var compilations = releasesForKind("compilations")
+        if (albums.length > 0)
+            sections.push({ title: albums.length + " Albums", items: albums })
+        if (singles.length > 0)
+            sections.push({ title: "Singles & EPs", items: singles })
+        if (compilations.length > 0)
+            sections.push({ title: "Compilations", items: compilations })
+        return sections
     }
 
     function scrollByPage(direction) {
@@ -278,7 +345,7 @@ Item {
             }
 
             ColumnLayout {
-                visible: root.mediaItems.length > 0
+                visible: root.mediaItems.length > 0 && !root.isArtistDetail()
                 Layout.fillWidth: true
                 spacing: 14
 
@@ -304,6 +371,45 @@ Item {
                                 itemData: modelData
                                 helpers: root.helpers
                                 onActivated: function(key) { root.navigateTo("itemdetail", key) }
+                                onPlayRequested: function(key) { root.appState.preparePlayback(key) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Repeater {
+                model: root.isArtistDetail() ? root.artistReleaseSections() : []
+                delegate: ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 14
+
+                    Text {
+                        text: modelData.title
+                        color: "#eef2f7"
+                        font.pixelSize: root.helpers ? root.helpers.sp(22) : 22
+                        font.weight: Font.DemiBold
+                    }
+
+                    Flickable {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: root.helpers ? root.helpers.dp(255) : 255
+                        contentWidth: releaseRow.implicitWidth
+                        contentHeight: root.helpers ? root.helpers.dp(255) : 255
+                        clip: true
+
+                        Row {
+                            id: releaseRow
+                            spacing: 16
+                            Repeater {
+                                model: modelData.items
+                                delegate: PosterCard {
+                                    itemData: modelData
+                                    helpers: root.helpers
+                                    baseCardHeight: 170
+                                    onActivated: function(key) { root.navigateTo("itemdetail", key) }
+                                    onPlayRequested: function(key) { root.appState.preparePlayback(key) }
+                                }
                             }
                         }
                     }
