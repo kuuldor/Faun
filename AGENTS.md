@@ -27,7 +27,7 @@ There are **no tests**. Build success is the verification step.
 | State / data (QObject) | `src/AppContext.h/.cpp` | QML type `AppState` (registered by `com.faun.app` QML module) |
 | HTTP client | `src/PlexClient.h/.cpp` | Not QML-exposed (called by AppContext) |
 | Data structs | `src/Models.h` | Exposed as JSON strings via Q_PROPERTY (HubInfo, MediaItem, MediaServer) |
-| Video surface | `src/VideoSurface.h/.cpp` | QML type `VideoSurface` (registered by `com.faun.native` QML module) |
+| Video surface | `src/VideoSurface.h/.cpp` | QML type `VideoSurface` (registered by `com.faun.native` QML module). Exposes audio/subtitle/chapter track metadata + speed control |
 
 - C++ ↔ QML communication is via JSON `QString` properties. No C++ model classes are exposed; QML parses the JSON.
 - `CMAKE_AUTOMOC ON` — MOC runs automatically on headers with Q_OBJECT/Q_GADGET/Q_INVOKABLE.
@@ -45,6 +45,23 @@ There are **no tests**. Build success is the verification step.
 | `prepareFolderPlayback(key)` | Fetches folder contents via `fetchSectionContentsByKey`, filters playable |
 | `prepareCollectionPlaybackFromItem(key)` | Recursively flattens collection children |
 | `preparePlaybackFromItems(key, items)` | Uses caller-supplied item list (e.g. photo albums) |
+
+## Playback settings
+
+`PlayerOverlay` exposes a **settings drawer** (`settingsDrawerOpen`) controlled from the `⋮` button in the bottom bar. Key properties and methods:
+
+| Source | Property/Method | Description |
+|--------|-----------------|-------------|
+| `VideoSurface` | `audioTracksJson` / `subtitleTracksJson` / `chaptersJson` | JSON arrays of available tracks/chapters |
+| `VideoSurface` | `mpvSelectAudioTrack(id)` / `mpvSelectSubtitleTrack(id)` | Switch audio/subtitle track |
+| `VideoSurface` | `mpvSelectChapter(idx)` / `mpvChapterPrevious()` / `mpvChapterNext()` | Chapter navigation |
+| `VideoSurface` | `mpvSetSpeed(speed)` / `speed` | Playback speed (0.5x–2.0x) |
+| `VideoSurface` | `loading` / `errorText` | Buffering/load state and error messages |
+| `AppState` | `playbackQuality` / `playbackQualityOptionsJson` | Current quality and available quality options |
+| `AppState` | `setPlaybackQuality(quality)` | Switch playback quality (e.g. "original", "1080p") |
+
+- When settings drawer is open, the auto-hide timer is paused (controls remain visible).
+- Quality selection reconstructs the stream URL from the current item's Part metadata.
 
 ## Library tab rendering
 
