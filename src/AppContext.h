@@ -42,6 +42,8 @@ class AppContext : public QObject {
     Q_PROPERTY(double uiScale READ uiScale WRITE setUiScale NOTIFY uiScaleChanged)
     Q_PROPERTY(QString playbackStreamUrl READ playbackStreamUrl WRITE setPlaybackStreamUrl NOTIFY playbackStreamUrlChanged)
     Q_PROPERTY(QString playbackItemJson READ playbackItemJson WRITE setPlaybackItemJson NOTIFY playbackItemJsonChanged)
+    Q_PROPERTY(QString playbackQuality READ playbackQuality NOTIFY playbackQualityChanged)
+    Q_PROPERTY(QString playbackQualityOptionsJson READ playbackQualityOptionsJson NOTIFY playbackQualityOptionsJsonChanged)
     Q_PROPERTY(QString playQueueJson READ playQueueJson NOTIFY playQueueJsonChanged)
     Q_PROPERTY(int playQueueIndex READ playQueueIndex NOTIFY playQueueIndexChanged)
     Q_PROPERTY(bool hasPreviousQueueItem READ hasPreviousQueueItem NOTIFY playQueueIndexChanged)
@@ -74,6 +76,8 @@ public:
     double uiScale() const { return m_uiScale; }
     QString playbackStreamUrl() const { return m_playbackStreamUrl; }
     QString playbackItemJson() const { return m_playbackItemJson; }
+    QString playbackQuality() const { return m_playbackQuality; }
+    QString playbackQualityOptionsJson() const { return m_playbackQualityOptionsJson; }
     QString playQueueJson() const { return m_playQueueJson; }
     int playQueueIndex() const { return m_playQueueIndex; }
     bool hasPreviousQueueItem() const { return m_playQueueIndex > 0; }
@@ -132,6 +136,7 @@ public:
     Q_INVOKABLE void playQueueNext();
     Q_INVOKABLE void playQueueAt(int index);
     Q_INVOKABLE void clearPlayQueue();
+    Q_INVOKABLE void setPlaybackQuality(const QString &quality);
     Q_INVOKABLE void reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs);
     Q_INVOKABLE void performSearch(const QString &query);
 
@@ -159,6 +164,8 @@ signals:
     void uiScaleChanged();
     void playbackStreamUrlChanged();
     void playbackItemJsonChanged();
+    void playbackQualityChanged();
+    void playbackQualityOptionsJsonChanged();
     void playQueueJsonChanged();
     void playQueueIndexChanged();
     void searchResultsJsonChanged();
@@ -177,10 +184,14 @@ private:
     void fetchHubsForCurrentServer();
     void setPlayQueueJson(const QString &v);
     void setPlayQueueIndexValue(int v);
+    void setPlaybackQualityOptionsJson(const QString &v);
     void setQueueAndPlay(const QJsonArray &queue, int index);
     void loadQueueItem(int index);
     void prepareCollectionPlaybackFromItem(const QString &ratingKey);
     QString streamUrlForPartKey(const QString &partKey) const;
+    QString streamUrlForPlaybackItem(const QJsonObject &item, const QString &quality) const;
+    QJsonArray qualityOptionsForItem(const QJsonObject &item) const;
+
 
     QString m_authToken;
     QString m_currentHubJson{"{}"};
@@ -204,6 +215,9 @@ private:
     QString m_personMediaJson{"[]"};
     double m_uiScale = 1.0;
     QString m_playbackStreamUrl;
+    QString m_playbackQuality{"original"};
+    QString m_playbackQualityOptionsJson{"[]"};
+    QJsonObject m_currentPlaybackItem;
     QString m_playbackItemJson{"{}"};
     QString m_playQueueJson{"[]"};
     QJsonArray m_playQueue;

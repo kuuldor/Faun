@@ -2,6 +2,7 @@
 
 #include <QtQuick/QQuickFramebufferObject>
 #include <QUrl>
+#include <QString>
 
 struct mpv_handle;
 struct mpv_render_context;
@@ -13,6 +14,14 @@ class VideoSurface : public QQuickFramebufferObject {
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(int volume READ volume NOTIFY volumeChanged)
+    Q_PROPERTY(QString audioTracksJson READ audioTracksJson NOTIFY audioTracksJsonChanged)
+    Q_PROPERTY(QString subtitleTracksJson READ subtitleTracksJson NOTIFY subtitleTracksJsonChanged)
+    Q_PROPERTY(QString chaptersJson READ chaptersJson NOTIFY chaptersJsonChanged)
+    Q_PROPERTY(QString currentAudioId READ currentAudioId NOTIFY currentAudioIdChanged)
+    Q_PROPERTY(QString currentSubtitleId READ currentSubtitleId NOTIFY currentSubtitleIdChanged)
+    Q_PROPERTY(double speed READ speed NOTIFY speedChanged)
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    Q_PROPERTY(QString errorText READ errorText NOTIFY errorTextChanged)
     QML_NAMED_ELEMENT(VideoSurface)
 
 public:
@@ -26,6 +35,14 @@ public:
     qint64 position() const { return m_position; }
     bool playing() const { return m_playing; }
     int volume() const { return m_volume; }
+    QString audioTracksJson() const { return m_audioTracksJson; }
+    QString subtitleTracksJson() const { return m_subtitleTracksJson; }
+    QString chaptersJson() const { return m_chaptersJson; }
+    QString currentAudioId() const { return m_currentAudioId; }
+    QString currentSubtitleId() const { return m_currentSubtitleId; }
+    double speed() const { return m_speed; }
+    bool loading() const { return m_loading; }
+    QString errorText() const { return m_errorText; }
 
     Q_INVOKABLE void mpvPlay();
     Q_INVOKABLE void mpvPause();
@@ -35,6 +52,12 @@ public:
     Q_INVOKABLE void mpvSetVolume(int vol);
     Q_INVOKABLE void mpvSkipBack(qint64 ms);
     Q_INVOKABLE void mpvSkipForward(qint64 ms);
+    Q_INVOKABLE void mpvSelectAudioTrack(const QString &trackId);
+    Q_INVOKABLE void mpvSelectSubtitleTrack(const QString &trackId);
+    Q_INVOKABLE void mpvSelectChapter(int chapterIndex);
+    Q_INVOKABLE void mpvChapterPrevious();
+    Q_INVOKABLE void mpvChapterNext();
+    Q_INVOKABLE void mpvSetSpeed(double speed);
 
     Renderer *createRenderer() const override;
 
@@ -47,18 +70,38 @@ signals:
     void positionChanged();
     void playingChanged();
     void volumeChanged();
+    void audioTracksJsonChanged();
+    void subtitleTracksJsonChanged();
+    void chaptersJsonChanged();
+    void currentAudioIdChanged();
+    void currentSubtitleIdChanged();
+    void speedChanged();
+    void loadingChanged();
+    void errorTextChanged();
     void playbackEnded();
 
 private:
     friend class VideoSurfaceRenderer;
     Q_INVOKABLE void onMpvEvents();
     void clearPlaybackState();
+    void setLoading(bool loading);
+    void setErrorText(const QString &errorText);
+    void updateTrackList(const struct mpv_node *node);
+    void updateChapterList(const struct mpv_node *node);
 
     QUrl m_source;
     qint64 m_duration = 0;
     qint64 m_position = 0;
     bool m_playing = false;
     int m_volume = 100;
+    QString m_audioTracksJson{"[]"};
+    QString m_subtitleTracksJson{"[]"};
+    QString m_chaptersJson{"[]"};
+    QString m_currentAudioId{"auto"};
+    QString m_currentSubtitleId{"no"};
+    double m_speed = 1.0;
+    bool m_loading = false;
+    QString m_errorText;
 
     mpv_handle *m_mpv = nullptr;
     mpv_render_context *m_mpvRenderCtx = nullptr;

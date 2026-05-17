@@ -2,10 +2,62 @@
 
 #include <QtOpenGL/QOpenGLFramebufferObject>
 #include <QtGui/QOpenGLContext>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <mpv/client.h>
 #include <mpv/render.h>
 #include <mpv/render_gl.h>
+
+namespace {
+QJsonValue mpvNodeToJson(const mpv_node *node) {
+    if (!node)
+        return {};
+
+    switch (node->format) {
+    case MPV_FORMAT_STRING:
+    case MPV_FORMAT_OSD_STRING:
+        return QString::fromUtf8(node->u.string ? node->u.string : "");
+    case MPV_FORMAT_FLAG:
+        return node->u.flag != 0;
+    case MPV_FORMAT_INT64:
+        return static_cast<qint64>(node->u.int64);
+    case MPV_FORMAT_DOUBLE:
+        return node->u.double_;
+    case MPV_FORMAT_NODE_ARRAY: {
+        QJsonArray arr;
+        if (!node->u.list)
+            return arr;
+        for (int i = 0; i < node->u.list->num; ++i)
+            arr.append(mpvNodeToJson(&node->u.list->values[i]));
+        return arr;
+    }
+    case MPV_FORMAT_NODE_MAP: {
+        QJsonObject obj;
+        if (!node->u.list)
+            return obj;
+        for (int i = 0; i < node->u.list->num; ++i) {
+            const char *key = node->u.list->keys ? node->u.list->keys[i] : nullptr;
+            if (key)
+                obj.insert(QString::fromUtf8(key), mpvNodeToJson(&node->u.list->values[i]));
+        }
+        return obj;
+    }
+    default:
+        return {};
+    }
+}
+
+QString jsonCompact(const QJsonArray &array) {
+    return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
+}
+
+QString mpvErrorString(int code) {
+    const char *message = mpv_error_string(code);
+    return QString::fromUtf8(message ? message : "Playback error");
+}
+}
 
 static void onRenderUpdate(void *ctx) {
     VideoSurface *s = static_cast<VideoSurface *>(ctx);
@@ -35,6 +87,13 @@ VideoSurface::VideoSurface(QQuickItem *parent)
     mpv_observe_property(m_mpv, 0, "time-pos", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 0, "pause", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(m_mpv, 0, "track-list", MPV_FORMAT_NODE);
+    mpv_observe_property(m_mpv, 0, "chapter-list", MPV_FORMAT_NODE);
+    mpv_observe_property(m_mpv, 0, "aid", MPV_FORMAT_STRING);
+    mpv_observe_property(m_mpv, 0, "sid", MPV_FORMAT_STRING);
+    mpv_observe_property(m_mpv, 0, "speed", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(m_mpv, 0, "paused-for-cache", MPV_FORMAT_FLAG);
+    mpv_observe_property(m_mpv, 0, "core-idle", MPV_FORMAT_FLAG);
 
     mpv_set_wakeup_callback(m_mpv, onMpvWakeup, this);
     mpv_initialize(m_mpv);
@@ -70,6 +129,8 @@ void VideoSurface::setSource(const QUrl &url) {
     const QByteArray utf8 = url.toString().toUtf8();
     const char *args[] = {"loadfile", utf8.constData(), "replace", nullptr};
     mpv_command_async(m_mpv, 0, args);
+    setErrorText({});
+    setLoading(true);
     if (!m_playing) {
         m_playing = true;
         emit playingChanged();
@@ -159,6 +220,48 @@ void VideoSurface::mpvSkipForward(qint64 ms) {
     }
 }
 
+void VideoSurface::mpvSelectAudioTrack(const QString &trackId) {
+    if (!m_mpv || trackId.isEmpty())
+        return;
+    const QByteArray utf8 = trackId.toUtf8();
+    mpv_set_property_string(m_mpv, "aid", utf8.constData());
+}
+
+void VideoSurface::mpvSelectSubtitleTrack(const QString &trackId) {
+    if (!m_mpv)
+        return;
+    const QByteArray utf8 = (trackId.isEmpty() ? QStringLiteral("no") : trackId).toUtf8();
+    mpv_set_property_string(m_mpv, "sid", utf8.constData());
+}
+
+void VideoSurface::mpvSelectChapter(int chapterIndex) {
+    if (!m_mpv)
+        return;
+    int64_t value = chapterIndex;
+    mpv_set_property_async(m_mpv, 0, "chapter", MPV_FORMAT_INT64, &value);
+}
+
+void VideoSurface::mpvChapterPrevious() {
+    if (!m_mpv)
+        return;
+    const char *args[] = {"add", "chapter", "-1", nullptr};
+    mpv_command_async(m_mpv, 0, args);
+}
+
+void VideoSurface::mpvChapterNext() {
+    if (!m_mpv)
+        return;
+    const char *args[] = {"add", "chapter", "1", nullptr};
+    mpv_command_async(m_mpv, 0, args);
+}
+
+void VideoSurface::mpvSetSpeed(double speed) {
+    if (!m_mpv)
+        return;
+    double clamped = qBound(0.25, speed, 4.0);
+    mpv_set_property_async(m_mpv, 0, "speed", MPV_FORMAT_DOUBLE, &clamped);
+}
+
 void VideoSurface::clearPlaybackState() {
     if (m_duration != 0) {
         m_duration = 0;
@@ -172,6 +275,103 @@ void VideoSurface::clearPlaybackState() {
         m_playing = false;
         emit playingChanged();
     }
+    setLoading(false);
+    setErrorText({});
+    if (m_audioTracksJson != "[]") {
+        m_audioTracksJson = "[]";
+        emit audioTracksJsonChanged();
+    }
+    if (m_subtitleTracksJson != "[]") {
+        m_subtitleTracksJson = "[]";
+        emit subtitleTracksJsonChanged();
+    }
+    if (m_chaptersJson != "[]") {
+        m_chaptersJson = "[]";
+        emit chaptersJsonChanged();
+    }
+    if (m_currentAudioId != "auto") {
+        m_currentAudioId = "auto";
+        emit currentAudioIdChanged();
+    }
+    if (m_currentSubtitleId != "no") {
+        m_currentSubtitleId = "no";
+        emit currentSubtitleIdChanged();
+    }
+    if (!qFuzzyCompare(m_speed, 1.0)) {
+        m_speed = 1.0;
+        emit speedChanged();
+    }
+}
+
+void VideoSurface::setLoading(bool loading) {
+    if (m_loading == loading)
+        return;
+    m_loading = loading;
+    emit loadingChanged();
+}
+
+void VideoSurface::setErrorText(const QString &errorText) {
+    if (m_errorText == errorText)
+        return;
+    m_errorText = errorText;
+    emit errorTextChanged();
+}
+
+void VideoSurface::updateTrackList(const mpv_node *node) {
+    const QJsonArray tracks = mpvNodeToJson(node).toArray();
+    QJsonArray audioTracks;
+    QJsonArray subtitleTracks;
+
+    for (const auto &value : tracks) {
+        QJsonObject track = value.toObject();
+        const QString type = track["type"].toString();
+        QJsonObject item;
+        const QJsonValue id = track["id"];
+        item["id"] = id.isDouble() ? QString::number(id.toInt()) : id.toString();
+        item["title"] = track["title"].toString();
+        item["lang"] = track["lang"].toString();
+        item["codec"] = track["codec"].toString();
+        item["default"] = track["default"].toBool();
+        item["forced"] = track["forced"].toBool();
+        item["external"] = track["external"].toBool();
+        item["selected"] = track["selected"].toBool();
+
+        if (type == "audio")
+            audioTracks.append(item);
+        else if (type == "sub")
+            subtitleTracks.append(item);
+    }
+
+    const QString audioJson = jsonCompact(audioTracks);
+    if (m_audioTracksJson != audioJson) {
+        m_audioTracksJson = audioJson;
+        emit audioTracksJsonChanged();
+    }
+
+    const QString subtitleJson = jsonCompact(subtitleTracks);
+    if (m_subtitleTracksJson != subtitleJson) {
+        m_subtitleTracksJson = subtitleJson;
+        emit subtitleTracksJsonChanged();
+    }
+}
+
+void VideoSurface::updateChapterList(const mpv_node *node) {
+    const QJsonArray chapters = mpvNodeToJson(node).toArray();
+    QJsonArray normalized;
+    for (int i = 0; i < chapters.size(); ++i) {
+        const QJsonObject chapter = chapters.at(i).toObject();
+        QJsonObject item;
+        item["index"] = i;
+        item["title"] = chapter["title"].toString(QStringLiteral("Chapter %1").arg(i + 1));
+        item["time"] = chapter["time"];
+        normalized.append(item);
+    }
+
+    const QString json = jsonCompact(normalized);
+    if (m_chaptersJson != json) {
+        m_chaptersJson = json;
+        emit chaptersJsonChanged();
+    }
 }
 
 void VideoSurface::onMpvEvents() {
@@ -181,6 +381,13 @@ void VideoSurface::onMpvEvents() {
         if (event->event_id == MPV_EVENT_NONE) break;
 
         switch (event->event_id) {
+        case MPV_EVENT_START_FILE:
+            setLoading(true);
+            setErrorText({});
+            break;
+        case MPV_EVENT_FILE_LOADED:
+            setLoading(false);
+            break;
         case MPV_EVENT_PROPERTY_CHANGE: {
             auto *prop = static_cast<mpv_event_property *>(event->data);
             if (prop->name && prop->format == MPV_FORMAT_DOUBLE) {
@@ -194,6 +401,11 @@ void VideoSurface::onMpvEvents() {
                 } else if (strcmp(prop->name, "volume") == 0) {
                     int v = static_cast<int>(val);
                     if (m_volume != v) { m_volume = v; emit volumeChanged(); }
+                } else if (strcmp(prop->name, "speed") == 0) {
+                    if (!qFuzzyCompare(m_speed, val)) {
+                        m_speed = val;
+                        emit speedChanged();
+                    }
                 }
             } else if (prop->name && prop->format == MPV_FORMAT_FLAG) {
                 if (strcmp(prop->name, "pause") == 0) {
@@ -203,13 +415,35 @@ void VideoSurface::onMpvEvents() {
                         m_playing = newPlaying;
                         emit playingChanged();
                     }
+                } else if (strcmp(prop->name, "paused-for-cache") == 0 || strcmp(prop->name, "core-idle") == 0) {
+                    int active = *static_cast<int *>(prop->data);
+                    setLoading(active != 0 && !m_source.isEmpty());
                 }
+            } else if (prop->name && prop->format == MPV_FORMAT_STRING) {
+                const char *rawValue = prop->data ? *static_cast<char **>(prop->data) : "";
+                const QString value = QString::fromUtf8(rawValue ? rawValue : "");
+                if (strcmp(prop->name, "aid") == 0 && m_currentAudioId != value) {
+                    m_currentAudioId = value;
+                    emit currentAudioIdChanged();
+                } else if (strcmp(prop->name, "sid") == 0 && m_currentSubtitleId != value) {
+                    m_currentSubtitleId = value;
+                    emit currentSubtitleIdChanged();
+                }
+            } else if (prop->name && prop->format == MPV_FORMAT_NODE) {
+                const auto *node = static_cast<mpv_node *>(prop->data);
+                if (strcmp(prop->name, "track-list") == 0)
+                    updateTrackList(node);
+                else if (strcmp(prop->name, "chapter-list") == 0)
+                    updateChapterList(node);
             }
             break;
         }
         case MPV_EVENT_END_FILE: {
             auto *ef = static_cast<mpv_event_end_file *>(event->data);
             bool ended = (ef->reason == MPV_END_FILE_REASON_EOF);
+            setLoading(false);
+            if (ef->reason == MPV_END_FILE_REASON_ERROR)
+                setErrorText(mpvErrorString(ef->error));
             if (ended) {
                 m_playing = false;
                 emit playingChanged();

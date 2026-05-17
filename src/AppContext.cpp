@@ -163,6 +163,7 @@ QString manualServerDisplayName(const QString &serverUrl) {
         return url.host();
     return serverUrl;
 }
+
 }
 
 AppContext::AppContext(QObject *parent)
@@ -975,6 +976,89 @@ QString AppContext::streamUrlForPartKey(const QString &partKey) const {
     url.setQuery(query);
     return url.toString();
 }
+QJsonArray AppContext::qualityOptionsForItem(const QJsonObject &item) const {
+    QJsonArray options;
+    const QJsonArray media = item["Media"].toArray();
+    if (media.isEmpty())
+        return options;
+
+    const QJsonObject firstMedia = media.first().toObject();
+    const int originalBitrate = firstMedia["bitrate"].toInt();
+    const QString resolution = firstMedia["videoResolution"].toString();
+    const QString label = QStringLiteral("Original%1%2")
+        .arg(originalBitrate > 0 ? QStringLiteral(" (%1 Mbps").arg(QString::number(originalBitrate / 1000.0, 'f', 1)) : QString())
+        .arg(originalBitrate > 0 ? (resolution.isEmpty() ? QStringLiteral(")") : QStringLiteral(", %1)").arg(resolution)) : QString());
+
+    QJsonObject original;
+    original["id"] = QStringLiteral("original");
+    original["label"] = label;
+    original["bitrate"] = originalBitrate;
+    original["resolution"] = resolution;
+    options.append(original);
+
+    const QList<QPair<QString, int>> presets = {
+        {QStringLiteral("20 Mbps, 1080p"), 20000},
+        {QStringLiteral("12 Mbps, 1080p"), 12000},
+        {QStringLiteral("8 Mbps, 1080p"), 8000},
+        {QStringLiteral("4 Mbps, 720p"), 4000},
+        {QStringLiteral("2 Mbps, 720p"), 2000},
+        {QStringLiteral("1.5 Mbps, 480p"), 1500},
+        {QStringLiteral("720 Kbps, 360p"), 720}
+    };
+
+    for (const auto &preset : presets) {
+        if (originalBitrate > 0 && preset.second >= originalBitrate)
+            continue;
+        QJsonObject option;
+        option["id"] = QStringLiteral("transcode:%1").arg(preset.second);
+        option["label"] = preset.first;
+        option["bitrate"] = preset.second;
+        option["resolution"] = preset.first.section(',', 1).trimmed();
+        options.append(option);
+    }
+
+    return options;
+}
+
+QString AppContext::streamUrlForPlaybackItem(const QJsonObject &item, const QString &quality) const {
+    const QJsonArray media = item["Media"].toArray();
+    if (media.isEmpty())
+        return {};
+
+    const QJsonObject firstMedia = media.first().toObject();
+    const QJsonArray parts = firstMedia["Part"].toArray();
+    if (parts.isEmpty())
+        return {};
+
+    if (quality == "original" || quality.isEmpty()) {
+        const QString partKey = parts.first().toObject()["key"].toString();
+        return streamUrlForPartKey(partKey);
+    }
+
+    if (!quality.startsWith(QStringLiteral("transcode:")))
+        return {};
+
+    const int bitrate = quality.mid(QStringLiteral("transcode:").size()).toInt();
+    if (bitrate <= 0)
+        return {};
+
+    QString base = m_serverUrl;
+    while (base.endsWith('/')) base.chop(1);
+
+    QUrl url(base + QStringLiteral("/video/:/transcode/universal/start.m3u8"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("path"), QStringLiteral("/library/metadata/%1").arg(itemRatingKey(item)));
+    query.addQueryItem(QStringLiteral("mediaIndex"), QStringLiteral("0"));
+    query.addQueryItem(QStringLiteral("partIndex"), QStringLiteral("0"));
+    query.addQueryItem(QStringLiteral("protocol"), QStringLiteral("hls"));
+    query.addQueryItem(QStringLiteral("directPlay"), QStringLiteral("0"));
+    query.addQueryItem(QStringLiteral("directStream"), QStringLiteral("1"));
+    query.addQueryItem(QStringLiteral("maxVideoBitrate"), QString::number(bitrate));
+    query.addQueryItem(QStringLiteral("videoBitrate"), QString::number(bitrate));
+    query.addQueryItem(QStringLiteral("X-Plex-Token"), m_authToken);
+    url.setQuery(query);
+    return url.toString();
+}
 
 void AppContext::preparePlayback(const QString &ratingKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
@@ -1278,6 +1362,10 @@ void AppContext::loadQueueItem(int index) {
             return;
 
         QJsonObject item = metadata.first().toObject();
+        m_currentPlaybackItem = item;
+        m_playbackQuality = QStringLiteral("original");
+        emit playbackQualityChanged();
+        setPlaybackQualityOptionsJson(QString::fromUtf8(QJsonDocument(qualityOptionsForItem(item)).toJson(QJsonDocument::Compact)));
         setPlaybackItemJson(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact)));
 
         const QJsonArray media = item["Media"].toArray();
@@ -1307,6 +1395,27 @@ void AppContext::loadQueueItem(int index) {
     });
 }
 
+void AppContext::setPlaybackQualityOptionsJson(const QString &v) {
+    if (m_playbackQualityOptionsJson != v) {
+        m_playbackQualityOptionsJson = v;
+        emit playbackQualityOptionsJsonChanged();
+    }
+}
+
+void AppContext::setPlaybackQuality(const QString &quality) {
+    if (quality.isEmpty() || m_currentPlaybackItem.isEmpty())
+        return;
+    const QString streamUrl = streamUrlForPlaybackItem(m_currentPlaybackItem, quality);
+    if (streamUrl.isEmpty())
+        return;
+    if (m_playbackQuality != quality) {
+        m_playbackQuality = quality;
+        emit playbackQualityChanged();
+    }
+    setPlaybackStreamUrl("");
+    setPlaybackStreamUrl(streamUrl);
+}
+
 void AppContext::playQueuePrevious() {
     if (hasPreviousQueueItem())
         loadQueueItem(m_playQueueIndex - 1);
@@ -1329,6 +1438,10 @@ void AppContext::clearPlayQueue() {
     setPlayQueueIndexValue(-1);
     setPlaybackStreamUrl("");
     setPlaybackItemJson("{}");
+    m_currentPlaybackItem = {};
+    m_playbackQuality = QStringLiteral("original");
+    emit playbackQualityChanged();
+    setPlaybackQualityOptionsJson("[]");
 }
 
 void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs) {

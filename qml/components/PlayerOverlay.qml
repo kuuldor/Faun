@@ -17,6 +17,7 @@ Rectangle {
     property var helpers
     property bool minimized: false
     property bool queueDrawerOpen: false
+    property bool settingsDrawerOpen: false
     property bool fullscreen: false
     property bool fullscreenEnteredByPlayer: false
     property int previousWindowVisibility: Window.Windowed
@@ -25,6 +26,7 @@ Rectangle {
     property var shuffleOrder: []
     property int shuffleIndex: 0
     property real seekValue: 0
+    property real pendingSeekAfterSourceMs: 0
     readonly property int bottomBarHeight: 104
     readonly property int minimizedPreviewMargin: 14
     readonly property int minimizedPreviewHeight: bottomBarHeight - minimizedPreviewMargin * 2
@@ -33,6 +35,52 @@ Rectangle {
         if (!appState) return []
         try { return JSON.parse(appState.playQueueJson) } catch (e) { return [] }
     }
+    property var audioTracks: {
+        try { return JSON.parse(video.audioTracksJson) } catch (e) { return [] }
+    }
+    property var subtitleTracks: {
+        try { return JSON.parse(video.subtitleTracksJson) } catch (e) { return [] }
+    }
+    property var chapters: {
+        try { return JSON.parse(video.chaptersJson) } catch (e) { return [] }
+    }
+    property var audioTrackOptions: {
+        var options = []
+        for (var i = 0; i < audioTracks.length; i++)
+            options.push({ label: trackLabel(audioTracks[i], "Audio " + (i + 1)), value: audioTracks[i].id })
+        return options.length > 0 ? options : [{ label: "Unavailable", value: "" }]
+    }
+    property var subtitleTrackOptions: {
+        var options = [{ label: "Off", value: "no" }]
+        for (var i = 0; i < subtitleTracks.length; i++)
+            options.push({ label: trackLabel(subtitleTracks[i], "Subtitle " + (i + 1)), value: subtitleTracks[i].id })
+        return options
+    }
+    property var chapterOptions: {
+        var options = []
+        for (var i = 0; i < chapters.length; i++)
+            options.push({ label: chapterLabel(chapters[i]), value: chapters[i].index })
+        return options.length > 0 ? options : [{ label: "No chapters", value: -1 }]
+    }
+    
+    property var qualityOptions: {
+        if (!appState) return [{ label: "Original", id: "original" }]
+        try {
+            var options = JSON.parse(appState.playbackQualityOptionsJson)
+            return options.length > 0 ? options : [{ label: "Original", id: "original" }]
+        } catch (e) {
+            return [{ label: "Original", id: "original" }]
+        }
+    }
+    readonly property var speedOptions: [
+        { label: "0.50x", value: 0.5 },
+        { label: "0.75x", value: 0.75 },
+        { label: "Normal", value: 1.0 },
+        { label: "1.25x", value: 1.25 },
+        { label: "1.50x", value: 1.5 },
+        { label: "1.75x", value: 1.75 },
+        { label: "2.00x", value: 2.0 }
+    ]
 
     signal closed
 
@@ -177,6 +225,7 @@ Rectangle {
         minimized = false
         playerRoot.visible = false
         queueDrawerOpen = false
+        settingsDrawerOpen = false
         resetPlaybackModes()
         video.mpvStop()
         closed()
@@ -184,7 +233,7 @@ Rectangle {
 
     function resetAutoHide() {
         controlsContainer.opacity = 1.0
-        if (minimized) {
+        if (minimized || settingsDrawerOpen) {
             autoHideTimer.stop()
             return
         }
@@ -194,6 +243,7 @@ Rectangle {
     function minimizePlayback() {
         restoreFullscreen()
         queueDrawerOpen = false
+        settingsDrawerOpen = false
         minimized = true
         resetAutoHide()
     }
@@ -289,7 +339,19 @@ Rectangle {
     Timer {
         id: autoHideTimer
         interval: 3000
-        onTriggered: controlsContainer.opacity = 0.0
+        onTriggered: if (!settingsDrawerOpen) controlsContainer.opacity = 0.0
+    }
+
+    Timer {
+        id: seekAfterSourceTimer
+        interval: 700
+        repeat: false
+        onTriggered: {
+            if (pendingSeekAfterSourceMs > 0) {
+                video.mpvSeek(pendingSeekAfterSourceMs)
+                pendingSeekAfterSourceMs = 0
+            }
+        }
     }
 
     Timer {
@@ -381,6 +443,13 @@ Rectangle {
                 var drawerX = parent.width - queueDrawer.width
                 if (mouse.x < drawerX) {
                     queueDrawerOpen = false
+                    return
+                }
+            }
+            if (settingsDrawerOpen) {
+                if (mouse.y < settingsDrawer.y) {
+                    settingsDrawerOpen = false
+                    resetAutoHide()
                     return
                 }
             }
@@ -664,7 +733,17 @@ Rectangle {
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "shuffle"; iconColor: shuffleMode ? "#e5a00d" : "#aeb1b7" }
                             }
                             Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
-                                opacity: 0.35
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        settingsDrawerOpen = !settingsDrawerOpen
+                                        if (settingsDrawerOpen)
+                                            queueDrawerOpen = false
+                                        resetAutoHide()
+                                    }
+                                }
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "sliders"; iconColor: "#aeb1b7" }
                             }
                             Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
@@ -674,6 +753,8 @@ Rectangle {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         queueDrawerOpen = !queueDrawerOpen
+                                        if (queueDrawerOpen)
+                                            settingsDrawerOpen = false
                                         resetAutoHide()
                                     }
                                 }
@@ -736,6 +817,234 @@ Rectangle {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: loadingBadge
+        visible: !playerRoot.minimized && (video.loading || video.errorText.length > 0)
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 84
+        width: Math.min(parent.width - 40, statusText.implicitWidth + 32)
+        height: 40
+        radius: 8
+        color: "#d0181a20"
+        border.color: video.errorText.length > 0 ? "#8a3d45" : "#383b43"
+        border.width: 1
+        z: 3
+
+        Text {
+            id: statusText
+            anchors.centerIn: parent
+            width: parent.width - 24
+            text: video.errorText.length > 0 ? video.errorText : "Loading..."
+            color: video.errorText.length > 0 ? "#ffb4b4" : "#e6e8ee"
+            font.pixelSize: 14
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+        }
+    }
+
+    Rectangle {
+        id: settingsDrawer
+        anchors.left: parent.left
+        anchors.right: parent.right
+        y: parent.height - playerRoot.bottomBarHeight - height
+        height: Math.min(280, Math.max(230, parent.height - playerRoot.bottomBarHeight - 24))
+        color: "#d824272c"
+        visible: playerRoot.settingsDrawerOpen
+        z: 2
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onPositionChanged: resetAutoHide()
+            onClicked: function(mouse) {
+                mouse.accepted = true
+                resetAutoHide()
+            }
+        }
+
+        Column {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 22
+            width: Math.min(parent.width - 48, 520)
+            spacing: 14
+
+            Text {
+                width: parent.width
+                text: "PLAYBACK SETTINGS"
+                color: "#f0f2f5"
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            GridLayout {
+                width: parent.width
+                columns: 2
+                columnSpacing: 16
+                rowSpacing: 10
+
+                Text {
+                    text: "QUALITY"
+                    color: "#969aa2"
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignRight
+                    Layout.preferredWidth: 190
+                }
+                ComboBox {
+                    id: qualityCombo
+                    Layout.preferredWidth: 260
+                    Layout.preferredHeight: 30
+                    model: qualityOptions
+                    textRole: "label"
+                    valueRole: "id"
+                    currentIndex: optionIndex(qualityOptions, appState ? appState.playbackQuality : "original", 0)
+                    onActivated: {
+                        if (!appState || currentValue === appState.playbackQuality)
+                            return
+                        pendingSeekAfterSourceMs = video.position || 0
+                        appState.setPlaybackQuality(currentValue)
+                        resetAutoHide()
+                    }
+                    background: Rectangle { color: "transparent" }
+                    contentItem: Text {
+                        text: qualityCombo.displayText + " ▾"
+                        color: "#e5a00d"
+                        font.pixelSize: 13
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Text {
+                    text: "AUDIO STREAM"
+                    color: "#969aa2"
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignRight
+                    Layout.preferredWidth: 190
+                }
+                ComboBox {
+                    id: audioCombo
+                    Layout.preferredWidth: 260
+                    Layout.preferredHeight: 30
+                    model: audioTrackOptions
+                    textRole: "label"
+                    valueRole: "value"
+                    enabled: audioTracks.length > 0
+                    currentIndex: optionIndex(audioTrackOptions, video.currentAudioId, 0)
+                    onActivated: {
+                        if (currentValue !== "")
+                            video.mpvSelectAudioTrack(currentValue)
+                        resetAutoHide()
+                    }
+                    background: Rectangle { color: "transparent" }
+                    contentItem: Text {
+                        text: audioCombo.displayText
+                        color: audioCombo.enabled ? "#e5a00d" : "#62666e"
+                        font.pixelSize: 13
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Text {
+                    text: "SUBTITLES"
+                    color: "#969aa2"
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignRight
+                    Layout.preferredWidth: 190
+                }
+                ComboBox {
+                    id: subtitleCombo
+                    Layout.preferredWidth: 260
+                    Layout.preferredHeight: 30
+                    model: subtitleTrackOptions
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: optionIndex(subtitleTrackOptions, video.currentSubtitleId, 0)
+                    onActivated: {
+                        video.mpvSelectSubtitleTrack(currentValue)
+                        resetAutoHide()
+                    }
+                    background: Rectangle { color: "transparent" }
+                    contentItem: Text {
+                        text: subtitleCombo.displayText
+                        color: "#e5a00d"
+                        font.pixelSize: 13
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Text {
+                    text: "CHAPTER"
+                    color: "#969aa2"
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignRight
+                    Layout.preferredWidth: 190
+                }
+                ComboBox {
+                    id: chapterCombo
+                    Layout.preferredWidth: 260
+                    Layout.preferredHeight: 30
+                    model: chapterOptions
+                    textRole: "label"
+                    valueRole: "value"
+                    enabled: chapters.length > 0
+                    currentIndex: 0
+                    onActivated: {
+                        if (currentValue >= 0)
+                            video.mpvSelectChapter(currentValue)
+                        resetAutoHide()
+                    }
+                    background: Rectangle { color: "transparent" }
+                    contentItem: Text {
+                        text: chapterCombo.displayText
+                        color: chapterCombo.enabled ? "#e5a00d" : "#62666e"
+                        font.pixelSize: 13
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Text {
+                    text: "PLAYBACK SPEED"
+                    color: "#969aa2"
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignRight
+                    Layout.preferredWidth: 190
+                }
+                ComboBox {
+                    id: speedCombo
+                    Layout.preferredWidth: 260
+                    Layout.preferredHeight: 30
+                    model: speedOptions
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: optionIndex(speedOptions, video.speed, 2)
+                    onActivated: {
+                        video.mpvSetSpeed(currentValue)
+                        resetAutoHide()
+                    }
+                    background: Rectangle { color: "transparent" }
+                    contentItem: Text {
+                        text: speedCombo.displayText
+                        color: "#e5a00d"
+                        font.pixelSize: 13
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
                     }
                 }
             }
@@ -945,6 +1254,33 @@ Rectangle {
             return hh + ":" + mm + ":" + ss
         }
         return mm + ":" + ss
+    }
+
+    function trackLabel(track, fallback) {
+        var parts = []
+        if (track.title) parts.push(track.title)
+        if (track.lang) parts.push(track.lang)
+        if (track.codec) parts.push(track.codec)
+        if (track.forced) parts.push("Forced")
+        if (track.external) parts.push("External")
+        return parts.length > 0 ? parts.join("  \u2022  ") : fallback
+    }
+
+    function chapterLabel(chapter) {
+        var title = chapter.title || ("Chapter " + ((chapter.index || 0) + 1))
+        if (chapter.time === undefined)
+            return title
+        return formatTime(Math.round(chapter.time * 1000)) + "  \u2022  " + title
+    }
+
+    function optionIndex(options, value, fallback) {
+        for (var i = 0; i < options.length; i++) {
+            if (options[i].value === value)
+                return i
+            if (typeof options[i].value === "number" && Math.abs(options[i].value - value) < 0.01)
+                return i
+        }
+        return fallback
     }
 
     Keys.onPressed: function(event) {
