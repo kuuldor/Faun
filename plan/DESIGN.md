@@ -50,7 +50,7 @@ Faun/
   - `personDetailJson`, `personMediaJson`
   - `searchResultsJson` — populated by `performSearch()`, array of HubInfo hubs
   - `uiScale` — persisted UI scaling factor for fonts and key dimensions
-  - `playbackStreamUrl`, `playbackItemJson`, `playQueueJson`, `playQueueIndex`, `hasPreviousQueueItem`, `hasNextQueueItem`
+  - `playbackStreamUrl`, `playbackItemJson`, `playbackItemChaptersJson`, `playbackQuality`, `playbackQualityOptionsJson`, `playQueueJson`, `playQueueIndex`, `hasPreviousQueueItem`, `hasNextQueueItem`
 - QML-invokable methods:
   - `trySavedAuth()` — auto-login with saved token
   - `startDeviceLogin()`, `pollDeviceLogin()` — PIN-based auth
@@ -62,6 +62,7 @@ Faun/
   - `performSearch(query)` — fetch `/hubs/search?query=...` and populate `searchResultsJson`
   - `sectionDataJson(key)`, `childrenDataJson(key)` — cached lookups
   - `preparePlayback(key)`, `playQueuePrevious()`, `playQueueNext()`, `playQueueAt(index)`, `clearPlayQueue()`
+  - `setPlaybackQuality(quality)` — rebuild current playback stream URL with selected quality and preserve playback position in QML
   - `reportTimeline(state, timeMs, durationMs)` — POST to `/:/timeline`
 - Owns a `QNetworkAccessManager` for HTTP requests
 - Token, server URL, server name, and UI scale persisted via `QSettings`
@@ -322,11 +323,12 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 
 - **Top bar**: minimize ▼, fullscreen ⛶, auto-hides after 3s idle
 - **Bottom bar**: seek slider, 3-line video info (title, year/SxEx, timestamp), centered controls (previous, skip back 10s, play/pause, skip forward 30s, next, stop/close), right menu (more/repeat/shuffle/settings, queue drawer, mute + vertical volume slider)
-- **Playback settings**: settings button should open an overlay panel for audio track selection, subtitle selection/off, chapter navigation, and playback speed.
+- **Playback settings**: settings button opens an overlay panel for playback quality, audio track selection, subtitle selection/off, subtitle color/position/scale, and playback speed.
+- **Chapter rail**: chapter button opens a bottom overlay rail when Plex or mpv chapter data is available. Plex chapter thumbnails are rendered through the artwork transcode helper, and chapter selection seeks by timestamp when available.
 - **Play queue**: `preparePlayback(key)` always creates a queue. Movies and standalone playable items create a single-item queue. Episodes queue playable siblings from the parent season and start on the selected episode. Playlists call `preparePlaylistPlayback`, folders call `prepareFolderPlayback`, collections call `prepareCollectionPlaybackFromItem`, and artists call `prepareArtistPlayback`.
 - **Queue drawer**: right-side overlay over video, shows queue count, current item highlight, poster/thumb, title, episode info, and duration. Clicking an item calls `playQueueAt(index)`.
 - **Queue navigation**: previous/next buttons are enabled only when the queue has an adjacent item. `VideoSurface.playbackEnded` auto-advances to the next item or closes playback at the end of the queue.
-- **Playback status**: overlay should surface loading/buffering state and mpv load errors instead of failing silently.
+- **Playback status**: overlay surfaces loading/buffering state and mpv load errors instead of failing silently.
 - Auto-hide controls after 3s idle, reappear on mouse movement
 - Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
 - Click video toggles play/pause
@@ -334,25 +336,31 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 
 ### Playback State Contract
 
-`VideoSurface` owns libmpv and is the correct source for playback-specific state. The full playback UI requires these QML-visible additions:
+`VideoSurface` owns libmpv and is the source for playback-specific state:
 
 | Property | Description |
 |----------|-------------|
 | `audioTracksJson` | JSON array derived from mpv `track-list` entries where `type == audio` |
 | `subtitleTracksJson` | JSON array derived from mpv `track-list` entries where `type == sub` |
 | `chaptersJson` | JSON array derived from mpv `chapter-list` |
-| `audioTrackId` | Current mpv `aid` value |
-| `subtitleTrackId` | Current mpv `sid` value, with an explicit off/none state |
-| `chapterIndex` | Current mpv `chapter` value |
-| `playbackSpeed` | Current mpv `speed` value |
+| `currentAudioId` | Current mpv `aid` value |
+| `currentSubtitleId` | Current mpv `sid` value, with explicit `no` state |
+| `speed` | Current mpv `speed` value |
 | `loading` | True while mpv is opening/buffering enough that playback should show a status indicator |
 | `errorText` | Last user-visible mpv load/playback error |
+| `subtitleColor` | Current mpv subtitle text color |
+| `subtitlePosition` | Current mpv subtitle vertical position |
+| `subtitleScale` | Current mpv subtitle scale |
 
-Required controls:
-- `mpvSetAudioTrack(id)`
-- `mpvSetSubtitleTrack(id)` and `mpvDisableSubtitles()`
-- `mpvSetChapter(index)`, `mpvNextChapter()`, `mpvPreviousChapter()`
+- `AppContext.playbackItemChaptersJson` stores Plex chapter metadata for the current queue item, including chapter thumbnails when PMS provides them.
+- `AppContext.playbackQualityOptionsJson` stores available stream quality choices, and `setPlaybackQuality(quality)` reloads the active queue item with the selected quality.
+
+Playback controls:
+- `mpvSelectAudioTrack(id)`
+- `mpvSelectSubtitleTrack(id)`, passing `no` to disable subtitles
+- `mpvSelectChapter(index)`, `mpvChapterNext()`, `mpvChapterPrevious()`
 - `mpvSetSpeed(speed)`
+- `mpvSetSubtitleColor(color)`, `mpvSetSubtitlePosition(position)`, `mpvSetSubtitleScale(scale)`
 
 Queue editing remains in `AppContext`, not `VideoSurface`, because queue order and current item ownership live in `playQueueJson` / `playQueueIndex`.
 
@@ -394,6 +402,9 @@ Queue editing remains in `AppContext`, not `VideoSurface`, because queue order a
 | `searchResultsJson` | JSON array of HubInfo objects — results from `performSearch()` |
 | `playbackStreamUrl` | Stream URL for the current play queue item, extracted from item's Part key + auth token |
 | `playbackItemJson` | JSON object — current play queue item metadata for now-playing display |
+| `playbackItemChaptersJson` | JSON array — Plex chapter metadata for the current play queue item, including thumbnail paths when available |
+| `playbackQuality` | Current playback quality choice such as `original` or a generated transcode profile id |
+| `playbackQualityOptionsJson` | JSON array — available quality choices for the current play queue item |
 | `playQueueJson` | JSON array — normalized playable items in the active queue |
 | `playQueueIndex` | Current zero-based queue index, or -1 when no queue is active |
 | `hasPreviousQueueItem` | True when previous queue navigation is available |
@@ -424,6 +435,7 @@ Queue editing remains in `AppContext`, not `VideoSurface`, because queue order a
 | `playQueueNext()` | Switch to next queue item when available |
 | `playQueueAt(index)` | Switch to a specific queue index |
 | `clearPlayQueue()` | Clear active queue and playback item/stream state |
+| `setPlaybackQuality(quality)` | Select playback quality for the current item and emit a new playback stream URL |
 | `reportTimeline(state, timeMs, durationMs)` | POST to `/:/timeline` for Plex progress tracking |
 
 ## Data Flow

@@ -48,7 +48,7 @@ There are **no tests**. Build success is the verification step.
 
 ## Playback settings
 
-`PlayerOverlay` exposes a **settings drawer** (`settingsDrawerOpen`) controlled from the `⋮` button in the bottom bar. Key properties and methods:
+`PlayerOverlay` exposes a **settings drawer** (`settingsDrawerOpen`) controlled from the sliders/settings button in the bottom bar. It also exposes a separate chapter drawer (`chapterDrawerOpen`) when chapter metadata is available. Key properties and methods:
 
 | Source | Property/Method | Description |
 |--------|-----------------|-------------|
@@ -56,11 +56,14 @@ There are **no tests**. Build success is the verification step.
 | `VideoSurface` | `mpvSelectAudioTrack(id)` / `mpvSelectSubtitleTrack(id)` | Switch audio/subtitle track |
 | `VideoSurface` | `mpvSelectChapter(idx)` / `mpvChapterPrevious()` / `mpvChapterNext()` | Chapter navigation |
 | `VideoSurface` | `mpvSetSpeed(speed)` / `speed` | Playback speed (0.5x–2.0x) |
+| `VideoSurface` | `mpvSetSubtitleColor(color)` / `mpvSetSubtitlePosition(pos)` / `mpvSetSubtitleScale(scale)` | Subtitle appearance controls |
 | `VideoSurface` | `loading` / `errorText` | Buffering/load state and error messages |
+| `AppState` | `playbackItemChaptersJson` | Plex chapter metadata, including thumbnails when available |
 | `AppState` | `playbackQuality` / `playbackQualityOptionsJson` | Current quality and available quality options |
 | `AppState` | `setPlaybackQuality(quality)` | Switch playback quality (e.g. "original", "1080p") |
 
 - When settings drawer is open, the auto-hide timer is paused (controls remain visible).
+- Chapter rail selection prefers timestamp seeking from Plex chapter metadata; it falls back to mpv chapter index selection when no timestamp exists.
 - Quality selection reconstructs the stream URL from the current item's Part metadata.
 
 ## Library tab rendering

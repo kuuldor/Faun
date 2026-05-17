@@ -139,6 +139,7 @@
 
 - [x] Add libmpv to CMake (`PkgConfig::MPV`)
 - [x] `VideoSurface` (QQuickFramebufferObject) with QML properties: source, duration, position, playing, volume
+- [x] `VideoSurface` exposes playback settings state: audio tracks, subtitle tracks, chapters, speed, loading/error status, and subtitle appearance
 - [x] `VideoSurfaceRenderer` renders mpv frames via `mpv_render_context_render()` into OpenGL FBO
 - [x] mpv update callback → `QMetaObject::invokeMethod(surface, "update")` → triggers `render()`
 - [x] Q_INVOKABLE methods: mpvPlay, mpvPause, mpvStop, mpvSeek, mpvSetVolume, mpvSkipBack, mpvSkipForward
@@ -170,9 +171,12 @@
 - [x] Extend `VideoSurface` with mpv playback state: audio tracks, subtitle tracks, current `aid`, current `sid`, chapters, speed, loading, and error text
 - [x] Add `VideoSurface` controls for audio track, subtitle track/off, chapter selection, chapter next/previous, and playback speed
 - [x] Playback settings panel opened from the sliders/settings button, with Audio, Subtitles, Chapters, and Speed sections
+- [x] Playback quality selector with resume-at-position reload
 - [x] Audio track selector, including disabled/unavailable state when no alternate audio exists
 - [x] Subtitle selector, including explicit Off option
+- [x] Subtitle appearance controls for color, vertical position, and scale
 - [x] Chapter navigation UI in playback settings panel
+- [x] Separate chapter rail with Plex chapter thumbnails and timestamp-based seeking
 - [x] Playback speed selector
 - [x] Playback loading, buffering, and error states surfaced from mpv
 - [ ] Expanded keyboard shortcuts: fullscreen, mute, volume, audio/subtitle cycling, chapter next/previous
