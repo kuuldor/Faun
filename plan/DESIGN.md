@@ -180,7 +180,7 @@ Section-specific controls live in `qml/components/section/`:
 - `SectionHeader.qml` renders the compact title/server area and centered section tabs.
 - `SectionRecommendedView.qml` renders section hub rails.
 - `SectionLibraryToolbar.qml` renders filter, media type, sort, and count controls.
-- `SectionLibraryGrid.qml` renders the poster grid and title quick index.
+- `SectionLibraryGrid.qml` renders the poster grid and title quick index. Switches between `GridView` (poster cards) and `ListView` (rows) based on the active type pivot. Playlists in music libraries (type `"15"`) and folder pivots render as a list view with a hover play button that queues all contained playable items.
 - `SectionCategoriesView.qml` renders genre/category cards and forwards category selection.
 
 `CastCrewRail` preserves Plex person identifiers (`id`, `tagKey`, and `filter`) when creating person entries. Avatars are circular; photos use `Qt5Compat.GraphicalEffects.OpacityMask`, and missing photos fall back to first/last initials.
@@ -322,7 +322,7 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 
 - **Top bar**: minimize ▼ (closes player), fullscreen ⛶ (placeholder), auto-hides after 3s idle
 - **Bottom bar**: seek slider, 3-line video info (title, year/SxEx, timestamp), centered controls (previous, skip back 10s, play/pause, skip forward 30s, next, stop/close), right menu (more/repeat/shuffle/settings placeholders, queue drawer, mute + vertical volume slider)
-- **Play queue**: `preparePlayback(key)` always creates a queue. Movies and standalone playable items create a single-item queue. Episodes queue playable siblings from the parent season and start on the selected episode.
+- **Play queue**: `preparePlayback(key)` always creates a queue. Movies and standalone playable items create a single-item queue. Episodes queue playable siblings from the parent season and start on the selected episode. Playlists call `preparePlaylistPlayback`, folders call `prepareFolderPlayback`, collections call `prepareCollectionPlaybackFromItem`, and artists call `prepareArtistPlayback`.
 - **Queue drawer**: right-side overlay over video, shows queue count, current item highlight, poster/thumb, title, episode info, and duration. Clicking an item calls `playQueueAt(index)`.
 - **Queue navigation**: previous/next buttons are enabled only when the queue has an adjacent item. `VideoSurface.playbackEnded` auto-advances to the next item or closes playback at the end of the queue.
 - Auto-hide controls after 3s idle, reappear on mouse movement
@@ -393,6 +393,7 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 | `sectionDataJson(key)` | Return cached section data |
 | `childrenDataJson(key)` | Return cached children data |
 | `preparePlayback(key)` | Build a play queue for the item, select the requested item, and load the current queue item |
+| `prepareFolderPlayback(contentKey)` | Fetch folder contents, filter playable items, build queue |
 | `playQueuePrevious()` | Switch to previous queue item when available |
 | `playQueueNext()` | Switch to next queue item when available |
 | `playQueueAt(index)` | Switch to a specific queue index |
@@ -445,6 +446,13 @@ Library tab controls
   → media type dropdown uses PMS Type/Meta.Type/Directory pivots and hides search-only entries
   → content fetches preserve Plex-provided keys when available, otherwise use /library/sections/{key}/all
   → title quick index is generated from active section contents using Plex sort-title fields when available
+
+Library tab rendering
+  → SectionLibraryGrid switches between GridView (poster cards) and ListView (rows) based on active type pivot
+  → Playlists in music libraries render as a list view with playlist icon, title, track count, and hover play button
+  → Folder pivots render as a list view with folder icon and folder-navigation click handling
+  → Both playlist and folder rows show a hover play button (z:2) that fades in and queues all contained playable items
+  → Clicking a folder's play button calls prepareFolderPlayback(contentKey) to build a queue from the folder contents
 ```
 
 ### Item Detail

@@ -1127,6 +1127,33 @@ void AppContext::preparePlaylistPlayback(const QString &playlistKey) {
     });
 }
 
+void AppContext::prepareFolderPlayback(const QString &contentKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || contentKey.isEmpty())
+        return;
+
+    setPlaybackStreamUrl("");
+    const quint64 requestSerial = ++m_playbackRequestSerial;
+
+    m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, contentKey, [this, requestSerial](bool ok, const QString &, const QJsonArray &items) {
+        if (requestSerial != m_playbackRequestSerial)
+            return;
+
+        QJsonArray queue;
+        if (ok) {
+            for (const auto &value : items) {
+                QJsonObject item = normalizeQueueItem(value.toObject());
+                if (isPlayableQueueItem(item))
+                    queue.append(item);
+            }
+        }
+
+        if (!queue.isEmpty())
+            setQueueAndPlay(queue, 0);
+        else
+            clearPlayQueue();
+    });
+}
+
 void AppContext::prepareCollectionPlaybackFromItem(const QString &ratingKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || ratingKey.isEmpty())
         return;

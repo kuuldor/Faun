@@ -97,7 +97,7 @@ Item {
     }
 
     function scrollByPage(direction) {
-        if (isFolderView())
+        if (isFolderView() || isPlaylistView())
             folderList.scrollByPage(direction)
         else
             libraryGrid.scrollByPage(direction)
@@ -107,14 +107,15 @@ Item {
         if (!state)
             return
 
-        if (isFolderView()) {
-            var folderContents = state.folderContentsWithParent()
-            for (var f = 0; f < folderContents.length; f++) {
-                if (state.itemFirstChar(folderContents[f]) === label) {
+        if (isFolderView() || isPlaylistView()) {
+            var listModel = isPlaylistView() ? (state ? state.contents || [] : []) : (state ? state.folderContentsWithParent() : [])
+            for (var f = 0; f < listModel.length; f++) {
+                if (state.itemFirstChar(listModel[f]) === label) {
                     folderList.positionViewAtIndex(f, ListView.Beginning)
                     return
                 }
             }
+            return
         }
 
         var columns = Math.max(1, Math.floor(libraryGrid.width / libraryGrid.cellWidth))
@@ -132,6 +133,10 @@ Item {
             return false
         var type = state.displayType()
         return type && (type.key === "folder" || type.type === "folder")
+    }
+
+    function isPlaylistView() {
+        return state ? state.isPlaylistView() : false
     }
 
     function folderTitle(item) {
@@ -163,6 +168,14 @@ Item {
     function itemMeta(item) {
         if (isFolderItem(item))
             return folderMeta(item)
+        if (root.isPlaylistView()) {
+            var parts = []
+            if (item.leafCount !== undefined && item.leafCount > 0)
+                parts.push(item.leafCount + " tracks")
+            if (item.duration_ms && root.helpers)
+                parts.push(root.helpers.formatDuration(item.duration_ms))
+            return parts.join(" • ")
+        }
         if (root.helpers) {
             var episode = root.helpers.formatEpisodeInfo(item)
             if (episode)
@@ -182,6 +195,18 @@ Item {
         if (isFolderItem(item))
             return ""
         return item.summary || ""
+    }
+
+    function hasThumb(item) {
+        if (!root.helpers || !item)
+            return false
+        return root.helpers.posterUrl(item).length > 0
+    }
+
+    function isPlaylistRow(item) {
+        if (!item || isFolderItem(item))
+            return false
+        return isPlaylistView()
     }
 
     function folderMeta(item) {
@@ -246,6 +271,57 @@ Item {
         ctx.fill()
     }
 
+    function paintPlaylistIcon(ctx, width, height, color) {
+        ctx.reset()
+        ctx.clearRect(0, 0, width, height)
+        ctx.strokeStyle = color
+        ctx.fillStyle = color
+        ctx.lineCap = "round"
+        ctx.lineJoin = "round"
+
+        ctx.lineWidth = Math.max(2.2, root.helpers ? root.helpers.dp(2.2) : 2.2)
+
+        ctx.beginPath()
+        ctx.moveTo(width * 0.1, height * 0.2)
+        ctx.lineTo(width * 0.46, height * 0.2)
+        ctx.stroke()
+
+        ctx.beginPath()
+        ctx.moveTo(width * 0.1, height * 0.41)
+        ctx.lineTo(width * 0.46, height * 0.41)
+        ctx.stroke()
+
+        ctx.beginPath()
+        ctx.moveTo(width * 0.1, height * 0.62)
+        ctx.lineTo(width * 0.32, height * 0.62)
+        ctx.stroke()
+
+        ctx.lineWidth = Math.max(1.8, root.helpers ? root.helpers.dp(1.8) : 1.8)
+
+        var nx = width * 0.68
+        var ny = height * 0.72
+        var nrx = width * 0.08
+        var nry = height * 0.11
+        ctx.beginPath()
+        ctx.ellipse(nx, ny, nrx, nry, -0.25, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.stroke()
+
+        var stemBaseX = nx + nrx * 0.8
+        var stemBaseY = ny - nry * 0.55
+        var stemTopY = height * 0.14
+        var stemTopX = stemBaseX + width * 0.06
+        ctx.beginPath()
+        ctx.moveTo(stemBaseX, stemBaseY)
+        ctx.lineTo(stemTopX, stemTopY)
+        ctx.stroke()
+
+        ctx.beginPath()
+        ctx.moveTo(stemTopX, stemTopY)
+        ctx.quadraticCurveTo(stemTopX + width * 0.14, stemTopY + height * 0.06, stemTopX + width * 0.22, stemTopY + height * 0.14)
+        ctx.stroke()
+    }
+
     function activateFolderListItem(item) {
         if (item.__folderParent) {
             root.state.navigateFolderUp()
@@ -268,7 +344,7 @@ Item {
         anchors.left: parent.left
         anchors.right: quickIndexColumn.visible ? quickIndexColumn.left : parent.right
         anchors.rightMargin: quickIndexColumn.visible ? (root.helpers ? root.helpers.dp(10) : 10) : 0
-        visible: !root.isFolderView()
+        visible: !root.isFolderView() && !root.isPlaylistView()
         model: root.state.contents || []
         cellWidth: root.helpers ? root.helpers.dp(168) : 168
         cellHeight: root.helpers ? root.helpers.dp(284) : 284
@@ -301,8 +377,8 @@ Item {
     ListView {
         id: folderList
         anchors.fill: parent
-        visible: root.isFolderView()
-        model: root.state ? root.state.folderContentsWithParent() : []
+        visible: root.isFolderView() || root.isPlaylistView()
+        model: root.isPlaylistView() ? (root.state ? root.state.contents || [] : []) : (root.state ? root.state.folderContentsWithParent() : [])
         spacing: root.helpers ? root.helpers.dp(6) : 6
         clip: true
         focus: true
@@ -316,9 +392,11 @@ Item {
 
         delegate: Rectangle {
             width: folderList.width
-            height: root.isFolderItem(modelData) ? (root.helpers ? root.helpers.dp(82) : 82) : (root.helpers ? root.helpers.dp(118) : 118)
+            height: root.isFolderItem(modelData) ? (root.helpers ? root.helpers.dp(82) : 82) : (root.isPlaylistRow(modelData) ? (root.helpers ? root.helpers.dp(82) : 82) : (root.helpers ? root.helpers.dp(118) : 118))
             radius: root.helpers ? root.helpers.dp(10) : 10
             color: folderHover.hovered ? "#1a2430" : "transparent"
+
+            HoverHandler { id: folderHover }
 
             Row {
                 anchors.fill: parent
@@ -326,8 +404,8 @@ Item {
                 spacing: root.helpers ? root.helpers.dp(14) : 14
 
                 Rectangle {
-                    width: root.isFolderItem(modelData) ? (root.helpers ? root.helpers.dp(62) : 62) : (root.helpers ? root.helpers.dp(132) : 132)
-                    height: root.isFolderItem(modelData) ? (root.helpers ? root.helpers.dp(62) : 62) : (root.helpers ? root.helpers.dp(78) : 78)
+                    width: root.isFolderItem(modelData) ? (root.helpers ? root.helpers.dp(62) : 62) : (root.isPlaylistRow(modelData) ? (root.helpers ? root.helpers.dp(62) : 62) : (root.helpers ? root.helpers.dp(132) : 132))
+                    height: root.isFolderItem(modelData) ? (root.helpers ? root.helpers.dp(62) : 62) : (root.isPlaylistRow(modelData) ? (root.helpers ? root.helpers.dp(62) : 62) : (root.helpers ? root.helpers.dp(78) : 78))
                     radius: root.helpers ? root.helpers.dp(8) : 8
                     color: "#111923"
                     border.color: "#273244"
@@ -349,8 +427,17 @@ Item {
                         }
                     }
 
+                    Canvas {
+                        id: playlistIcon
+                        visible: root.isPlaylistRow(modelData) && !root.hasThumb(modelData)
+                        anchors.centerIn: parent
+                        width: root.helpers ? root.helpers.dp(38) : 38
+                        height: root.helpers ? root.helpers.dp(38) : 38
+                        onPaint: root.paintPlaylistIcon(getContext("2d"), width, height, "#8b9bb5")
+                    }
+
                     Image {
-                        visible: !root.isFolderItem(modelData)
+                        visible: !root.isFolderItem(modelData) && (!root.isPlaylistRow(modelData) || root.hasThumb(modelData))
                         anchors.fill: parent
                         source: root.helpers ? root.helpers.posterUrl(modelData) : ""
                         fillMode: Image.PreserveAspectCrop
@@ -360,7 +447,7 @@ Item {
                 Column {
                     width: parent.width
                         - (root.helpers ? root.helpers.dp(86) : 86)
-                        - (root.isFolderItem(modelData) ? 0 : (root.helpers ? root.helpers.dp(132) : 132))
+                        - (root.isFolderItem(modelData) || root.isPlaylistRow(modelData) ? 0 : (root.helpers ? root.helpers.dp(132) : 132))
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: root.helpers ? root.helpers.dp(5) : 5
 
@@ -397,11 +484,72 @@ Item {
                 }
             }
 
-            HoverHandler { id: folderHover }
+            Item {
+                x: root.helpers ? root.helpers.dp(23) : 23
+                y: (parent.height - (root.helpers ? root.helpers.dp(36) : 36)) / 2
+                width: root.helpers ? root.helpers.dp(36) : 36
+                height: root.helpers ? root.helpers.dp(36) : 36
+                z: 2
+                visible: root.isPlaylistRow(modelData) || (root.isFolderItem(modelData) && !modelData.__folderParent)
+                opacity: folderHover.hovered ? 1.0 : 0.0
+                Behavior on opacity { NumberAnimation { duration: 150 } }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: thumbPlayHover.hovered ? "#f1b66a" : "transparent"
+                    border.color: "#f5f6f8"
+                    border.width: root.helpers ? root.helpers.dp(2) : 2
+                }
+
+                Canvas {
+                    id: thumbPlayTriangle
+                    anchors.centerIn: parent
+                    width: root.helpers ? root.helpers.dp(13) : 13
+                    height: root.helpers ? root.helpers.dp(15) : 15
+                    onPaint: {
+                        var c = getContext("2d")
+                        c.clearRect(0, 0, width, height)
+                        c.fillStyle = thumbPlayHover.hovered ? "#0b0f14" : "#f5f6f8"
+                        c.beginPath()
+                        c.moveTo(width * 0.22, height * 0.12)
+                        c.lineTo(width * 0.22, height * 0.88)
+                        c.lineTo(width * 0.88, height * 0.5)
+                        c.closePath()
+                        c.fill()
+                    }
+                    Connections {
+                        target: thumbPlayHover
+                        function onHoveredChanged() { thumbPlayTriangle.requestPaint() }
+                    }
+                }
+
+                HoverHandler { id: thumbPlayHover; cursorShape: Qt.PointingHandCursor }
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: function(mouse) {
+                        mouse.accepted = true
+                        var key = (modelData.rating_key || modelData.ratingKey || "").toString()
+                        if ((!key || key === "0") && modelData.key) {
+                            var match = modelData.key.toString().match(/\/library\/metadata\/([0-9]+)/)
+                            if (match && match.length > 1)
+                                key = match[1]
+                            else if (root.isFolderItem(modelData) && !modelData.__folderParent)
+                                key = modelData.key
+                        }
+                        if (key && (key !== "0" || (root.isFolderItem(modelData) && !modelData.__folderParent)))
+                            root.playRequested(modelData, key)
+                    }
+                }
+            }
+
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+                z: 1
                 onClicked: root.activateFolderListItem(modelData)
             }
         }
@@ -409,7 +557,7 @@ Item {
 
     Column {
         id: quickIndexColumn
-        visible: !root.isFolderView() && root.state && root.state.titleSortActive && root.visibleQuickIndex.length > 1
+        visible: !root.isFolderView() && !root.isPlaylistView() && root.state && root.state.titleSortActive && root.visibleQuickIndex.length > 1
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: root.scrollTrackTop

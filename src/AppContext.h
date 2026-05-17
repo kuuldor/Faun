@@ -126,6 +126,7 @@ public:
     Q_INVOKABLE void prepareCollectionPlayback(const QString &ratingKey);
     Q_INVOKABLE void prepareArtistPlayback(const QString &artistKey);
     Q_INVOKABLE void preparePlaylistPlayback(const QString &playlistKey);
+    Q_INVOKABLE void prepareFolderPlayback(const QString &contentKey);
     Q_INVOKABLE void preparePlaybackFromItems(const QString &ratingKey, const QVariant &items);
     Q_INVOKABLE void playQueuePrevious();
     Q_INVOKABLE void playQueueNext();

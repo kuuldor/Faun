@@ -51,6 +51,8 @@
 - [x] Title quick index with compacting, count-weighted label selection, and sort-title based jumps
 - [x] Section data cached per key in `m_sectionCache`
 - [x] Hub detail page: grid from selected hub
+- [x] Playlist list view in music libraries with icon, metadata, and hover play button
+- [x] Folder list view with icon, metadata, folder navigation, and hover play button that queues folder contents
 
 ### Item detail page
 - [x] Typed detail routing replaces the earlier single shared detail page
@@ -159,7 +161,7 @@
 - [x] Detail page Play buttons wired to `preparePlayback`
 - [x] Player can minimize to the bottom bar without stopping playback
 - [x] Player closes on explicit close/back/home navigation, URL cleared for re-play
-- [x] Play queue creation: standalone media as single-item queues, episodes as season queues, collections as flattened playable queues
+- [x] Play queue creation: standalone media as single-item queues, episodes as season queues, collections as flattened playable queues, playlists as playlist item queues, folders as folder content queues
 - [x] Queue previous/next controls with disabled states
 - [x] Right-side queue drawer with current item highlight and click-to-play entries
 - [x] Auto-advance to next queue item at end of playback

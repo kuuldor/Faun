@@ -568,6 +568,20 @@ QtObject {
         return type && (type.key === "folder" || type.type === "folder")
     }
 
+    function isFolderItem(item) {
+        if (!item) return false
+        if (item.__folderParent) return true
+        var ratingKey = (item.rating_key || item.ratingKey || "").toString()
+        if (ratingKey.length > 0 && ratingKey !== "0")
+            return false
+        return !!item.key
+    }
+
+    function isPlaylistView() {
+        var type = displayType()
+        return type ? mediaTypeNumber(type) === "15" : false
+    }
+
     function currentFolderTitle() {
         if (activeCategoryTitle.length > 0)
             return activeCategoryTitle
@@ -1031,6 +1045,11 @@ QtObject {
             return
         if (isPhotoItem(item)) {
             appState.preparePlaybackFromItems(key, JSON.stringify(queueItems || contents || []))
+            return
+        }
+        if (isFolderItem(item) && !item.__folderParent) {
+            var fullKey = childContentKey(contentKey(), key)
+            appState.prepareFolderPlayback(fullKey)
             return
         }
         appState.preparePlayback(key)
