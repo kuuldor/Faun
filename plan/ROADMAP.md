@@ -167,9 +167,16 @@
 - [x] Auto-advance to next queue item at end of playback
 - [x] Repeat-one restarts the current item at end of playback
 - [x] Disabled placeholder controls remain visible but inert until implemented
-- [ ] Play queue editing (add, remove, reorder)
-- [ ] Chapter navigation
-- [ ] Audio track / subtitle track selection UI
+- [ ] Extend `VideoSurface` with mpv playback state: audio tracks, subtitle tracks, current `aid`, current `sid`, chapters, speed, loading, and error text
+- [ ] Add `VideoSurface` controls for audio track, subtitle track/off, chapter selection, chapter next/previous, and playback speed
+- [ ] Playback settings panel opened from the sliders/settings button, with Audio, Subtitles, Chapters, and Speed sections
+- [ ] Audio track selector, including disabled/unavailable state when no alternate audio exists
+- [ ] Subtitle selector, including explicit Off option
+- [ ] Chapter navigation UI in playback settings panel
+- [ ] Playback speed selector
+- [ ] Playback loading, buffering, and error states surfaced from mpv
+- [ ] Expanded keyboard shortcuts: fullscreen, mute, volume, audio/subtitle cycling, chapter next/previous
+- [ ] Play queue editing (remove, reorder, clear queue)
 
 ## Phase 4: Polish & cross-platform
 

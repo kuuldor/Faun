@@ -320,15 +320,41 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 └──────────────────────────────────────────────────┘
 ```
 
-- **Top bar**: minimize ▼ (closes player), fullscreen ⛶ (placeholder), auto-hides after 3s idle
-- **Bottom bar**: seek slider, 3-line video info (title, year/SxEx, timestamp), centered controls (previous, skip back 10s, play/pause, skip forward 30s, next, stop/close), right menu (more/repeat/shuffle/settings placeholders, queue drawer, mute + vertical volume slider)
+- **Top bar**: minimize ▼, fullscreen ⛶, auto-hides after 3s idle
+- **Bottom bar**: seek slider, 3-line video info (title, year/SxEx, timestamp), centered controls (previous, skip back 10s, play/pause, skip forward 30s, next, stop/close), right menu (more/repeat/shuffle/settings, queue drawer, mute + vertical volume slider)
+- **Playback settings**: settings button should open an overlay panel for audio track selection, subtitle selection/off, chapter navigation, and playback speed.
 - **Play queue**: `preparePlayback(key)` always creates a queue. Movies and standalone playable items create a single-item queue. Episodes queue playable siblings from the parent season and start on the selected episode. Playlists call `preparePlaylistPlayback`, folders call `prepareFolderPlayback`, collections call `prepareCollectionPlaybackFromItem`, and artists call `prepareArtistPlayback`.
 - **Queue drawer**: right-side overlay over video, shows queue count, current item highlight, poster/thumb, title, episode info, and duration. Clicking an item calls `playQueueAt(index)`.
 - **Queue navigation**: previous/next buttons are enabled only when the queue has an adjacent item. `VideoSurface.playbackEnded` auto-advances to the next item or closes playback at the end of the queue.
+- **Playback status**: overlay should surface loading/buffering state and mpv load errors instead of failing silently.
 - Auto-hide controls after 3s idle, reappear on mouse movement
 - Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
 - Click video toggles play/pause
 - 10-second timeline reporting timer, auto-stops on pause/close
+
+### Playback State Contract
+
+`VideoSurface` owns libmpv and is the correct source for playback-specific state. The full playback UI requires these QML-visible additions:
+
+| Property | Description |
+|----------|-------------|
+| `audioTracksJson` | JSON array derived from mpv `track-list` entries where `type == audio` |
+| `subtitleTracksJson` | JSON array derived from mpv `track-list` entries where `type == sub` |
+| `chaptersJson` | JSON array derived from mpv `chapter-list` |
+| `audioTrackId` | Current mpv `aid` value |
+| `subtitleTrackId` | Current mpv `sid` value, with an explicit off/none state |
+| `chapterIndex` | Current mpv `chapter` value |
+| `playbackSpeed` | Current mpv `speed` value |
+| `loading` | True while mpv is opening/buffering enough that playback should show a status indicator |
+| `errorText` | Last user-visible mpv load/playback error |
+
+Required controls:
+- `mpvSetAudioTrack(id)`
+- `mpvSetSubtitleTrack(id)` and `mpvDisableSubtitles()`
+- `mpvSetChapter(index)`, `mpvNextChapter()`, `mpvPreviousChapter()`
+- `mpvSetSpeed(speed)`
+
+Queue editing remains in `AppContext`, not `VideoSurface`, because queue order and current item ownership live in `playQueueJson` / `playQueueIndex`.
 
 ### Poster Card Hover Effects
 
