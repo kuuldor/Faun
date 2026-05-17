@@ -282,43 +282,36 @@ Item {
         ctx.lineWidth = Math.max(2.2, root.helpers ? root.helpers.dp(2.2) : 2.2)
 
         ctx.beginPath()
-        ctx.moveTo(width * 0.1, height * 0.2)
-        ctx.lineTo(width * 0.46, height * 0.2)
+        ctx.moveTo(width * 0.1, height * 0.22)
+        ctx.lineTo(width * 0.42, height * 0.22)
         ctx.stroke()
 
         ctx.beginPath()
-        ctx.moveTo(width * 0.1, height * 0.41)
-        ctx.lineTo(width * 0.46, height * 0.41)
+        ctx.moveTo(width * 0.1, height * 0.44)
+        ctx.lineTo(width * 0.42, height * 0.44)
         ctx.stroke()
 
         ctx.beginPath()
-        ctx.moveTo(width * 0.1, height * 0.62)
-        ctx.lineTo(width * 0.32, height * 0.62)
+        ctx.moveTo(width * 0.1, height * 0.66)
+        ctx.lineTo(width * 0.28, height * 0.66)
         ctx.stroke()
 
         ctx.lineWidth = Math.max(1.8, root.helpers ? root.helpers.dp(1.8) : 1.8)
 
-        var nx = width * 0.68
-        var ny = height * 0.72
-        var nrx = width * 0.08
-        var nry = height * 0.11
         ctx.beginPath()
-        ctx.ellipse(nx, ny, nrx, nry, -0.25, 0, Math.PI * 2)
+        ctx.moveTo(width * 0.66, height * 0.13)
+        ctx.lineTo(width * 0.66, height * 0.67)
+        ctx.moveTo(width * 0.66, height * 0.13)
+        ctx.quadraticCurveTo(width * 0.78, height * 0.14, width * 0.9, height * 0.22)
+        ctx.stroke()
+
+        ctx.beginPath()
+        ctx.ellipse(width * 0.48, height * 0.66, width * 0.18, height * 0.13, -0.25, 0, Math.PI * 2)
         ctx.fill()
-        ctx.stroke()
-
-        var stemBaseX = nx + nrx * 0.8
-        var stemBaseY = ny - nry * 0.55
-        var stemTopY = height * 0.14
-        var stemTopX = stemBaseX + width * 0.06
-        ctx.beginPath()
-        ctx.moveTo(stemBaseX, stemBaseY)
-        ctx.lineTo(stemTopX, stemTopY)
-        ctx.stroke()
 
         ctx.beginPath()
-        ctx.moveTo(stemTopX, stemTopY)
-        ctx.quadraticCurveTo(stemTopX + width * 0.14, stemTopY + height * 0.06, stemTopX + width * 0.22, stemTopY + height * 0.14)
+        ctx.moveTo(width * 0.63, height * 0.64)
+        ctx.lineTo(width * 0.66, height * 0.67)
         ctx.stroke()
     }
 
