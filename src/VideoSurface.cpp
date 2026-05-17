@@ -94,6 +94,9 @@ VideoSurface::VideoSurface(QQuickItem *parent)
     mpv_observe_property(m_mpv, 0, "speed", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 0, "paused-for-cache", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 0, "core-idle", MPV_FORMAT_FLAG);
+    mpv_observe_property(m_mpv, 0, "sub-color", MPV_FORMAT_STRING);
+    mpv_observe_property(m_mpv, 0, "sub-pos", MPV_FORMAT_INT64);
+    mpv_observe_property(m_mpv, 0, "sub-scale", MPV_FORMAT_DOUBLE);
 
     mpv_set_wakeup_callback(m_mpv, onMpvWakeup, this);
     mpv_initialize(m_mpv);
@@ -262,6 +265,27 @@ void VideoSurface::mpvSetSpeed(double speed) {
     mpv_set_property_async(m_mpv, 0, "speed", MPV_FORMAT_DOUBLE, &clamped);
 }
 
+void VideoSurface::mpvSetSubtitleColor(const QString &color) {
+    if (!m_mpv || color.isEmpty())
+        return;
+    const QByteArray utf8 = color.toUtf8();
+    mpv_set_property_string(m_mpv, "sub-color", utf8.constData());
+}
+
+void VideoSurface::mpvSetSubtitlePosition(int position) {
+    if (!m_mpv)
+        return;
+    int64_t value = qBound(0, position, 100);
+    mpv_set_property_async(m_mpv, 0, "sub-pos", MPV_FORMAT_INT64, &value);
+}
+
+void VideoSurface::mpvSetSubtitleScale(double scale) {
+    if (!m_mpv)
+        return;
+    double clamped = qBound(0.1, scale, 10.0);
+    mpv_set_property_async(m_mpv, 0, "sub-scale", MPV_FORMAT_DOUBLE, &clamped);
+}
+
 void VideoSurface::clearPlaybackState() {
     if (m_duration != 0) {
         m_duration = 0;
@@ -300,6 +324,18 @@ void VideoSurface::clearPlaybackState() {
     if (!qFuzzyCompare(m_speed, 1.0)) {
         m_speed = 1.0;
         emit speedChanged();
+    }
+    if (m_subtitleColor != "#FFFFFF") {
+        m_subtitleColor = "#FFFFFF";
+        emit subtitleColorChanged();
+    }
+    if (m_subtitlePosition != 100) {
+        m_subtitlePosition = 100;
+        emit subtitlePositionChanged();
+    }
+    if (!qFuzzyCompare(m_subtitleScale, 1.0)) {
+        m_subtitleScale = 1.0;
+        emit subtitleScaleChanged();
     }
 }
 
@@ -406,6 +442,11 @@ void VideoSurface::onMpvEvents() {
                         m_speed = val;
                         emit speedChanged();
                     }
+                } else if (strcmp(prop->name, "sub-scale") == 0) {
+                    if (!qFuzzyCompare(m_subtitleScale, val)) {
+                        m_subtitleScale = val;
+                        emit subtitleScaleChanged();
+                    }
                 }
             } else if (prop->name && prop->format == MPV_FORMAT_FLAG) {
                 if (strcmp(prop->name, "pause") == 0) {
@@ -419,6 +460,14 @@ void VideoSurface::onMpvEvents() {
                     int active = *static_cast<int *>(prop->data);
                     setLoading(active != 0 && !m_source.isEmpty());
                 }
+            } else if (prop->name && prop->format == MPV_FORMAT_INT64) {
+                if (strcmp(prop->name, "sub-pos") == 0) {
+                    int value = static_cast<int>(*static_cast<int64_t *>(prop->data));
+                    if (m_subtitlePosition != value) {
+                        m_subtitlePosition = value;
+                        emit subtitlePositionChanged();
+                    }
+                }
             } else if (prop->name && prop->format == MPV_FORMAT_STRING) {
                 const char *rawValue = prop->data ? *static_cast<char **>(prop->data) : "";
                 const QString value = QString::fromUtf8(rawValue ? rawValue : "");
@@ -428,6 +477,9 @@ void VideoSurface::onMpvEvents() {
                 } else if (strcmp(prop->name, "sid") == 0 && m_currentSubtitleId != value) {
                     m_currentSubtitleId = value;
                     emit currentSubtitleIdChanged();
+                } else if (strcmp(prop->name, "sub-color") == 0 && m_subtitleColor != value) {
+                    m_subtitleColor = value;
+                    emit subtitleColorChanged();
                 }
             } else if (prop->name && prop->format == MPV_FORMAT_NODE) {
                 const auto *node = static_cast<mpv_node *>(prop->data);

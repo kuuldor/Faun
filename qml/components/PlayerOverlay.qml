@@ -18,6 +18,7 @@ Rectangle {
     property bool minimized: false
     property bool queueDrawerOpen: false
     property bool settingsDrawerOpen: false
+    property bool chapterDrawerOpen: false
     property bool fullscreen: false
     property bool fullscreenEnteredByPlayer: false
     property int previousWindowVisibility: Window.Windowed
@@ -42,6 +43,11 @@ Rectangle {
         try { return JSON.parse(video.subtitleTracksJson) } catch (e) { return [] }
     }
     property var chapters: {
+        if (!appState) return []
+        try {
+            var plexChapters = JSON.parse(appState.playbackItemChaptersJson)
+            if (plexChapters.length > 0) return plexChapters
+        } catch (e) {}
         try { return JSON.parse(video.chaptersJson) } catch (e) { return [] }
     }
     property var audioTrackOptions: {
@@ -80,6 +86,29 @@ Rectangle {
         { label: "1.50x", value: 1.5 },
         { label: "1.75x", value: 1.75 },
         { label: "2.00x", value: 2.0 }
+    ]
+
+    readonly property var subtitleColorOptions: [
+        { label: "White", value: "#FFFFFF" },
+        { label: "Yellow", value: "#FFFF00" },
+        { label: "Cyan", value: "#00FFFF" },
+        { label: "Green", value: "#00FF00" },
+        { label: "Magenta", value: "#FF00FF" },
+        { label: "Red", value: "#FF0000" }
+    ]
+    readonly property var subtitlePositionOptions: [
+        { label: "Bottom", value: 100 },
+        { label: "Mid-low", value: 75 },
+        { label: "Middle", value: 50 },
+        { label: "Mid-high", value: 25 },
+        { label: "Top", value: 0 }
+    ]
+    readonly property var subtitleScaleOptions: [
+        { label: "Tiny", value: 0.5 },
+        { label: "Small", value: 0.75 },
+        { label: "Normal", value: 1.0 },
+        { label: "Large", value: 1.5 },
+        { label: "Huge", value: 2.0 }
     ]
 
     signal closed
@@ -187,6 +216,11 @@ Rectangle {
             } else if (icon === "queue") {
                 line(ctx, 5, 5, 16, 5); line(ctx, 5, 10, 16, 10); line(ctx, 5, 15, 16, 15)
                 ctx.fillRect(2, 4, 1.5, 1.5); ctx.fillRect(2, 9, 1.5, 1.5); ctx.fillRect(2, 14, 1.5, 1.5)
+            } else if (icon === "chapters") {
+                var sw = 3.2, sh = 4, gapX = 4.8, gapY = 6
+                for (var r = 0; r < 2; r++)
+                    for (var c = 0; c < 3; c++)
+                        ctx.fillRect(3.8 + c * gapX, 4.5 + r * gapY, sw, sh)
             } else if (icon === "volume") {
                 ctx.beginPath()
                 ctx.moveTo(3, 8); ctx.lineTo(7, 8); ctx.lineTo(12, 4); ctx.lineTo(12, 16); ctx.lineTo(7, 12); ctx.lineTo(3, 12)
@@ -226,6 +260,7 @@ Rectangle {
         playerRoot.visible = false
         queueDrawerOpen = false
         settingsDrawerOpen = false
+        chapterDrawerOpen = false
         resetPlaybackModes()
         video.mpvStop()
         closed()
@@ -233,7 +268,7 @@ Rectangle {
 
     function resetAutoHide() {
         controlsContainer.opacity = 1.0
-        if (minimized || settingsDrawerOpen) {
+        if (minimized || settingsDrawerOpen || chapterDrawerOpen) {
             autoHideTimer.stop()
             return
         }
@@ -244,6 +279,7 @@ Rectangle {
         restoreFullscreen()
         queueDrawerOpen = false
         settingsDrawerOpen = false
+        chapterDrawerOpen = false
         minimized = true
         resetAutoHide()
     }
@@ -449,6 +485,13 @@ Rectangle {
             if (settingsDrawerOpen) {
                 if (mouse.y < settingsDrawer.y) {
                     settingsDrawerOpen = false
+                    resetAutoHide()
+                    return
+                }
+            }
+            if (chapterDrawerOpen) {
+                if (mouse.y < chapterDrawer.y) {
+                    chapterDrawerOpen = false
                     resetAutoHide()
                     return
                 }
@@ -739,12 +782,31 @@ Rectangle {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         settingsDrawerOpen = !settingsDrawerOpen
-                                        if (settingsDrawerOpen)
+                                        if (settingsDrawerOpen) {
                                             queueDrawerOpen = false
+                                            chapterDrawerOpen = false
+                                        }
                                         resetAutoHide()
                                     }
                                 }
                                 PlayerControlIcon { anchors.centerIn: parent; icon: "sliders"; iconColor: "#aeb1b7" }
+                            }
+                            Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
+                                visible: chapters.length > 0
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        chapterDrawerOpen = !chapterDrawerOpen
+                                        if (chapterDrawerOpen) {
+                                            queueDrawerOpen = false
+                                            settingsDrawerOpen = false
+                                        }
+                                        resetAutoHide()
+                                    }
+                                }
+                                PlayerControlIcon { anchors.centerIn: parent; icon: "chapters"; iconColor: "#aeb1b7" }
                             }
                             Rectangle { width: 32; height: 32; radius: 6; color: "transparent"
                                 MouseArea {
@@ -753,8 +815,10 @@ Rectangle {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         queueDrawerOpen = !queueDrawerOpen
-                                        if (queueDrawerOpen)
+                                        if (queueDrawerOpen) {
                                             settingsDrawerOpen = false
+                                            chapterDrawerOpen = false
+                                        }
                                         resetAutoHide()
                                     }
                                 }
@@ -824,6 +888,138 @@ Rectangle {
     }
 
     Rectangle {
+        id: chapterDrawer
+        anchors.left: parent.left
+        anchors.right: parent.right
+        y: parent.height - playerRoot.bottomBarHeight - height
+        height: childrenRect.height
+        color: "#d824272c"
+        visible: playerRoot.chapterDrawerOpen
+        z: 2
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onPositionChanged: resetAutoHide()
+            onClicked: function(mouse) {
+                mouse.accepted = true
+                resetAutoHide()
+            }
+        }
+
+        Column {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 14
+            width: parent.width - 36
+            spacing: 10
+
+            Text {
+                width: parent.width
+                text: "CHAPTERS"
+                color: "#f0f2f5"
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            ListView {
+                id: chapterList
+                width: parent.width
+                height: Math.max(1, contentItem.childrenRect.height)
+                orientation: ListView.Horizontal
+                spacing: 12
+                clip: true
+                model: chapters
+
+                delegate: Item {
+                    width: 160
+                    height: chapterCard.implicitHeight + 8
+
+                    Rectangle {
+                        id: chapterCard
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        implicitHeight: chapterColumn.implicitHeight + 16
+                        radius: 8
+                        color: chapterHover.hovered ? "#2a3545" : "#1a2430"
+                        border.color: "#273244"
+                        border.width: 1
+
+                        Column {
+                            id: chapterColumn
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 8
+
+                            Rectangle {
+                                id: chapterThumb
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: parent.width - 8
+                                height: 70
+                                radius: 6
+                                color: "#0d1117"
+                                border.color: "#202730"
+                                border.width: 1
+                                clip: true
+
+                                Image {
+                                    id: chapterThumbImage
+                                    anchors.fill: parent
+                                    source: chapterThumbUrl(modelData)
+                                    fillMode: Image.PreserveAspectCrop
+                                    visible: source.toString().length > 0
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: (modelData.index + 1).toString()
+                                    color: "#4a6580"
+                                    font.pixelSize: 28
+                                    font.weight: Font.Bold
+                                    visible: !chapterThumbImage.visible
+                                }
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: parent.width - 8
+                                text: modelData.title || ("Chapter " + (modelData.index + 1))
+                                color: "#dbe3ed"
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: typeof modelData.time === "number" ? formatTime(modelData.time * 1000) : ""
+                                color: "#7f90a6"
+                                font.pixelSize: 11
+                                visible: text.length > 0
+                            }
+                        }
+
+                        HoverHandler { id: chapterHover; cursorShape: Qt.PointingHandCursor }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                selectChapter(modelData)
+                                playerRoot.chapterDrawerOpen = false
+                                resetAutoHide()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
         id: loadingBadge
         visible: !playerRoot.minimized && (video.loading || video.errorText.length > 0)
         anchors.horizontalCenter: parent.horizontalCenter
@@ -854,7 +1050,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         y: parent.height - playerRoot.bottomBarHeight - height
-        height: Math.min(280, Math.max(230, parent.height - playerRoot.bottomBarHeight - 24))
+        height: childrenRect.height
         color: "#d824272c"
         visible: playerRoot.settingsDrawerOpen
         z: 2
@@ -872,9 +1068,9 @@ Rectangle {
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            anchors.topMargin: 22
+            anchors.topMargin: 14
             width: Math.min(parent.width - 48, 520)
-            spacing: 14
+            spacing: 6
 
             Text {
                 width: parent.width
@@ -888,8 +1084,8 @@ Rectangle {
             GridLayout {
                 width: parent.width
                 columns: 2
-                columnSpacing: 16
-                rowSpacing: 10
+                columnSpacing: 12
+                rowSpacing: 6
 
                 Text {
                     text: "QUALITY"
@@ -915,12 +1111,20 @@ Rectangle {
                         resetAutoHide()
                     }
                     background: Rectangle { color: "transparent" }
-                    contentItem: Text {
-                        text: qualityCombo.displayText + " ▾"
-                        color: "#e5a00d"
-                        font.pixelSize: 13
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
+                    contentItem: Item {
+                        Text {
+                            anchors.fill: parent
+                            text: qualityCombo.displayText + (qualityCombo.count > 1 ? " ▾" : "")
+                            color: qualityCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
+                            font.pixelSize: 13
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: qualityCombo.count <= 1
+                            onClicked: function(mouse) { mouse.accepted = true }
+                        }
                     }
                 }
 
@@ -947,12 +1151,20 @@ Rectangle {
                         resetAutoHide()
                     }
                     background: Rectangle { color: "transparent" }
-                    contentItem: Text {
-                        text: audioCombo.displayText
-                        color: audioCombo.enabled ? "#e5a00d" : "#62666e"
-                        font.pixelSize: 13
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
+                    contentItem: Item {
+                        Text {
+                            anchors.fill: parent
+                            text: audioCombo.displayText + (audioCombo.count > 1 ? " ▾" : "")
+                            color: audioCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
+                            font.pixelSize: 13
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: audioCombo.count <= 1
+                            onClicked: function(mouse) { mouse.accepted = true }
+                        }
                     }
                 }
 
@@ -977,17 +1189,25 @@ Rectangle {
                         resetAutoHide()
                     }
                     background: Rectangle { color: "transparent" }
-                    contentItem: Text {
-                        text: subtitleCombo.displayText
-                        color: "#e5a00d"
-                        font.pixelSize: 13
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
+                    contentItem: Item {
+                        Text {
+                            anchors.fill: parent
+                            text: subtitleCombo.displayText + (subtitleCombo.count > 1 ? " ▾" : "")
+                            color: subtitleCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
+                            font.pixelSize: 13
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: subtitleCombo.count <= 1
+                            onClicked: function(mouse) { mouse.accepted = true }
+                        }
                     }
                 }
 
                 Text {
-                    text: "CHAPTER"
+                    text: "SUBTITLE COLOR"
                     color: "#969aa2"
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
@@ -995,26 +1215,108 @@ Rectangle {
                     Layout.preferredWidth: 190
                 }
                 ComboBox {
-                    id: chapterCombo
+                    id: subColorCombo
                     Layout.preferredWidth: 260
                     Layout.preferredHeight: 30
-                    model: chapterOptions
+                    model: subtitleColorOptions
                     textRole: "label"
                     valueRole: "value"
-                    enabled: chapters.length > 0
-                    currentIndex: 0
+                    currentIndex: optionIndex(subtitleColorOptions, video.subtitleColor, 0)
                     onActivated: {
-                        if (currentValue >= 0)
-                            video.mpvSelectChapter(currentValue)
+                        video.mpvSetSubtitleColor(currentValue)
                         resetAutoHide()
                     }
                     background: Rectangle { color: "transparent" }
-                    contentItem: Text {
-                        text: chapterCombo.displayText
-                        color: chapterCombo.enabled ? "#e5a00d" : "#62666e"
-                        font.pixelSize: 13
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
+                    contentItem: Item {
+                        Text {
+                            anchors.fill: parent
+                            text: subColorCombo.displayText + (subColorCombo.count > 1 ? " ▾" : "")
+                            color: subColorCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
+                            font.pixelSize: 13
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: subColorCombo.count <= 1
+                            onClicked: function(mouse) { mouse.accepted = true }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "SUBTITLE POSITION"
+                    color: "#969aa2"
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignRight
+                    Layout.preferredWidth: 190
+                }
+                ComboBox {
+                    id: subPosCombo
+                    Layout.preferredWidth: 260
+                    Layout.preferredHeight: 30
+                    model: subtitlePositionOptions
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: optionIndex(subtitlePositionOptions, video.subtitlePosition, 0)
+                    onActivated: {
+                        video.mpvSetSubtitlePosition(currentValue)
+                        resetAutoHide()
+                    }
+                    background: Rectangle { color: "transparent" }
+                    contentItem: Item {
+                        Text {
+                            anchors.fill: parent
+                            text: subPosCombo.displayText + (subPosCombo.count > 1 ? " ▾" : "")
+                            color: subPosCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
+                            font.pixelSize: 13
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: subPosCombo.count <= 1
+                            onClicked: function(mouse) { mouse.accepted = true }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "SUBTITLE SIZE"
+                    color: "#969aa2"
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignRight
+                    Layout.preferredWidth: 190
+                }
+                ComboBox {
+                    id: subScaleCombo
+                    Layout.preferredWidth: 260
+                    Layout.preferredHeight: 30
+                    model: subtitleScaleOptions
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: optionIndex(subtitleScaleOptions, video.subtitleScale, 1)
+                    onActivated: {
+                        video.mpvSetSubtitleScale(currentValue)
+                        resetAutoHide()
+                    }
+                    background: Rectangle { color: "transparent" }
+                    contentItem: Item {
+                        Text {
+                            anchors.fill: parent
+                            text: subScaleCombo.displayText + (subScaleCombo.count > 1 ? " ▾" : "")
+                            color: subScaleCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
+                            font.pixelSize: 13
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: subScaleCombo.count <= 1
+                            onClicked: function(mouse) { mouse.accepted = true }
+                        }
                     }
                 }
 
@@ -1039,12 +1341,20 @@ Rectangle {
                         resetAutoHide()
                     }
                     background: Rectangle { color: "transparent" }
-                    contentItem: Text {
-                        text: speedCombo.displayText
-                        color: "#e5a00d"
-                        font.pixelSize: 13
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
+                    contentItem: Item {
+                        Text {
+                            anchors.fill: parent
+                            text: speedCombo.displayText + (speedCombo.count > 1 ? " ▾" : "")
+                            color: speedCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
+                            font.pixelSize: 13
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: speedCombo.count <= 1
+                            onClicked: function(mouse) { mouse.accepted = true }
+                        }
                     }
                 }
             }
@@ -1197,10 +1507,10 @@ Rectangle {
                             }
                         }
                     }
+                    }
                 }
-            }
 
-            Text {
+                Text {
                 visible: queueItems.length === 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -1257,10 +1567,47 @@ Rectangle {
     }
 
     function trackLabel(track, fallback) {
+        var langMap = {
+            eng: "English", spa: "Spanish", fra: "French", deu: "German",
+            ita: "Italian", por: "Portuguese", rus: "Russian", jpn: "Japanese",
+            kor: "Korean", zho: "Chinese", chi: "Chinese", ara: "Arabic",
+            hin: "Hindi", tur: "Turkish", pol: "Polish", nld: "Dutch", dut: "Dutch",
+            swe: "Swedish", nor: "Norwegian", dan: "Danish", fin: "Finnish",
+            tha: "Thai", vie: "Vietnamese", ind: "Indonesian", msa: "Malay",
+            ukr: "Ukrainian", ces: "Czech", cze: "Czech", hun: "Hungarian",
+            ron: "Romanian", ell: "Greek", gre: "Greek", heb: "Hebrew",
+            bul: "Bulgarian", slk: "Slovak", slo: "Slovak", hrv: "Croatian",
+            srp: "Serbian", cat: "Catalan", eus: "Basque", glg: "Galician",
+            ben: "Bengali", tam: "Tamil", tel: "Telugu", mar: "Marathi",
+            guj: "Gujarati", kan: "Kannada", mal: "Malayalam", pan: "Punjabi",
+            urd: "Urdu", fas: "Persian", per: "Persian", fil: "Filipino",
+            unknown: "", und: ""
+        }
+        var codecMap = {
+            aac: "AAC", ac3: "Dolby Digital", eac3: "Dolby Digital+",
+            "e-ac-3": "Dolby Digital+", "eac-3": "Dolby Digital+",
+            dts: "DTS", "dts-hd": "DTS-HD", dtshd: "DTS-HD",
+            truehd: "Dolby TrueHD", true_hd: "Dolby TrueHD",
+            flac: "FLAC", opus: "Opus", vorbis: "Vorbis",
+            mp3: "MP3", "mp2": "MP2", mp1: "MP1",
+            pcm_s16le: "PCM", pcm_s24le: "PCM", pcm: "PCM",
+            wmapro: "WMA Pro", wma: "WMA",
+            alac: "ALAC", ape: "APE",
+            subrip: "SRT", srt: "SRT", ass: "ASS", ssa: "SSA",
+            webvtt: "WebVTT", vtt: "WebVTT",
+            mov_text: "TX3G", "mov-text": "TX3G",
+            dvb_subtitle: "DVB Sub", dvb_teletext: "DVB Text",
+            hdmv_pgs_subtitle: "PGS", pgs: "PGS",
+            dvd_subtitle: "VobSub", vobsub: "VobSub",
+            xsub: "XSUB"
+        }
+
         var parts = []
         if (track.title) parts.push(track.title)
-        if (track.lang) parts.push(track.lang)
-        if (track.codec) parts.push(track.codec)
+        var langName = track.lang ? (langMap[track.lang.toLowerCase()] || track.lang.toUpperCase()) : ""
+        if (langName) parts.push(langName)
+        var codecName = track.codec ? (codecMap[track.codec.toLowerCase().replace(/[^a-z0-9]/g, "")] || track.codec.toUpperCase()) : ""
+        if (codecName) parts.push(codecName)
         if (track.forced) parts.push("Forced")
         if (track.external) parts.push("External")
         return parts.length > 0 ? parts.join("  \u2022  ") : fallback
@@ -1271,6 +1618,26 @@ Rectangle {
         if (chapter.time === undefined)
             return title
         return formatTime(Math.round(chapter.time * 1000)) + "  \u2022  " + title
+    }
+
+    function chapterThumbUrl(chapter) {
+        if (!chapter || !helpers)
+            return ""
+        var thumb = chapter.thumb || chapter.thumbnail || chapter.art || ""
+        if (thumb.length === 0)
+            return ""
+        return helpers.plexImageUrl(thumb, 320, 180)
+    }
+
+    function selectChapter(chapter) {
+        if (!chapter)
+            return
+        var time = Number(chapter.time)
+        if (isFinite(time)) {
+            video.mpvSeek(Math.round(time * 1000))
+            return
+        }
+        video.mpvSelectChapter(chapter.index || 0)
     }
 
     function optionIndex(options, value, fallback) {

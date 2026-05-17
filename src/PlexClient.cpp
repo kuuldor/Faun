@@ -458,6 +458,9 @@ void PlexClient::fetchItemDetails(QNetworkAccessManager *nam, const QString &bas
     while (urlStr.endsWith('/')) urlStr.chop(1);
     urlStr += "/library/metadata/" + ratingKey;
     QUrl url(urlStr);
+    QUrlQuery query;
+    query.addQueryItem("includeChapters", "1");
+    url.setQuery(query);
     auto req = buildRequest(url, token);
     auto *reply = nam->get(req);
 

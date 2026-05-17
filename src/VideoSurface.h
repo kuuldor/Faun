@@ -22,6 +22,9 @@ class VideoSurface : public QQuickFramebufferObject {
     Q_PROPERTY(double speed READ speed NOTIFY speedChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY errorTextChanged)
+    Q_PROPERTY(QString subtitleColor READ subtitleColor NOTIFY subtitleColorChanged)
+    Q_PROPERTY(int subtitlePosition READ subtitlePosition NOTIFY subtitlePositionChanged)
+    Q_PROPERTY(double subtitleScale READ subtitleScale NOTIFY subtitleScaleChanged)
     QML_NAMED_ELEMENT(VideoSurface)
 
 public:
@@ -43,6 +46,9 @@ public:
     double speed() const { return m_speed; }
     bool loading() const { return m_loading; }
     QString errorText() const { return m_errorText; }
+    QString subtitleColor() const { return m_subtitleColor; }
+    int subtitlePosition() const { return m_subtitlePosition; }
+    double subtitleScale() const { return m_subtitleScale; }
 
     Q_INVOKABLE void mpvPlay();
     Q_INVOKABLE void mpvPause();
@@ -58,6 +64,9 @@ public:
     Q_INVOKABLE void mpvChapterPrevious();
     Q_INVOKABLE void mpvChapterNext();
     Q_INVOKABLE void mpvSetSpeed(double speed);
+    Q_INVOKABLE void mpvSetSubtitleColor(const QString &color);
+    Q_INVOKABLE void mpvSetSubtitlePosition(int position);
+    Q_INVOKABLE void mpvSetSubtitleScale(double scale);
 
     Renderer *createRenderer() const override;
 
@@ -78,6 +87,9 @@ signals:
     void speedChanged();
     void loadingChanged();
     void errorTextChanged();
+    void subtitleColorChanged();
+    void subtitlePositionChanged();
+    void subtitleScaleChanged();
     void playbackEnded();
 
 private:
@@ -102,6 +114,9 @@ private:
     double m_speed = 1.0;
     bool m_loading = false;
     QString m_errorText;
+    QString m_subtitleColor{"#FFFFFF"};
+    int m_subtitlePosition = 100;
+    double m_subtitleScale = 1.0;
 
     mpv_handle *m_mpv = nullptr;
     mpv_render_context *m_mpvRenderCtx = nullptr;

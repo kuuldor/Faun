@@ -1367,6 +1367,64 @@ void AppContext::loadQueueItem(int index) {
         emit playbackQualityChanged();
         setPlaybackQualityOptionsJson(QString::fromUtf8(QJsonDocument(qualityOptionsForItem(item)).toJson(QJsonDocument::Compact)));
         setPlaybackItemJson(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact)));
+        {
+            const QJsonArray media = item["Media"].toArray();
+
+            QJsonArray chapters;
+            if (!media.isEmpty()) {
+                const QJsonObject firstMedia = media.first().toObject();
+
+                const QJsonArray parts = firstMedia["Part"].toArray();
+
+                if (!parts.isEmpty()) {
+                    const QJsonObject firstPart = parts.first().toObject();
+
+                    const QJsonArray plexChapters = firstPart["Chapter"].toArray();
+
+                    for (int i = 0; i < plexChapters.size(); ++i) {
+                        QJsonObject ch = plexChapters.at(i).toObject();
+                        QJsonObject entry;
+                        entry["index"] = i;
+                        entry["title"] = ch["tag"].toString(QStringLiteral("Chapter %1").arg(i + 1));
+                        entry["time"] = ch["startTimeOffset"].toDouble() / 1000.0;
+                        if (ch.contains("thumb"))
+                            entry["thumb"] = ch["thumb"].toString();
+                        chapters.append(entry);
+                    }
+                }
+                if (chapters.isEmpty()) {
+                    const QJsonArray plexChapters = firstMedia["Chapter"].toArray();
+                    for (int i = 0; i < plexChapters.size(); ++i) {
+                        QJsonObject ch = plexChapters.at(i).toObject();
+                        QJsonObject entry;
+                        entry["index"] = i;
+                        entry["title"] = ch["tag"].toString(QStringLiteral("Chapter %1").arg(i + 1));
+                        entry["time"] = ch["startTimeOffset"].toDouble() / 1000.0;
+                        if (ch.contains("thumb"))
+                            entry["thumb"] = ch["thumb"].toString();
+                        chapters.append(entry);
+                    }
+                }
+            }
+            if (chapters.isEmpty()) {
+                const QJsonArray plexChapters = item["Chapter"].toArray();
+                for (int i = 0; i < plexChapters.size(); ++i) {
+                    QJsonObject ch = plexChapters.at(i).toObject();
+                    QJsonObject entry;
+                    entry["index"] = i;
+                    entry["title"] = ch["tag"].toString(QStringLiteral("Chapter %1").arg(i + 1));
+                    entry["time"] = ch["startTimeOffset"].toDouble() / 1000.0;
+                    if (ch.contains("thumb"))
+                        entry["thumb"] = ch["thumb"].toString();
+                    chapters.append(entry);
+                }
+            }
+            const QString chaptersJson = QString::fromUtf8(QJsonDocument(chapters).toJson(QJsonDocument::Compact));
+            if (m_playbackItemChaptersJson != chaptersJson) {
+                m_playbackItemChaptersJson = chaptersJson;
+                emit playbackItemChaptersJsonChanged();
+            }
+        }
 
         const QJsonArray media = item["Media"].toArray();
         if (media.isEmpty()) {
@@ -1442,6 +1500,10 @@ void AppContext::clearPlayQueue() {
     m_playbackQuality = QStringLiteral("original");
     emit playbackQualityChanged();
     setPlaybackQualityOptionsJson("[]");
+    if (m_playbackItemChaptersJson != "[]") {
+        m_playbackItemChaptersJson = "[]";
+        emit playbackItemChaptersJsonChanged();
+    }
 }
 
 void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs) {

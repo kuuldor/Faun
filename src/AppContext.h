@@ -42,6 +42,7 @@ class AppContext : public QObject {
     Q_PROPERTY(double uiScale READ uiScale WRITE setUiScale NOTIFY uiScaleChanged)
     Q_PROPERTY(QString playbackStreamUrl READ playbackStreamUrl WRITE setPlaybackStreamUrl NOTIFY playbackStreamUrlChanged)
     Q_PROPERTY(QString playbackItemJson READ playbackItemJson WRITE setPlaybackItemJson NOTIFY playbackItemJsonChanged)
+    Q_PROPERTY(QString playbackItemChaptersJson READ playbackItemChaptersJson NOTIFY playbackItemChaptersJsonChanged)
     Q_PROPERTY(QString playbackQuality READ playbackQuality NOTIFY playbackQualityChanged)
     Q_PROPERTY(QString playbackQualityOptionsJson READ playbackQualityOptionsJson NOTIFY playbackQualityOptionsJsonChanged)
     Q_PROPERTY(QString playQueueJson READ playQueueJson NOTIFY playQueueJsonChanged)
@@ -76,6 +77,7 @@ public:
     double uiScale() const { return m_uiScale; }
     QString playbackStreamUrl() const { return m_playbackStreamUrl; }
     QString playbackItemJson() const { return m_playbackItemJson; }
+    QString playbackItemChaptersJson() const { return m_playbackItemChaptersJson; }
     QString playbackQuality() const { return m_playbackQuality; }
     QString playbackQualityOptionsJson() const { return m_playbackQualityOptionsJson; }
     QString playQueueJson() const { return m_playQueueJson; }
@@ -164,6 +166,7 @@ signals:
     void uiScaleChanged();
     void playbackStreamUrlChanged();
     void playbackItemJsonChanged();
+    void playbackItemChaptersJsonChanged();
     void playbackQualityChanged();
     void playbackQualityOptionsJsonChanged();
     void playQueueJsonChanged();
@@ -219,6 +222,7 @@ private:
     QString m_playbackQualityOptionsJson{"[]"};
     QJsonObject m_currentPlaybackItem;
     QString m_playbackItemJson{"{}"};
+    QString m_playbackItemChaptersJson{"[]"};
     QString m_playQueueJson{"[]"};
     QJsonArray m_playQueue;
     int m_playQueueIndex = -1;
