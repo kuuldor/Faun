@@ -1102,6 +1102,7 @@ Rectangle {
                     model: qualityOptions
                     textRole: "label"
                     valueRole: "id"
+                    enabled: qualityCombo.count > 1
                     currentIndex: optionIndex(qualityOptions, appState ? appState.playbackQuality : "original", 0)
                     onActivated: {
                         if (!appState || currentValue === appState.playbackQuality)
@@ -1114,16 +1115,11 @@ Rectangle {
                     contentItem: Item {
                         Text {
                             anchors.fill: parent
-                            text: qualityCombo.displayText + (qualityCombo.count > 1 ? " ▾" : "")
+                            text: qualityCombo.displayText
                             color: qualityCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
                             font.pixelSize: 13
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: qualityCombo.count <= 1
-                            onClicked: function(mouse) { mouse.accepted = true }
                         }
                     }
                 }
@@ -1143,7 +1139,7 @@ Rectangle {
                     model: audioTrackOptions
                     textRole: "label"
                     valueRole: "value"
-                    enabled: audioTracks.length > 0
+                    enabled: audioTracks.length > 0 && audioCombo.count > 1
                     currentIndex: optionIndex(audioTrackOptions, video.currentAudioId, 0)
                     onActivated: {
                         if (currentValue !== "")
@@ -1154,16 +1150,11 @@ Rectangle {
                     contentItem: Item {
                         Text {
                             anchors.fill: parent
-                            text: audioCombo.displayText + (audioCombo.count > 1 ? " ▾" : "")
+                            text: audioCombo.displayText
                             color: audioCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
                             font.pixelSize: 13
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: audioCombo.count <= 1
-                            onClicked: function(mouse) { mouse.accepted = true }
                         }
                     }
                 }
@@ -1183,6 +1174,7 @@ Rectangle {
                     model: subtitleTrackOptions
                     textRole: "label"
                     valueRole: "value"
+                    enabled: subtitleCombo.count > 1
                     currentIndex: optionIndex(subtitleTrackOptions, video.currentSubtitleId, 0)
                     onActivated: {
                         video.mpvSelectSubtitleTrack(currentValue)
@@ -1192,16 +1184,11 @@ Rectangle {
                     contentItem: Item {
                         Text {
                             anchors.fill: parent
-                            text: subtitleCombo.displayText + (subtitleCombo.count > 1 ? " ▾" : "")
+                            text: subtitleCombo.displayText
                             color: subtitleCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
                             font.pixelSize: 13
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: subtitleCombo.count <= 1
-                            onClicked: function(mouse) { mouse.accepted = true }
                         }
                     }
                 }
@@ -1221,6 +1208,7 @@ Rectangle {
                     model: subtitleColorOptions
                     textRole: "label"
                     valueRole: "value"
+                    enabled: subColorCombo.count > 1 && video.currentSubtitleId !== "no"
                     currentIndex: optionIndex(subtitleColorOptions, video.subtitleColor, 0)
                     onActivated: {
                         video.mpvSetSubtitleColor(currentValue)
@@ -1230,16 +1218,11 @@ Rectangle {
                     contentItem: Item {
                         Text {
                             anchors.fill: parent
-                            text: subColorCombo.displayText + (subColorCombo.count > 1 ? " ▾" : "")
+                            text: subColorCombo.displayText
                             color: subColorCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
                             font.pixelSize: 13
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: subColorCombo.count <= 1
-                            onClicked: function(mouse) { mouse.accepted = true }
                         }
                     }
                 }
@@ -1259,6 +1242,7 @@ Rectangle {
                     model: subtitlePositionOptions
                     textRole: "label"
                     valueRole: "value"
+                    enabled: subPosCombo.count > 1 && video.currentSubtitleId !== "no"
                     currentIndex: optionIndex(subtitlePositionOptions, video.subtitlePosition, 0)
                     onActivated: {
                         video.mpvSetSubtitlePosition(currentValue)
@@ -1268,16 +1252,11 @@ Rectangle {
                     contentItem: Item {
                         Text {
                             anchors.fill: parent
-                            text: subPosCombo.displayText + (subPosCombo.count > 1 ? " ▾" : "")
+                            text: subPosCombo.displayText
                             color: subPosCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
                             font.pixelSize: 13
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: subPosCombo.count <= 1
-                            onClicked: function(mouse) { mouse.accepted = true }
                         }
                     }
                 }
@@ -1297,6 +1276,7 @@ Rectangle {
                     model: subtitleScaleOptions
                     textRole: "label"
                     valueRole: "value"
+                    enabled: subScaleCombo.count > 1 && video.currentSubtitleId !== "no"
                     currentIndex: optionIndex(subtitleScaleOptions, video.subtitleScale, 1)
                     onActivated: {
                         video.mpvSetSubtitleScale(currentValue)
@@ -1306,16 +1286,11 @@ Rectangle {
                     contentItem: Item {
                         Text {
                             anchors.fill: parent
-                            text: subScaleCombo.displayText + (subScaleCombo.count > 1 ? " ▾" : "")
+                            text: subScaleCombo.displayText
                             color: subScaleCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
                             font.pixelSize: 13
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: subScaleCombo.count <= 1
-                            onClicked: function(mouse) { mouse.accepted = true }
                         }
                     }
                 }
@@ -1335,6 +1310,7 @@ Rectangle {
                     model: speedOptions
                     textRole: "label"
                     valueRole: "value"
+                    enabled: speedCombo.count > 1
                     currentIndex: optionIndex(speedOptions, video.speed, 2)
                     onActivated: {
                         video.mpvSetSpeed(currentValue)
@@ -1344,16 +1320,11 @@ Rectangle {
                     contentItem: Item {
                         Text {
                             anchors.fill: parent
-                            text: speedCombo.displayText + (speedCombo.count > 1 ? " ▾" : "")
+                            text: speedCombo.displayText
                             color: speedCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
                             font.pixelSize: 13
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: speedCombo.count <= 1
-                            onClicked: function(mouse) { mouse.accepted = true }
                         }
                     }
                 }
