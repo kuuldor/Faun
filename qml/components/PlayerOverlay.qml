@@ -462,6 +462,7 @@ Rectangle {
 
         function onPlaybackStreamUrlChanged() {
             if (appState.playbackStreamUrl !== "") {
+                video.setPlexHeaders(appState.authToken)
                 video.source = appState.playbackStreamUrl
                 show()
             }
@@ -1613,7 +1614,7 @@ Rectangle {
 
     function optionIndex(options, value, fallback) {
         for (var i = 0; i < options.length; i++) {
-            if (options[i].value === value)
+            if (options[i].value === value || options[i].id === value)
                 return i
             if (typeof options[i].value === "number" && Math.abs(options[i].value - value) < 0.01)
                 return i

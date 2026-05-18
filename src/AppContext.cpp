@@ -1005,6 +1005,12 @@ QJsonArray AppContext::qualityOptionsForItem(const QJsonObject &item) const {
         {QStringLiteral("1.5 Mbps, 480p"), 1500},
         {QStringLiteral("720 Kbps, 360p"), 720}
     };
+    const QHash<QString, QString> resLookup = {
+        {QStringLiteral("1080p"), QStringLiteral("1920x1080")},
+        {QStringLiteral("720p"), QStringLiteral("1280x720")},
+        {QStringLiteral("480p"), QStringLiteral("720x480")},
+        {QStringLiteral("360p"), QStringLiteral("640x360")}
+    };
 
     for (const auto &preset : presets) {
         if (originalBitrate > 0 && preset.second >= originalBitrate)
@@ -1014,6 +1020,7 @@ QJsonArray AppContext::qualityOptionsForItem(const QJsonObject &item) const {
         option["label"] = preset.first;
         option["bitrate"] = preset.second;
         option["resolution"] = preset.first.section(',', 1).trimmed();
+        option["videoResolution"] = resLookup.value(preset.first.section(',', 1).trimmed(), QStringLiteral("640x360"));
         options.append(option);
     }
 
@@ -1042,21 +1049,41 @@ QString AppContext::streamUrlForPlaybackItem(const QJsonObject &item, const QStr
     if (bitrate <= 0)
         return {};
 
+    const QString itemKey = item["key"].toString();
+    if (itemKey.isEmpty())
+        return {};
+
+    QString videoResolution;
+    for (const auto &opt : qualityOptionsForItem(item)) {
+        const QJsonObject o = opt.toObject();
+        if (o[QStringLiteral("id")].toString() == quality) {
+            videoResolution = o[QStringLiteral("videoResolution")].toString();
+            break;
+        }
+    }
+    if (videoResolution.isEmpty()) {
+        videoResolution = bitrate >= 8000 ? QStringLiteral("1920x1080")
+            : bitrate >= 4000 ? QStringLiteral("1280x720")
+            : bitrate >= 1500 ? QStringLiteral("720x480")
+            : QStringLiteral("640x360");
+    }
+
     QString base = m_serverUrl;
     while (base.endsWith('/')) base.chop(1);
 
     QUrl url(base + QStringLiteral("/video/:/transcode/universal/start.m3u8"));
     QUrlQuery query;
-    query.addQueryItem(QStringLiteral("path"), QStringLiteral("/library/metadata/%1").arg(itemRatingKey(item)));
+    query.addQueryItem(QStringLiteral("path"), itemKey);
     query.addQueryItem(QStringLiteral("mediaIndex"), QStringLiteral("0"));
-    query.addQueryItem(QStringLiteral("partIndex"), QStringLiteral("0"));
-    query.addQueryItem(QStringLiteral("protocol"), QStringLiteral("hls"));
-    query.addQueryItem(QStringLiteral("directPlay"), QStringLiteral("0"));
-    query.addQueryItem(QStringLiteral("directStream"), QStringLiteral("1"));
+    query.addQueryItem(QStringLiteral("offset"), QStringLiteral("0"));
+    query.addQueryItem(QStringLiteral("copyts"), QStringLiteral("1"));
+    query.addQueryItem(QStringLiteral("videoResolution"), videoResolution);
     query.addQueryItem(QStringLiteral("maxVideoBitrate"), QString::number(bitrate));
-    query.addQueryItem(QStringLiteral("videoBitrate"), QString::number(bitrate));
+    query.addQueryItem(QStringLiteral("X-Plex-Platform"), QStringLiteral("Chrome"));
     query.addQueryItem(QStringLiteral("X-Plex-Token"), m_authToken);
+    query.addQueryItem(QStringLiteral("X-Plex-Client-Identifier"), PlexClient::CLIENT_ID);
     url.setQuery(query);
+
     return url.toString();
 }
 

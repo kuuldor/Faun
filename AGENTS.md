@@ -57,14 +57,35 @@ There are **no tests**. Build success is the verification step.
 | `VideoSurface` | `mpvSelectChapter(idx)` / `mpvChapterPrevious()` / `mpvChapterNext()` | Chapter navigation |
 | `VideoSurface` | `mpvSetSpeed(speed)` / `speed` | Playback speed (0.5x–2.0x) |
 | `VideoSurface` | `mpvSetSubtitleColor(color)` / `mpvSetSubtitlePosition(pos)` / `mpvSetSubtitleScale(scale)` | Subtitle appearance controls |
+| `VideoSurface` | `setPlexHeaders(token)` | Sets mpv's `http-header-fields` with `X-Plex-Token`, `X-Plex-Client-Identifier`, and `X-Plex-Client-Profile-Name` for all HTTP requests |
 | `VideoSurface` | `loading` / `errorText` | Buffering/load state and error messages |
 | `AppState` | `playbackItemChaptersJson` | Plex chapter metadata, including thumbnails when available |
 | `AppState` | `playbackQuality` / `playbackQualityOptionsJson` | Current quality and available quality options |
-| `AppState` | `setPlaybackQuality(quality)` | Switch playback quality (e.g. "original", "1080p") |
+| `AppState` | `setPlaybackQuality(quality)` | Switch playback quality (e.g. "original", "transcode:8000") |
 
 - When settings drawer is open, the auto-hide timer is paused (controls remain visible).
 - Chapter rail selection prefers timestamp seeking from Plex chapter metadata; it falls back to mpv chapter index selection when no timestamp exists.
-- Quality selection reconstructs the stream URL from the current item's Part metadata.
+- When only one option exists, ComboBoxes are disabled via `enabled: count > 1` (no popup, no interaction).
+- Subtitle color/position/size combos are additionally disabled when `video.currentSubtitleId === "no"`.
+
+### Quality switching / transcoding
+
+`setPlaybackQuality(quality)` synchronously builds a stream URL and sets `playbackStreamUrl`, which QML feeds to `VideoSurface.source`. The URL format differs by quality:
+
+| Quality | Endpoint | Key params |
+|---------|----------|------------|
+| original | `/library/parts/{id}/.../file.mkv?X-Plex-Token={token}` | Direct file access via Part key |
+| transcode:{kbps} | `/video/:/transcode/universal/start.m3u8?path=/library/metadata/{key}&mediaIndex=0&offset=0&copyts=1&videoResolution={WxH}&maxVideoBitrate={kbps}&X-Plex-Platform=Chrome&X-Plex-Token={token}&X-Plex-Client-Identifier=faun-desktop` | Plex transcoder HLS stream |
+
+**Critical transcoding details:**
+
+- `X-Plex-Platform=Chrome` is **required** — Plex's transcoder matches known platform names against built-in transcode profiles. `"Desktop"` is not a recognized profile; `"Chrome"` produces a standard H.264/AAC HLS stream compatible with mpv.
+- `copyts=1` tells Plex to copy source timestamps rather than resetting them.
+- `videoResolution` is first looked up from the quality option's `videoResolution` field (set in `qualityOptionsForItem`). If not found, falls back to bitrate-based mapping: `≥8000→1920x1080`, `≥4000→1280x720`, `≥1500→720x480`, else `640x360`.
+- `maxVideoBitrate` is the bandwidth cap in kbps.
+- The URL is passed directly to mpv via `loadfile` — no intermediate decision/M3U8 fetching required.
+- The transcode uses `start.m3u8` with `protocol=hls`. mpv handles the HLS master playlist and segment fetching natively. `demuxer-lavf-probe-info=yes` is set in `VideoSurface` constructor to ensure proper HLS stream detection.
+- Quality options are built in `qualityOptionsForItem(item)` at `src/AppContext.cpp:979`, which includes `videoResolution` for each preset alongside `bitrate` and `label`.
 
 ## Library tab rendering
 

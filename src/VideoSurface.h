@@ -67,6 +67,7 @@ public:
     Q_INVOKABLE void mpvSetSubtitleColor(const QString &color);
     Q_INVOKABLE void mpvSetSubtitlePosition(int position);
     Q_INVOKABLE void mpvSetSubtitleScale(double scale);
+    Q_INVOKABLE void setPlexHeaders(const QString &token);
 
     Renderer *createRenderer() const override;
 

@@ -400,7 +400,7 @@ Queue editing remains in `AppContext`, not `VideoSurface`, because queue order a
 | `personDetailJson` | JSON object — local PMS person/artist detail |
 | `personMediaJson` | JSON array — local PMS person media or artist children |
 | `searchResultsJson` | JSON array of HubInfo objects — results from `performSearch()` |
-| `playbackStreamUrl` | Stream URL for the current play queue item, extracted from item's Part key + auth token |
+| `playbackStreamUrl` | Stream URL for the current play queue item — Part key for original, Plex transcode endpoint for quality presets |
 | `playbackItemJson` | JSON object — current play queue item metadata for now-playing display |
 | `playbackItemChaptersJson` | JSON array — Plex chapter metadata for the current play queue item, including thumbnail paths when available |
 | `playbackQuality` | Current playback quality choice such as `original` or a generated transcode profile id |

@@ -82,6 +82,7 @@ VideoSurface::VideoSurface(QQuickItem *parent)
     mpv_set_option_string(m_mpv, "ytdl", "no");
     mpv_set_option_string(m_mpv, "audio-channels", "stereo");
     mpv_set_option_string(m_mpv, "msg-level", "all=warn");
+    mpv_set_option_string(m_mpv, "demuxer-lavf-probe-info", "yes");
 
     mpv_observe_property(m_mpv, 0, "duration", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 0, "time-pos", MPV_FORMAT_DOUBLE);
@@ -190,6 +191,14 @@ void VideoSurface::mpvStop() {
         emit sourceChanged();
     }
     clearPlaybackState();
+}
+
+void VideoSurface::setPlexHeaders(const QString &token) {
+    if (!m_mpv || !m_mpvInitialized || token.isEmpty()) return;
+    QByteArray headers = QByteArrayLiteral("X-Plex-Token: ") + token.toUtf8()
+        + QByteArrayLiteral("\r\nX-Plex-Client-Identifier: faun-desktop")
+        + QByteArrayLiteral("\r\nX-Plex-Client-Profile-Name: generic");
+    mpv_set_option_string(m_mpv, "http-header-fields", headers.constData());
 }
 
 void VideoSurface::mpvSeek(qint64 ms) {

@@ -49,9 +49,9 @@ public:
     void fetchPersonDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &personId, SectionsCallback callback);
     void fetchPersonMedia(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &personId, SectionsCallback callback);
     void fetchSearch(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &query, HubsCallback callback);
+    QNetworkRequest buildRequest(const QUrl &url, const QString &token = {}) const;
 
 private:
-    QNetworkRequest buildRequest(const QUrl &url, const QString &token = {}) const;
     static MediaItem parseMediaItem(const QJsonObject &obj);
     static HubInfo parseHub(const QJsonObject &obj);
     static QJsonObject normalizeMediaObject(const QJsonObject &obj);
