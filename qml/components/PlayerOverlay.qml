@@ -28,6 +28,9 @@ Rectangle {
     property int shuffleIndex: 0
     property real seekValue: 0
     property real pendingSeekAfterSourceMs: 0
+    property string pendingInitialAudioPlexId: ""
+    property string pendingInitialSubtitlePlexId: ""
+    property string pendingInitialSourceUrl: ""
     readonly property int bottomBarHeight: 104
     readonly property int minimizedPreviewMargin: 14
     readonly property int minimizedPreviewHeight: bottomBarHeight - minimizedPreviewMargin * 2
@@ -35,6 +38,17 @@ Rectangle {
     property var queueItems: {
         if (!appState) return []
         try { return JSON.parse(appState.playQueueJson) } catch (e) { return [] }
+    }
+    property var playbackItem: {
+        if (!appState) return ({})
+        try { return JSON.parse(appState.playbackItemJson) } catch (e) { return ({}) }
+    }
+    property var playbackPartStreams: {
+        var media = playbackItem.Media || []
+        if (media.length === 0) return []
+        var parts = media[0].Part || []
+        if (parts.length === 0) return []
+        return parts[0].Stream || []
     }
     property var audioTracks: {
         try { return JSON.parse(video.audioTracksJson) } catch (e) { return [] }
@@ -52,14 +66,42 @@ Rectangle {
     }
     property var audioTrackOptions: {
         var options = []
-        for (var i = 0; i < audioTracks.length; i++)
-            options.push({ label: trackLabel(audioTracks[i], "Audio " + (i + 1)), value: audioTracks[i].id })
+        var audioIndex = 0
+        for (var i = 0; i < playbackPartStreams.length; i++) {
+            var stream = playbackPartStreams[i]
+            if (Number(stream.streamType) !== 2)
+                continue
+            audioIndex++
+            options.push({
+                label: trackLabel(stream, "Audio " + audioIndex),
+                value: String(stream.id),
+                mpvValue: mpvTrackIdForPlexStream(stream, "audio", audioIndex - 1)
+            })
+        }
+        if (options.length > 0)
+            return options
+        for (var j = 0; j < audioTracks.length; j++)
+            options.push({ label: trackLabel(audioTracks[j], "Audio " + (j + 1)), value: audioTracks[j].id, mpvValue: audioTracks[j].id })
         return options.length > 0 ? options : [{ label: "Unavailable", value: "" }]
     }
     property var subtitleTrackOptions: {
-        var options = [{ label: "Off", value: "no" }]
-        for (var i = 0; i < subtitleTracks.length; i++)
-            options.push({ label: trackLabel(subtitleTracks[i], "Subtitle " + (i + 1)), value: subtitleTracks[i].id })
+        var options = [{ label: "Off", value: "0", mpvValue: "no" }]
+        var subtitleIndex = 0
+        for (var i = 0; i < playbackPartStreams.length; i++) {
+            var stream = playbackPartStreams[i]
+            if (Number(stream.streamType) !== 3)
+                continue
+            subtitleIndex++
+            options.push({
+                label: trackLabel(stream, "Subtitle " + subtitleIndex),
+                value: String(stream.id),
+                mpvValue: mpvTrackIdForPlexStream(stream, "sub", subtitleIndex - 1)
+            })
+        }
+        if (options.length > 1)
+            return options
+        for (var j = 0; j < subtitleTracks.length; j++)
+            options.push({ label: trackLabel(subtitleTracks[j], "Subtitle " + (j + 1)), value: subtitleTracks[j].id, mpvValue: subtitleTracks[j].id })
         return options
     }
     property var chapterOptions: {
@@ -442,6 +484,8 @@ Rectangle {
         height: playerRoot.minimized ? playerRoot.minimizedPreviewHeight : playerRoot.height
         z: playerRoot.minimized ? 3 : 0
         onPositionChanged: if (!seekSlider.pressed) playerRoot.seekValue = position || 0
+        onAudioTracksJsonChanged: applyPendingInitialTrackSelection()
+        onSubtitleTracksJsonChanged: applyPendingInitialTrackSelection()
         onPlaybackEnded: {
             if (repeatMode === 2) {
                 video.mpvReplay()
@@ -494,11 +538,14 @@ Rectangle {
         }
 
         function onPlaybackStreamUrlChanged() {
-            if (appState.playbackStreamUrl !== "") {
-                video.setPlexHeaders(appState.authToken)
-                video.source = appState.playbackStreamUrl
-                show()
+            if (appState.playbackStreamUrl === "") {
+                video.source = ""
+                return
             }
+            video.setPlexHeaders(appState.authToken)
+            video.source = appState.playbackStreamUrl
+            queueInitialTrackSelection()
+            show()
         }
     }
 
@@ -1158,11 +1205,17 @@ Rectangle {
                     model: audioTrackOptions
                     textRole: "label"
                     valueRole: "value"
-                    enabled: audioTracks.length > 0 && audioCombo.count > 1
-                    currentIndex: optionIndex(audioTrackOptions, video.currentAudioId, 0)
+                    enabled: audioCombo.count > 1
+                    currentIndex: optionIndex(audioTrackOptions, appState ? appState.playbackAudioStreamId : video.currentAudioId, 0)
                     onActivated: {
-                        if (currentValue !== "")
-                            video.mpvSelectAudioTrack(currentValue)
+                        var mpvValue = optionMpvValue(audioTrackOptions, currentIndex)
+                        if (appState && currentValue !== "") {
+                            if (appState.playbackQuality.indexOf("transcode:") === 0)
+                                pendingSeekAfterSourceMs = video.position || 0
+                            appState.selectPlaybackAudioStream(currentValue, mpvValue, video.position || 0, video.duration || 0)
+                        }
+                        if ((!appState || appState.playbackQuality === "original") && mpvValue !== "")
+                            video.mpvSelectAudioTrack(mpvValue)
                         resetAutoHide()
                     }
                 }
@@ -1181,9 +1234,16 @@ Rectangle {
                     textRole: "label"
                     valueRole: "value"
                     enabled: subtitleCombo.count > 1
-                    currentIndex: optionIndex(subtitleTrackOptions, video.currentSubtitleId, 0)
+                    currentIndex: optionIndex(subtitleTrackOptions, appState ? appState.playbackSubtitleStreamId : video.currentSubtitleId, 0)
                     onActivated: {
-                        video.mpvSelectSubtitleTrack(currentValue)
+                        var mpvValue = optionMpvValue(subtitleTrackOptions, currentIndex)
+                        if (appState) {
+                            if (appState.playbackQuality.indexOf("transcode:") === 0)
+                                pendingSeekAfterSourceMs = video.position || 0
+                            appState.selectPlaybackSubtitleStream(currentValue, mpvValue, video.position || 0, video.duration || 0)
+                        }
+                        if (!appState || appState.playbackQuality === "original")
+                            video.mpvSelectSubtitleTrack(mpvValue)
                         resetAutoHide()
                     }
                 }
@@ -1518,13 +1578,92 @@ Rectangle {
 
         var parts = []
         if (track.title) parts.push(track.title)
-        var langName = track.lang ? (langMap[track.lang.toLowerCase()] || track.lang.toUpperCase()) : ""
+        var lang = track.lang || track.languageCode || track.language || ""
+        var langName = lang ? (langMap[lang.toLowerCase()] || lang.toUpperCase()) : ""
         if (langName) parts.push(langName)
         var codecName = track.codec ? (codecMap[track.codec.toLowerCase().replace(/[^a-z0-9]/g, "")] || track.codec.toUpperCase()) : ""
         if (codecName) parts.push(codecName)
         if (track.forced) parts.push("Forced")
         if (track.external) parts.push("External")
         return parts.length > 0 ? parts.join("  \u2022  ") : fallback
+    }
+
+    function mpvTrackIdForPlexStream(stream, type, index) {
+        var source = type === "audio" ? audioTracks : subtitleTracks
+        if (index >= 0 && index < source.length)
+            return source[index].id || ""
+
+        var streamLang = (stream.languageCode || stream.lang || "").toLowerCase()
+        var streamCodec = (stream.codec || "").toLowerCase().replace(/[^a-z0-9]/g, "")
+        for (var i = 0; i < source.length; i++) {
+            var track = source[i]
+            var trackLang = (track.lang || "").toLowerCase()
+            var trackCodec = (track.codec || "").toLowerCase().replace(/[^a-z0-9]/g, "")
+            if (streamLang.length > 0 && streamLang !== trackLang)
+                continue
+            if (streamCodec.length > 0 && trackCodec.length > 0 && streamCodec !== trackCodec)
+                continue
+            return track.id || ""
+        }
+        return ""
+    }
+
+    function optionMpvValue(options, index) {
+        if (index < 0 || index >= options.length)
+            return ""
+        var option = options[index]
+        if (option.mpvValue !== undefined)
+            return option.mpvValue
+        return option.value || ""
+    }
+
+    function queueInitialTrackSelection() {
+        if (!appState || appState.playbackQuality !== "original") {
+            pendingInitialAudioPlexId = ""
+            pendingInitialSubtitlePlexId = ""
+            pendingInitialSourceUrl = ""
+            return
+        }
+
+        pendingInitialAudioPlexId = appState.playbackAudioStreamId || ""
+        pendingInitialSubtitlePlexId = appState.playbackSubtitleStreamId || "0"
+        pendingInitialSourceUrl = appState.playbackStreamUrl || ""
+        Qt.callLater(applyPendingInitialTrackSelection)
+    }
+
+    function applyPendingInitialTrackSelection() {
+        if (!appState || appState.playbackQuality !== "original" || pendingInitialSourceUrl === "")
+            return
+
+        if (pendingInitialAudioPlexId !== "") {
+            var audioIndex = optionIndex(audioTrackOptions, pendingInitialAudioPlexId, -1)
+            if (audioIndex >= 0) {
+                var audioMpvValue = optionMpvValue(audioTrackOptions, audioIndex)
+                if (audioMpvValue !== "") {
+                    video.mpvSelectAudioTrack(audioMpvValue)
+                    pendingInitialAudioPlexId = ""
+                }
+            }
+        }
+
+        if (pendingInitialSubtitlePlexId !== "") {
+            if (pendingInitialSubtitlePlexId === "0") {
+                video.mpvSelectSubtitleTrack("no")
+                pendingInitialSubtitlePlexId = ""
+            } else {
+                var subtitleIndex = optionIndex(subtitleTrackOptions, pendingInitialSubtitlePlexId, -1)
+                if (subtitleIndex >= 0) {
+                    var subtitleMpvValue = optionMpvValue(subtitleTrackOptions, subtitleIndex)
+                    if (subtitleMpvValue !== "") {
+                        video.mpvSelectSubtitleTrack(subtitleMpvValue)
+                        pendingInitialSubtitlePlexId = ""
+                    }
+                }
+            }
+        }
+
+        if (pendingInitialAudioPlexId === "" && pendingInitialSubtitlePlexId === "")
+            pendingInitialSourceUrl = ""
     }
 
     function chapterLabel(chapter) {

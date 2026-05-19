@@ -19,9 +19,18 @@ QUrl resolvePmsUrl(const QString &baseUrl, QString key) {
 
     return QUrl(trimmedBaseUrl(baseUrl) + key);
 }
+
+QString sanitizedUrl(QUrl url) {
+    QUrlQuery query(url);
+    if (query.hasQueryItem(QStringLiteral("X-Plex-Token")))
+        query.removeAllQueryItems(QStringLiteral("X-Plex-Token"));
+    url.setQuery(query);
+    return url.toString(QUrl::RemoveUserInfo);
+}
 }
 
 QNetworkRequest PlexClient::buildRequest(const QUrl &url, const QString &token) const {
+    qDebug() << "Plex request URL:" << sanitizedUrl(url);
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     req.setRawHeader("Accept", "application/json");
@@ -163,6 +172,34 @@ void PlexClient::fetchSearch(QNetworkAccessManager *nam, const QString &baseUrl,
             hubs.append(parseHub(val.toObject()));
         }
         callback(true, {}, hubs);
+    });
+}
+
+void PlexClient::setPartStreamSelection(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &partId, const QString &audioStreamId, const QString &subtitleStreamId, Callback callback) {
+    if (partId.isEmpty()) {
+        callback(false, QStringLiteral("Missing media part id"));
+        return;
+    }
+
+    QUrl url(trimmedBaseUrl(baseUrl) + "/library/parts/" + partId);
+    QUrlQuery query(url);
+    if (!audioStreamId.isEmpty())
+        query.addQueryItem(QStringLiteral("audioStreamID"), audioStreamId);
+    if (!subtitleStreamId.isEmpty())
+        query.addQueryItem(QStringLiteral("subtitleStreamID"), subtitleStreamId);
+    query.addQueryItem(QStringLiteral("allParts"), QStringLiteral("1"));
+    url.setQuery(query);
+
+    auto req = buildRequest(url, token);
+    auto *reply = nam->put(req, QByteArray());
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString());
+            return;
+        }
+        callback(true, {});
     });
 }
 
@@ -418,19 +455,12 @@ void PlexClient::fetchSectionContents(QNetworkAccessManager *nam, const QString 
 
 void PlexClient::fetchSectionContentsByKey(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &contentKey, SectionsCallback callback) {
     QUrl url = resolvePmsUrl(baseUrl, contentKey);
-    qDebug() << "Fetching section content"
-             << "key:" << contentKey
-             << "url:" << url.toString(QUrl::RemoveScheme | QUrl::RemoveUserInfo | QUrl::RemovePort);
     auto req = buildRequest(url, token);
     auto *reply = nam->get(req);
 
-    connect(reply, &QNetworkReply::finished, this, [reply, callback, contentKey, url]() {
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
-            qWarning() << "Section content request failed"
-                       << "key:" << contentKey
-                       << "url:" << url.toString(QUrl::RemoveScheme | QUrl::RemoveUserInfo | QUrl::RemovePort)
-                       << "error:" << reply->errorString();
             callback(false, reply->errorString(), {});
             return;
         }
@@ -440,15 +470,6 @@ void PlexClient::fetchSectionContentsByKey(QNetworkAccessManager *nam, const QSt
         const QJsonArray metadataItems = container["Metadata"].toArray();
         for (const auto &item : metadataItems)
             metadata.append(item);
-        const int totalSize = container["totalSize"].toInt(container["size"].toInt(metadata.size()));
-        qDebug() << "Section content response"
-                 << "key:" << contentKey
-                 << "items:" << metadata.size()
-                 << "totalSize:" << totalSize;
-        if (metadata.isEmpty())
-            qWarning() << "Section content response was empty"
-                       << "key:" << contentKey
-                       << "url:" << url.toString(QUrl::RemoveScheme | QUrl::RemoveUserInfo | QUrl::RemovePort);
         callback(true, {}, PlexClient::normalizeMediaArray(metadata));
     });
 }

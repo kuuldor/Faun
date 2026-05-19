@@ -49,6 +49,7 @@ public:
     void fetchPersonDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &personId, SectionsCallback callback);
     void fetchPersonMedia(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &personId, SectionsCallback callback);
     void fetchSearch(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &query, HubsCallback callback);
+    void setPartStreamSelection(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &partId, const QString &audioStreamId, const QString &subtitleStreamId, Callback callback);
     QNetworkRequest buildRequest(const QUrl &url, const QString &token = {}) const;
 
 private:

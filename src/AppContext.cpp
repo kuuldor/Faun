@@ -1,9 +1,11 @@
 #include "AppContext.h"
 #include <QRegularExpression>
+#include <QDebug>
 #include <QSettings>
 #include <QString>
 #include <QSslError>
 #include <QUrlQuery>
+#include <QRandomGenerator>
 #include <algorithm>
 #include <functional>
 #include <memory>
@@ -44,6 +46,49 @@ QJsonObject normalizeQueueItem(QJsonObject item) {
     if (item["parent_rating_key"].toString().isEmpty() && !item["parentRatingKey"].toString().isEmpty())
         item["parent_rating_key"] = item["parentRatingKey"].toString();
     return item;
+}
+
+QString jsonIdString(const QJsonValue &value) {
+    if (value.isString())
+        return value.toString();
+    if (value.isDouble())
+        return QString::number(value.toInt());
+    return {};
+}
+
+QString selectedStreamId(const QJsonObject &item, int streamType, const QString &fallback = {}) {
+    const QJsonArray media = item["Media"].toArray();
+    if (media.isEmpty())
+        return fallback;
+
+    const QJsonArray parts = media.first().toObject()["Part"].toArray();
+    if (parts.isEmpty())
+        return fallback;
+
+    const QJsonArray streams = parts.first().toObject()["Stream"].toArray();
+    QString firstId;
+    for (const auto &value : streams) {
+        const QJsonObject stream = value.toObject();
+        if (stream["streamType"].toInt() != streamType)
+            continue;
+        const QString id = jsonIdString(stream["id"]);
+        if (firstId.isEmpty())
+            firstId = id;
+        if (stream["selected"].toBool())
+            return id;
+    }
+
+    return firstId.isEmpty() ? fallback : firstId;
+}
+
+QString generateTranscodeSessionId() {
+    static constexpr char chars[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+    QString id;
+    id.reserve(26);
+    auto *rng = QRandomGenerator::global();
+    for (int i = 0; i < 26; ++i)
+        id.append(QLatin1Char(chars[rng->bounded(36)]));
+    return id;
 }
 
 bool isPlayableQueueItem(const QJsonObject &item) {
@@ -768,7 +813,6 @@ void AppContext::showPersonDetail(const QVariantMap &person) {
     m_client->fetchPersonDetails(m_nam, m_serverUrl, m_authToken, personId, [this](bool ok, const QString &, const QJsonArray &people) {
         if (ok && !people.isEmpty()) {
             const QString payload = QString::fromUtf8(QJsonDocument(people.first().toObject()).toJson(QJsonDocument::Compact));
-            qDebug().noquote() << "Person detail payload:" << payload;
             setPersonDetailJson(payload);
         }
     });
@@ -1079,12 +1123,39 @@ QString AppContext::streamUrlForPlaybackItem(const QJsonObject &item, const QStr
     query.addQueryItem(QStringLiteral("copyts"), QStringLiteral("1"));
     query.addQueryItem(QStringLiteral("videoResolution"), videoResolution);
     query.addQueryItem(QStringLiteral("maxVideoBitrate"), QString::number(bitrate));
+    if (!m_playbackAudioStreamId.isEmpty())
+        query.addQueryItem(QStringLiteral("audioStreamID"), m_playbackAudioStreamId);
+    if (!m_playbackSubtitleStreamId.isEmpty())
+        query.addQueryItem(QStringLiteral("subtitleStreamID"), m_playbackSubtitleStreamId);
+    query.addQueryItem(QStringLiteral("subtitles"), m_playbackSubtitleStreamId == QStringLiteral("0") ? QStringLiteral("none") : QStringLiteral("auto"));
+    if (!m_transcodeSessionId.isEmpty())
+        query.addQueryItem(QStringLiteral("session"), m_transcodeSessionId);
     query.addQueryItem(QStringLiteral("X-Plex-Platform"), QStringLiteral("Chrome"));
     query.addQueryItem(QStringLiteral("X-Plex-Token"), m_authToken);
     query.addQueryItem(QStringLiteral("X-Plex-Client-Identifier"), PlexClient::CLIENT_ID);
     url.setQuery(query);
 
     return url.toString();
+}
+
+QString AppContext::currentPlaybackPartId() const {
+    const QJsonArray media = m_currentPlaybackItem["Media"].toArray();
+    if (media.isEmpty())
+        return {};
+    const QJsonArray parts = media.first().toObject()["Part"].toArray();
+    if (parts.isEmpty())
+        return {};
+    return jsonIdString(parts.first().toObject()["id"]);
+}
+
+void AppContext::reloadCurrentPlaybackStream() {
+    if (m_playbackQuality.startsWith(QStringLiteral("transcode:")))
+        m_transcodeSessionId = generateTranscodeSessionId();
+    const QString streamUrl = streamUrlForPlaybackItem(m_currentPlaybackItem, m_playbackQuality);
+    if (streamUrl.isEmpty())
+        return;
+    setPlaybackStreamUrl("");
+    setPlaybackStreamUrl(streamUrl);
 }
 
 void AppContext::preparePlayback(const QString &ratingKey) {
@@ -1392,6 +1463,8 @@ void AppContext::loadQueueItem(int index) {
         m_currentPlaybackItem = item;
         m_playbackQuality = QStringLiteral("original");
         emit playbackQualityChanged();
+        setPlaybackAudioStreamId(selectedStreamId(item, 2));
+        setPlaybackSubtitleStreamId(selectedStreamId(item, 3, QStringLiteral("0")));
         setPlaybackQualityOptionsJson(QString::fromUtf8(QJsonDocument(qualityOptionsForItem(item)).toJson(QJsonDocument::Compact)));
         setPlaybackItemJson(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact)));
         {
@@ -1487,18 +1560,96 @@ void AppContext::setPlaybackQualityOptionsJson(const QString &v) {
     }
 }
 
+void AppContext::setPlaybackAudioStreamId(const QString &v) {
+    if (m_playbackAudioStreamId != v) {
+        m_playbackAudioStreamId = v;
+        emit playbackAudioStreamIdChanged();
+    }
+}
+
+void AppContext::setPlaybackSubtitleStreamId(const QString &v) {
+    const QString normalized = (v.isEmpty() || v == QStringLiteral("no")) ? QStringLiteral("0") : v;
+    if (m_playbackSubtitleStreamId != normalized) {
+        m_playbackSubtitleStreamId = normalized;
+        emit playbackSubtitleStreamIdChanged();
+    }
+}
+
 void AppContext::setPlaybackQuality(const QString &quality) {
     if (quality.isEmpty() || m_currentPlaybackItem.isEmpty())
-        return;
-    const QString streamUrl = streamUrlForPlaybackItem(m_currentPlaybackItem, quality);
-    if (streamUrl.isEmpty())
         return;
     if (m_playbackQuality != quality) {
         m_playbackQuality = quality;
         emit playbackQualityChanged();
     }
-    setPlaybackStreamUrl("");
-    setPlaybackStreamUrl(streamUrl);
+    reloadCurrentPlaybackStream();
+}
+
+void AppContext::selectPlaybackAudioStream(const QString &plexStreamId, const QString &, qint64 timeMs, qint64 durationMs) {
+    if (plexStreamId.isEmpty() || m_currentPlaybackItem.isEmpty())
+        return;
+
+    const QString partId = currentPlaybackPartId();
+    if (partId.isEmpty()) {
+        setPlaybackAudioStreamId(plexStreamId);
+        return;
+    }
+
+    auto applySelection = [this, partId, plexStreamId, timeMs, durationMs]() {
+        if (currentPlaybackPartId() != partId)
+            return;
+        m_client->setPartStreamSelection(m_nam, m_serverUrl, m_authToken, partId, plexStreamId, {}, [this, plexStreamId, timeMs, durationMs](bool ok, const QString &error) {
+        if (!ok) {
+            return;
+        }
+        setPlaybackAudioStreamId(plexStreamId);
+        reportTimeline(QStringLiteral("playing"), timeMs, durationMs);
+        if (m_playbackQuality.startsWith(QStringLiteral("transcode:"))) {
+            reloadCurrentPlaybackStream();
+        }
+        });
+    };
+
+    if (m_playbackQuality.startsWith(QStringLiteral("transcode:"))) {
+        setPlaybackStreamUrl("");
+        QTimer::singleShot(350, this, applySelection);
+    } else {
+        applySelection();
+    }
+}
+
+void AppContext::selectPlaybackSubtitleStream(const QString &plexStreamId, const QString &, qint64 timeMs, qint64 durationMs) {
+    if (m_currentPlaybackItem.isEmpty())
+        return;
+
+    const QString subtitleId = (plexStreamId.isEmpty() || plexStreamId == QStringLiteral("no")) ? QStringLiteral("0") : plexStreamId;
+    const QString partId = currentPlaybackPartId();
+    if (partId.isEmpty()) {
+        setPlaybackSubtitleStreamId(subtitleId);
+        return;
+    }
+
+    auto applySelection = [this, partId, subtitleId, timeMs, durationMs]() {
+        if (currentPlaybackPartId() != partId)
+            return;
+        m_client->setPartStreamSelection(m_nam, m_serverUrl, m_authToken, partId, {}, subtitleId, [this, subtitleId, timeMs, durationMs](bool ok, const QString &error) {
+        if (!ok) {
+            return;
+        }
+        setPlaybackSubtitleStreamId(subtitleId);
+        reportTimeline(QStringLiteral("playing"), timeMs, durationMs);
+        if (m_playbackQuality.startsWith(QStringLiteral("transcode:"))) {
+            reloadCurrentPlaybackStream();
+        }
+        });
+    };
+
+    if (m_playbackQuality.startsWith(QStringLiteral("transcode:"))) {
+        setPlaybackStreamUrl("");
+        QTimer::singleShot(350, this, applySelection);
+    } else {
+        applySelection();
+    }
 }
 
 void AppContext::playQueuePrevious() {
@@ -1527,6 +1678,9 @@ void AppContext::clearPlayQueue() {
     m_playbackQuality = QStringLiteral("original");
     emit playbackQualityChanged();
     setPlaybackQualityOptionsJson("[]");
+    setPlaybackAudioStreamId({});
+    setPlaybackSubtitleStreamId(QStringLiteral("0"));
+    m_transcodeSessionId.clear();
     if (m_playbackItemChaptersJson != "[]") {
         m_playbackItemChaptersJson = "[]";
         emit playbackItemChaptersJsonChanged();
@@ -1544,8 +1698,24 @@ void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 dura
     query.addQueryItem("state", state);
     query.addQueryItem("time", QString::number(timeMs));
     query.addQueryItem("duration", QString::number(durationMs));
+    query.addQueryItem("ratingKey", itemRatingKey(m_currentPlaybackItem));
+    query.addQueryItem("key", m_currentPlaybackItem["key"].toString());
+    query.addQueryItem("mediaIndex", "0");
+    query.addQueryItem("partIndex", "0");
+    if (!m_playbackAudioStreamId.isEmpty())
+        query.addQueryItem("audioStreamID", m_playbackAudioStreamId);
+    if (!m_playbackSubtitleStreamId.isEmpty())
+        query.addQueryItem("subtitleStreamID", m_playbackSubtitleStreamId);
+    if (!m_transcodeSessionId.isEmpty())
+        query.addQueryItem("session", m_transcodeSessionId);
     query.addQueryItem("X-Plex-Token", m_authToken);
     url.setQuery(query);
+
+    QUrl logUrl(url);
+    QUrlQuery logQuery(logUrl);
+    logQuery.removeAllQueryItems("X-Plex-Token");
+    logUrl.setQuery(logQuery);
+    qDebug() << "Timeline request URL:" << logUrl.toString(QUrl::RemoveUserInfo);
 
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");

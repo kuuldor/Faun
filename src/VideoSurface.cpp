@@ -5,12 +5,22 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDebug>
+#include <QUrlQuery>
 
 #include <mpv/client.h>
 #include <mpv/render.h>
 #include <mpv/render_gl.h>
 
 namespace {
+QString sanitizedUrl(QUrl url) {
+    QUrlQuery query(url);
+    if (query.hasQueryItem(QStringLiteral("X-Plex-Token")))
+        query.removeAllQueryItems(QStringLiteral("X-Plex-Token"));
+    url.setQuery(query);
+    return url.toString(QUrl::RemoveUserInfo);
+}
+
 QJsonValue mpvNodeToJson(const mpv_node *node) {
     if (!node)
         return {};
@@ -117,7 +127,9 @@ VideoSurface::~VideoSurface() {
 }
 
 void VideoSurface::setSource(const QUrl &url) {
-    if (m_source == url) return;
+    if (m_source == url) {
+        return;
+    }
     m_source = url;
     emit sourceChanged();
 
@@ -130,6 +142,7 @@ void VideoSurface::setSource(const QUrl &url) {
         return;
     }
 
+    qDebug() << "VideoSurface loading source" << sanitizedUrl(url);
     const QByteArray utf8 = url.toString().toUtf8();
     const char *args[] = {"loadfile", utf8.constData(), "replace", nullptr};
     mpv_command_async(m_mpv, 0, args);
