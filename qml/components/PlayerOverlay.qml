@@ -248,6 +248,39 @@ Rectangle {
         }
     }
 
+    component PlaybackComboBox: ComboBox {
+        id: combo
+        Layout.preferredWidth: 260
+        Layout.preferredHeight: 30
+
+        background: Rectangle { color: "transparent" }
+
+        indicator: PlayerControlIcon {
+            width: 16
+            height: 16
+            icon: "down"
+            iconColor: combo.enabled ? "#e5a00d" : "#6f737b"
+            visible: combo.count > 1
+            x: combo.width - width - 4
+            y: Math.round((combo.height - height) / 2)
+        }
+
+        contentItem: Item {
+            Text {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.rightMargin: combo.count > 1 ? 24 : 0
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                text: combo.displayText
+                color: combo.count > 1 ? "#e5a00d" : "#f5f6f8"
+                font.pixelSize: 13
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+        }
+    }
+
     function show() {
         playerRoot.visible = true
         playerRoot.forceActiveFocus()
@@ -1096,10 +1129,8 @@ Rectangle {
                     horizontalAlignment: Text.AlignRight
                     Layout.preferredWidth: 190
                 }
-                ComboBox {
+                PlaybackComboBox {
                     id: qualityCombo
-                    Layout.preferredWidth: 260
-                    Layout.preferredHeight: 30
                     model: qualityOptions
                     textRole: "label"
                     valueRole: "id"
@@ -1112,17 +1143,6 @@ Rectangle {
                         appState.setPlaybackQuality(currentValue)
                         resetAutoHide()
                     }
-                    background: Rectangle { color: "transparent" }
-                    contentItem: Item {
-                        Text {
-                            anchors.fill: parent
-                            text: qualityCombo.displayText
-                            color: qualityCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
-                            font.pixelSize: 13
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
-                    }
                 }
 
                 Text {
@@ -1133,10 +1153,8 @@ Rectangle {
                     horizontalAlignment: Text.AlignRight
                     Layout.preferredWidth: 190
                 }
-                ComboBox {
+                PlaybackComboBox {
                     id: audioCombo
-                    Layout.preferredWidth: 260
-                    Layout.preferredHeight: 30
                     model: audioTrackOptions
                     textRole: "label"
                     valueRole: "value"
@@ -1146,17 +1164,6 @@ Rectangle {
                         if (currentValue !== "")
                             video.mpvSelectAudioTrack(currentValue)
                         resetAutoHide()
-                    }
-                    background: Rectangle { color: "transparent" }
-                    contentItem: Item {
-                        Text {
-                            anchors.fill: parent
-                            text: audioCombo.displayText
-                            color: audioCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
-                            font.pixelSize: 13
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
                     }
                 }
 
@@ -1168,10 +1175,8 @@ Rectangle {
                     horizontalAlignment: Text.AlignRight
                     Layout.preferredWidth: 190
                 }
-                ComboBox {
+                PlaybackComboBox {
                     id: subtitleCombo
-                    Layout.preferredWidth: 260
-                    Layout.preferredHeight: 30
                     model: subtitleTrackOptions
                     textRole: "label"
                     valueRole: "value"
@@ -1180,17 +1185,6 @@ Rectangle {
                     onActivated: {
                         video.mpvSelectSubtitleTrack(currentValue)
                         resetAutoHide()
-                    }
-                    background: Rectangle { color: "transparent" }
-                    contentItem: Item {
-                        Text {
-                            anchors.fill: parent
-                            text: subtitleCombo.displayText
-                            color: subtitleCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
-                            font.pixelSize: 13
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
                     }
                 }
 
@@ -1202,10 +1196,8 @@ Rectangle {
                     horizontalAlignment: Text.AlignRight
                     Layout.preferredWidth: 190
                 }
-                ComboBox {
+                PlaybackComboBox {
                     id: subColorCombo
-                    Layout.preferredWidth: 260
-                    Layout.preferredHeight: 30
                     model: subtitleColorOptions
                     textRole: "label"
                     valueRole: "value"
@@ -1214,17 +1206,6 @@ Rectangle {
                     onActivated: {
                         video.mpvSetSubtitleColor(currentValue)
                         resetAutoHide()
-                    }
-                    background: Rectangle { color: "transparent" }
-                    contentItem: Item {
-                        Text {
-                            anchors.fill: parent
-                            text: subColorCombo.displayText
-                            color: subColorCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
-                            font.pixelSize: 13
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
                     }
                 }
 
@@ -1236,10 +1217,8 @@ Rectangle {
                     horizontalAlignment: Text.AlignRight
                     Layout.preferredWidth: 190
                 }
-                ComboBox {
+                PlaybackComboBox {
                     id: subPosCombo
-                    Layout.preferredWidth: 260
-                    Layout.preferredHeight: 30
                     model: subtitlePositionOptions
                     textRole: "label"
                     valueRole: "value"
@@ -1248,17 +1227,6 @@ Rectangle {
                     onActivated: {
                         video.mpvSetSubtitlePosition(currentValue)
                         resetAutoHide()
-                    }
-                    background: Rectangle { color: "transparent" }
-                    contentItem: Item {
-                        Text {
-                            anchors.fill: parent
-                            text: subPosCombo.displayText
-                            color: subPosCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
-                            font.pixelSize: 13
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
                     }
                 }
 
@@ -1270,10 +1238,8 @@ Rectangle {
                     horizontalAlignment: Text.AlignRight
                     Layout.preferredWidth: 190
                 }
-                ComboBox {
+                PlaybackComboBox {
                     id: subScaleCombo
-                    Layout.preferredWidth: 260
-                    Layout.preferredHeight: 30
                     model: subtitleScaleOptions
                     textRole: "label"
                     valueRole: "value"
@@ -1282,17 +1248,6 @@ Rectangle {
                     onActivated: {
                         video.mpvSetSubtitleScale(currentValue)
                         resetAutoHide()
-                    }
-                    background: Rectangle { color: "transparent" }
-                    contentItem: Item {
-                        Text {
-                            anchors.fill: parent
-                            text: subScaleCombo.displayText
-                            color: subScaleCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
-                            font.pixelSize: 13
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
                     }
                 }
 
@@ -1304,10 +1259,8 @@ Rectangle {
                     horizontalAlignment: Text.AlignRight
                     Layout.preferredWidth: 190
                 }
-                ComboBox {
+                PlaybackComboBox {
                     id: speedCombo
-                    Layout.preferredWidth: 260
-                    Layout.preferredHeight: 30
                     model: speedOptions
                     textRole: "label"
                     valueRole: "value"
@@ -1316,17 +1269,6 @@ Rectangle {
                     onActivated: {
                         video.mpvSetSpeed(currentValue)
                         resetAutoHide()
-                    }
-                    background: Rectangle { color: "transparent" }
-                    contentItem: Item {
-                        Text {
-                            anchors.fill: parent
-                            text: speedCombo.displayText
-                            color: speedCombo.count > 1 ? "#e5a00d" : "#f5f6f8"
-                            font.pixelSize: 13
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
                     }
                 }
             }
