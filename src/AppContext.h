@@ -37,6 +37,8 @@ class AppContext : public QObject {
     Q_PROPERTY(QString sectionFilterOptionsJson READ sectionFilterOptionsJson WRITE setSectionFilterOptionsJson NOTIFY sectionFilterOptionsJsonChanged)
     Q_PROPERTY(QString sectionContentsJson READ sectionContentsJson WRITE setSectionContentsJson NOTIFY sectionContentsJsonChanged)
     Q_PROPERTY(QString itemDetailJson READ itemDetailJson WRITE setItemDetailJson NOTIFY itemDetailJsonChanged)
+    Q_PROPERTY(QString itemExtrasJson READ itemExtrasJson WRITE setItemExtrasJson NOTIFY itemExtrasJsonChanged)
+    Q_PROPERTY(QString itemRelatedHubsJson READ itemRelatedHubsJson WRITE setItemRelatedHubsJson NOTIFY itemRelatedHubsJsonChanged)
     Q_PROPERTY(QString childrenJson READ childrenJson WRITE setChildrenJson NOTIFY childrenJsonChanged)
     Q_PROPERTY(QString personDetailJson READ personDetailJson WRITE setPersonDetailJson NOTIFY personDetailJsonChanged)
     Q_PROPERTY(QString personMediaJson READ personMediaJson WRITE setPersonMediaJson NOTIFY personMediaJsonChanged)
@@ -77,6 +79,8 @@ public:
     QString sectionFilterOptionsJson() const { return m_sectionFilterOptionsJson; }
     QString sectionContentsJson() const { return m_sectionContentsJson; }
     QString itemDetailJson() const { return m_itemDetailJson; }
+    QString itemExtrasJson() const { return m_itemExtrasJson; }
+    QString itemRelatedHubsJson() const { return m_itemRelatedHubsJson; }
     QString childrenJson() const { return m_childrenJson; }
     QString personDetailJson() const { return m_personDetailJson; }
     QString personMediaJson() const { return m_personMediaJson; }
@@ -112,6 +116,8 @@ public:
     void setSectionFilterOptionsJson(const QString &v);
     void setSectionContentsJson(const QString &v);
     void setItemDetailJson(const QString &v);
+    void setItemExtrasJson(const QString &v);
+    void setItemRelatedHubsJson(const QString &v);
     void setChildrenJson(const QString &v);
     void setPersonDetailJson(const QString &v);
     void setPersonMediaJson(const QString &v);
@@ -180,6 +186,8 @@ signals:
     void sectionFilterOptionsJsonChanged();
     void sectionContentsJsonChanged();
     void itemDetailJsonChanged();
+    void itemExtrasJsonChanged();
+    void itemRelatedHubsJsonChanged();
     void childrenJsonChanged();
     void personDetailJsonChanged();
     void personMediaJsonChanged();
@@ -209,6 +217,7 @@ private:
     bool selectFallbackServer();
     void autoSelectServer(const QVector<MediaServer> &servers);
     void fetchHubsForCurrentServer();
+    void fetchItemDiscoveryData(const QString &ratingKey, quint64 requestSerial);
     void setPlayQueueJson(const QString &v);
     void setPlayQueueIndexValue(int v);
     void setPlaybackQualityOptionsJson(const QString &v);
@@ -242,6 +251,8 @@ private:
     QString m_sectionFilterOptionsJson{"[]"};
     QString m_sectionContentsJson{"[]"};
     QString m_itemDetailJson{"{}"};
+    QString m_itemExtrasJson{"[]"};
+    QString m_itemRelatedHubsJson{"[]"};
     QString m_childrenJson{"[]"};
     QString m_personDetailJson{"{}"};
     QString m_personMediaJson{"[]"};
@@ -263,6 +274,7 @@ private:
     QString m_playQueueJson{"[]"};
     QJsonArray m_playQueue;
     int m_playQueueIndex = -1;
+    quint64 m_itemDetailRequestSerial = 0;
     quint64 m_playbackRequestSerial = 0;
     quint64 m_childrenRequestSerial = 0;
 

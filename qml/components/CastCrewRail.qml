@@ -14,18 +14,34 @@ ColumnLayout {
 
     property var people: {
         var list = []
-        if (detail && detail.Director) {
-            for (var i = 0; i < detail.Director.length; i++)
-                list.push(personFromTag(detail.Director[i], "director", "Director"))
-        }
-        if (detail && detail.Role) {
-            for (var j = 0; j < Math.min(detail.Role.length, 15); j++)
-                list.push(personFromTag(detail.Role[j], "role", detail.Role[j].role || ""))
+        if (detail) {
+            appendPeople(list, detail.Director, "director", "Director")
+            appendPeople(list, detail.Role, "role", "Actor", 15)
+            appendPeople(list, detail.Writer, "writer", "Writer")
+            appendPeople(list, detail.Producer, "producer", "Producer")
         }
         return list
     }
 
-    function personFromTag(tag, subtype, role) {
+    function appendPeople(list, tags, subtype, category, limit) {
+        if (!tags || !tags.length)
+            return
+
+        var count = limit ? Math.min(tags.length, limit) : tags.length
+        for (var i = 0; i < count; i++)
+            list.push(personFromTag(tags[i], subtype, category))
+    }
+
+    function roleText(tag, subtype, category) {
+        if (subtype === "role") {
+            var character = tag.role || ""
+            return character.length > 0 ? category + " - " + character : category
+        }
+        return category
+    }
+
+    function personFromTag(tag, subtype, category) {
+        var character = tag.role || ""
         return {
             item_kind: "person",
             item_subtype: subtype,
@@ -34,7 +50,9 @@ ColumnLayout {
             tag_key: tag.tagKey || "",
             filter: tag.filter || "",
             title: tag.tag || tag.title || "",
-            role: role,
+            role: roleText(tag, subtype, category),
+            creditCategory: category,
+            creditRole: character,
             thumb: tag.thumb || ""
         }
     }
@@ -152,7 +170,8 @@ ColumnLayout {
                         color: "#6b7f96"
                         font.pixelSize: root.helpers ? root.helpers.sp(10) : 10
                         elide: Text.ElideRight
-                        maximumLineCount: 1
+                        maximumLineCount: 2
+                        wrapMode: Text.WordWrap
                         width: root.helpers ? root.helpers.dp(108) : 108
                         horizontalAlignment: Text.AlignHCenter
                     }

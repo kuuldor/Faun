@@ -76,7 +76,12 @@ Item {
                 onPersonSelected: function(person) { root.personSelected(person) }
             }
 
-            MediaInfoTags { detail: root.detail; helpers: root.helpers }
+            DetailDiscoveryRails {
+                appState: root.appState
+                helpers: root.helpers
+                onActivated: function(key, item) { root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} }) }
+                onPlayRequested: function(key, item) { root.appState.preparePlayback(key) }
+            }
         }
     }
 }

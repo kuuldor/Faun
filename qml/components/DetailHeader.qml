@@ -85,6 +85,12 @@ RowLayout {
             font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
         }
 
+        MediaInfoTags {
+            detail: root.detail
+            helpers: root.helpers
+            compact: true
+        }
+
         Flow {
             Layout.fillWidth: true
             spacing: 8

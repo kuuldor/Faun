@@ -299,6 +299,8 @@ void AppContext::setSectionCategoriesJson(const QString &v) { if (m_sectionCateg
 void AppContext::setSectionFilterOptionsJson(const QString &v) { if (m_sectionFilterOptionsJson != v) { m_sectionFilterOptionsJson = v; emit sectionFilterOptionsJsonChanged(); } }
 void AppContext::setSectionContentsJson(const QString &v) { if (m_sectionContentsJson != v) { m_sectionContentsJson = v; emit sectionContentsJsonChanged(); } }
 void AppContext::setItemDetailJson(const QString &v) { if (m_itemDetailJson != v) { m_itemDetailJson = v; emit itemDetailJsonChanged(); } }
+void AppContext::setItemExtrasJson(const QString &v) { if (m_itemExtrasJson != v) { m_itemExtrasJson = v; emit itemExtrasJsonChanged(); } }
+void AppContext::setItemRelatedHubsJson(const QString &v) { if (m_itemRelatedHubsJson != v) { m_itemRelatedHubsJson = v; emit itemRelatedHubsJsonChanged(); } }
 void AppContext::setChildrenJson(const QString &v) { if (m_childrenJson != v) { m_childrenJson = v; emit childrenJsonChanged(); } }
 void AppContext::setPersonDetailJson(const QString &v) { if (m_personDetailJson != v) { m_personDetailJson = v; emit personDetailJsonChanged(); } }
 void AppContext::setPersonMediaJson(const QString &v) { if (m_personMediaJson != v) { m_personMediaJson = v; emit personMediaJsonChanged(); } }
@@ -631,10 +633,58 @@ void AppContext::fetchSectionFilterOptions(const QString &filterKey) {
 
 void AppContext::showItemDetail(const QString &ratingKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    const quint64 requestSerial = ++m_itemDetailRequestSerial;
     setItemDetailJson("{}");
-    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this](bool ok, const QString &, const QJsonArray &metadata) {
+    setItemExtrasJson("[]");
+    setItemRelatedHubsJson("[]");
+    fetchItemDiscoveryData(ratingKey, requestSerial);
+    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, requestSerial](bool ok, const QString &, const QJsonArray &metadata) {
+        if (requestSerial != m_itemDetailRequestSerial)
+            return;
         if (ok && !metadata.isEmpty())
             setItemDetailJson(QString::fromUtf8(QJsonDocument(metadata.first().toObject()).toJson(QJsonDocument::Compact)));
+    });
+}
+
+void AppContext::fetchItemDiscoveryData(const QString &ratingKey, quint64 requestSerial) {
+    if (ratingKey.isEmpty())
+        return;
+
+    m_client->fetchItemExtras(m_nam, m_serverUrl, m_authToken, ratingKey, [this, requestSerial](bool ok, const QString &, const QJsonArray &extras) {
+        if (requestSerial != m_itemDetailRequestSerial)
+            return;
+        if (ok)
+            setItemExtrasJson(QString::fromUtf8(QJsonDocument(extras).toJson(QJsonDocument::Compact)));
+    });
+
+    m_client->fetchRelatedHubs(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey, requestSerial](bool ok, const QString &, const QVector<HubInfo> &hubs) {
+        if (requestSerial != m_itemDetailRequestSerial)
+            return;
+        if (ok && !hubs.isEmpty()) {
+            QJsonArray arr;
+            for (const auto &hub : hubs) {
+                if (!hub.itemList.isEmpty() || !hub.items.isEmpty())
+                    arr.append(hub.toJson());
+            }
+            if (!arr.isEmpty()) {
+                setItemRelatedHubsJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+                return;
+            }
+        }
+
+        m_client->fetchSimilarItems(m_nam, m_serverUrl, m_authToken, ratingKey, [this, requestSerial](bool similarOk, const QString &, const QJsonArray &items) {
+            if (requestSerial != m_itemDetailRequestSerial)
+                return;
+            if (!similarOk || items.isEmpty())
+                return;
+
+            QJsonObject hub;
+            hub["title"] = QStringLiteral("More Like This");
+            hub["hub_type"] = QStringLiteral("similar");
+            hub["size"] = items.size();
+            hub["items"] = items;
+            setItemRelatedHubsJson(QString::fromUtf8(QJsonDocument(QJsonArray{hub}).toJson(QJsonDocument::Compact)));
+        });
     });
 }
 

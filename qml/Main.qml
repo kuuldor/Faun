@@ -493,7 +493,26 @@ ApplicationWindow {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: if (historyDepth > 0) appWindow.goBack()
                     }
-                    Text { anchors.centerIn: parent; text: "◂"; color: "#dfe6ef"; font.pixelSize: sp(16) }
+                    Canvas {
+                        anchors.centerIn: parent
+                        width: dp(18)
+                        height: dp(18)
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#dfe6ef"
+                            ctx.lineWidth = Math.max(1.5, dp(2))
+                            ctx.lineCap = "round"
+                            ctx.lineJoin = "round"
+                            ctx.beginPath()
+                            ctx.moveTo(width * 0.42, height * 0.22)
+                            ctx.lineTo(width * 0.16, height * 0.5)
+                            ctx.lineTo(width * 0.42, height * 0.78)
+                            ctx.moveTo(width * 0.18, height * 0.5)
+                            ctx.lineTo(width * 0.88, height * 0.5)
+                            ctx.stroke()
+                        }
+                    }
                 }
 
                 Rectangle {
@@ -566,7 +585,43 @@ ApplicationWindow {
                     radius: dp(8)
                     color: "transparent"
                     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: appWindow.navigateTo("settings", "") }
-                    Text { anchors.centerIn: parent; text: "⚙"; color: "#b4bfcc"; font.pixelSize: sp(16) }
+                    Canvas {
+                        anchors.centerIn: parent
+                        width: dp(20)
+                        height: dp(20)
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#b4bfcc"
+                            ctx.lineWidth = Math.max(1.3, dp(1.6))
+                            ctx.lineCap = "round"
+                            ctx.lineJoin = "round"
+
+                            var cx = width * 0.5
+                            var cy = height * 0.5
+                            var inner = width * 0.29
+                            var outer = width * 0.42
+                            var teeth = 8
+
+                            ctx.beginPath()
+                            for (var i = 0; i < teeth * 2; i++) {
+                                var angle = -Math.PI / 2 + i * Math.PI / teeth
+                                var radius = (i % 2 === 0) ? outer : inner
+                                var x = cx + Math.cos(angle) * radius
+                                var y = cy + Math.sin(angle) * radius
+                                if (i === 0)
+                                    ctx.moveTo(x, y)
+                                else
+                                    ctx.lineTo(x, y)
+                            }
+                            ctx.closePath()
+                            ctx.stroke()
+
+                            ctx.beginPath()
+                            ctx.arc(cx, cy, width * 0.13, 0, Math.PI * 2)
+                            ctx.stroke()
+                        }
+                    }
                 }
 
                 Rectangle {

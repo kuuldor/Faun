@@ -5,10 +5,11 @@ ColumnLayout {
     id: root
     property var detail: null
     property var helpers
+    property bool compact: false
 
     visible: tags.length > 0
     Layout.fillWidth: true
-    spacing: 12
+    spacing: 0
 
     property var tags: {
         if (!detail || !detail.Media || detail.Media.length === 0) return []
@@ -30,22 +31,15 @@ ColumnLayout {
         return result
     }
 
-    Text {
-        text: "Media Info"
-        color: "#eef2f7"
-        font.pixelSize: root.helpers ? root.helpers.sp(22) : 22
-        font.weight: Font.DemiBold
-    }
-
     Flow {
         Layout.fillWidth: true
-        spacing: 8
+        spacing: root.compact ? 6 : 8
         Repeater {
             model: root.tags
             delegate: Rectangle {
-                height: root.helpers ? root.helpers.dp(26) : 26
-                radius: root.helpers ? root.helpers.dp(6) : 6
-                width: tagText.implicitWidth + (root.helpers ? root.helpers.dp(16) : 16)
+                height: root.helpers ? root.helpers.dp(root.compact ? 22 : 26) : (root.compact ? 22 : 26)
+                radius: root.helpers ? root.helpers.dp(5) : 5
+                width: tagText.implicitWidth + (root.helpers ? root.helpers.dp(root.compact ? 12 : 16) : (root.compact ? 12 : 16))
                 color: modelData.type === "video" ? "#16202e" : (modelData.type === "audio" ? "#1e2218" : "#1e1a22")
                 border.color: modelData.type === "video" ? "#2a3a50" : (modelData.type === "audio" ? "#3a4020" : "#2a2036")
                 border.width: 1
@@ -54,7 +48,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     text: modelData.tag
                     color: "#b4c4d6"
-                    font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
+                    font.pixelSize: root.helpers ? root.helpers.sp(root.compact ? 10 : 11) : (root.compact ? 10 : 11)
                 }
             }
         }

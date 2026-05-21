@@ -12,9 +12,13 @@ Item {
     property int baseTitleHeight: 42
     property int cardWidth: helpers ? helpers.dp(baseCardWidth) : baseCardWidth
     property int cardHeight: helpers ? helpers.dp(baseCardHeight) : baseCardHeight
-    property int titleHeight: (helpers ? helpers.dp(baseTitleHeight) : baseTitleHeight) + (helpers ? helpers.dp(12) : 12)
+    property int titleHeight: (helpers ? helpers.dp(baseTitleHeight) : baseTitleHeight)
+        + (helpers ? helpers.dp(12) : 12)
+        + (extraInfo.length > 0 ? (helpers ? helpers.dp(16) : 16) : 0)
     property bool showParentTitle: false
+    property bool showSubtitle: true
     property string subtitle: ""
+    property string extraInfo: ""
     signal activated(var key)
     signal playRequested(var key)
     signal personSelected(var person)
@@ -54,6 +58,41 @@ Item {
         return t === "actor" || t === "director" || t === "artist" || t === "writer" || t === "producer" || t === "role"
     }
 
+    function itemType() {
+        if (!itemData) return ""
+        return itemData.media_type || itemData.item_subtype || itemData.type || ""
+    }
+
+    function numericField(names) {
+        if (!itemData)
+            return 0
+        for (var i = 0; i < names.length; i++) {
+            var value = Number(itemData[names[i]])
+            if (isFinite(value) && value > 0)
+                return value
+        }
+        return 0
+    }
+
+    function countLabel(count, singular, plural) {
+        return count === 1 ? "1 " + singular : count + " " + plural
+    }
+
+    function showCountSubtitle() {
+        if (root.itemType() !== "show")
+            return ""
+
+        var seasons = numericField(["childCount", "child_count"])
+        var episodes = numericField(["leafCount", "leaf_count"])
+        if (seasons === 1 && episodes > 0)
+            return countLabel(episodes, "episode", "episodes")
+        if (seasons > 0)
+            return countLabel(seasons, "season", "seasons")
+        if (episodes > 0)
+            return countLabel(episodes, "episode", "episodes")
+        return ""
+    }
+
     function personObject() {
         if (!itemData) return {}
         var subtype = itemData.media_type || itemData.item_subtype || ""
@@ -67,6 +106,10 @@ Item {
         }
         if (itemData.id) p.id = itemData.id
         if (itemData.tagKey) p.tagKey = itemData.tagKey
+        if (itemData.role) p.role = itemData.role
+        if (itemData.creditCategory) p.creditCategory = itemData.creditCategory
+        if (itemData.creditRole) p.creditRole = itemData.creditRole
+        if (itemData.profession) p.profession = itemData.profession
         if (itemData.key) {
             p.key = itemData.key
             if (!p.tagKey) {
@@ -250,8 +293,11 @@ Item {
 
             Text {
                 width: parent.width
+                visible: root.showSubtitle
                 text: {
                     if (root.subtitle.length > 0) return root.subtitle
+                    var showCounts = root.showCountSubtitle()
+                    if (showCounts.length > 0) return showCounts
                     if (!root.helpers) return ""
                     var ep = root.helpers.formatEpisodeInfo(root.itemData)
                     if (ep) return ep
@@ -259,6 +305,16 @@ Item {
                     return root.itemData.media_type || ""
                 }
                 color: "#7f8fa3"
+                font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
+                elide: Text.ElideRight
+                maximumLineCount: 1
+            }
+
+            Text {
+                width: parent.width
+                visible: root.extraInfo.length > 0
+                text: root.extraInfo
+                color: "#8fa0b4"
                 font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
                 elide: Text.ElideRight
                 maximumLineCount: 1

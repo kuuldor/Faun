@@ -125,6 +125,7 @@ Item {
                                 baseCardWidth: 140
                                 baseCardHeight: 190
                                 baseTitleHeight: 34
+                                showSubtitle: false
                                 itemData: modelData
                                 helpers: root.helpers
                                 onActivated: function(key) { root.navigateTo("itemdetail", key) }
@@ -133,6 +134,13 @@ Item {
                         }
                     }
                 }
+            }
+
+            DetailDiscoveryRails {
+                appState: root.appState
+                helpers: root.helpers
+                onActivated: function(key, item) { root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} }) }
+                onPlayRequested: function(key, item) { root.appState.preparePlayback(key) }
             }
         }
     }

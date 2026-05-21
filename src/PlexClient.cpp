@@ -508,6 +508,78 @@ void PlexClient::fetchItemDetails(QNetworkAccessManager *nam, const QString &bas
     });
 }
 
+void PlexClient::fetchItemExtras(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback) {
+    QUrl url(trimmedBaseUrl(baseUrl) + "/library/metadata/" + ratingKey + "/extras");
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray metadata = container["Directory"].toArray();
+        const QJsonArray metadataItems = container["Metadata"].toArray();
+        for (const auto &item : metadataItems)
+            metadata.append(item);
+        callback(true, {}, PlexClient::normalizeMediaArray(metadata));
+    });
+}
+
+void PlexClient::fetchRelatedHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, HubsCallback callback) {
+    QUrl url(trimmedBaseUrl(baseUrl) + "/hubs/metadata/" + ratingKey + "/related");
+    QUrlQuery query(url);
+    query.addQueryItem("count", "18");
+    url.setQuery(query);
+    auto req = buildRequest(url, token);
+    req.setRawHeader("X-Plex-Container-Start", "0");
+    req.setRawHeader("X-Plex-Container-Size", "18");
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonArray hubArray = doc.object()["MediaContainer"].toObject()["Hub"].toArray();
+        QVector<HubInfo> hubs;
+        for (const auto &val : hubArray)
+            hubs.append(parseHub(val.toObject()));
+        callback(true, {}, hubs);
+    });
+}
+
+void PlexClient::fetchSimilarItems(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback) {
+    QUrl url(trimmedBaseUrl(baseUrl) + "/library/metadata/" + ratingKey + "/similar");
+    QUrlQuery query(url);
+    query.addQueryItem("limit", "18");
+    url.setQuery(query);
+    auto req = buildRequest(url, token);
+    req.setRawHeader("X-Plex-Container-Start", "0");
+    req.setRawHeader("X-Plex-Container-Size", "18");
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray metadata = container["Directory"].toArray();
+        const QJsonArray metadataItems = container["Metadata"].toArray();
+        for (const auto &item : metadataItems)
+            metadata.append(item);
+        callback(true, {}, PlexClient::normalizeMediaArray(metadata));
+    });
+}
+
 void PlexClient::fetchMetadataTree(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, ObjectCallback callback) {
     QString urlStr = baseUrl;
     while (urlStr.endsWith('/')) urlStr.chop(1);

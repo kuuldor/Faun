@@ -29,7 +29,9 @@ qt_add_qml_module(faun-app
     QML_FILES
         qml/Main.qml
         qml/components/CastCrewRail.qml
+        qml/components/DetailDiscoveryRails.qml
         qml/components/DetailHeader.qml
+        qml/components/MediaRail.qml
         qml/components/MediaInfoTags.qml
         qml/components/PlayerOverlay.qml
         qml/components/PosterCard.qml

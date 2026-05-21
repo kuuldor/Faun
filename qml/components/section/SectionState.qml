@@ -755,6 +755,177 @@ QtObject {
         return selectedSortDirection === "desc" ? "↓" : "↑"
     }
 
+    function normalizedSortKey(sort) {
+        if (!sort)
+            return ""
+        var key = (sort.key || "").toString()
+        key = key.replace(":desc", "")
+        var dot = key.lastIndexOf(".")
+        if (dot >= 0)
+            key = key.substring(dot + 1)
+        return key
+    }
+
+    function rawSortKey(sort) {
+        if (!sort)
+            return ""
+        return (sort.key || "").toString().replace(":desc", "")
+    }
+
+    function sortExtraVisible() {
+        var key = normalizedSortKey(currentSort()).toLowerCase()
+        var rawKey = rawSortKey(currentSort()).toLowerCase()
+        return key.length > 0
+            && !(rawKey.indexOf("episode") >= 0 && rawKey.indexOf("addedat") >= 0)
+            && !(rawKey.indexOf("leaf") >= 0 && rawKey.indexOf("addedat") >= 0)
+            && key !== "title"
+            && key !== "titlesort"
+            && key !== "sorttitle"
+            && key !== "tagsort"
+            && key !== "year"
+    }
+
+    function fieldPathValue(item, name) {
+        if (!item || !name)
+            return undefined
+
+        var literal = item[name]
+        if (literal !== undefined && literal !== null && literal !== "")
+            return literal
+
+        var parts = name.toString().split(".")
+        if (parts.length < 2)
+            return undefined
+
+        var value = item
+        for (var i = 0; i < parts.length; i++) {
+            if (value === undefined || value === null)
+                return undefined
+            value = value[parts[i]]
+        }
+
+        return value !== undefined && value !== null && value !== "" ? value : undefined
+    }
+
+    function fieldValue(item, names) {
+        if (!item)
+            return undefined
+        for (var i = 0; i < names.length; i++) {
+            var value = fieldPathValue(item, names[i])
+            if (value !== undefined)
+                return value
+        }
+        return undefined
+    }
+
+    function formatDateValue(value) {
+        if (value === undefined || value === null || value === "")
+            return ""
+        if (typeof value === "number") {
+            if (value <= 0)
+                return ""
+            return Qt.formatDate(new Date(value * 1000), "MMM d, yyyy")
+        }
+        var text = value.toString()
+        if (text.length >= 10 && text.charAt(4) === "-" && text.charAt(7) === "-")
+            return Qt.formatDate(new Date(text), "MMM d, yyyy")
+        return text
+    }
+
+    function formatNumberValue(value, decimals) {
+        var number = Number(value)
+        if (!isFinite(number) || number <= 0)
+            return ""
+        return decimals > 0 ? number.toFixed(decimals) : Math.round(number).toString()
+    }
+
+    function itemResolution(item) {
+        if (!item)
+            return ""
+
+        var direct = fieldValue(item, ["videoResolution", "video_resolution", "resolution"])
+        if (direct !== undefined && direct !== null && direct.toString().length > 0)
+            return resolutionLabel(direct)
+
+        var media = item.Media || item.media || []
+        if (!media || media.length === 0)
+            return ""
+
+        var first = media[0] || {}
+        if (first.videoResolution)
+            return resolutionLabel(first.videoResolution)
+
+        var height = Number(first.height || first.videoHeight || 0)
+        if (height > 0)
+            return resolutionLabel(height)
+        return ""
+    }
+
+    function resolutionLabel(value) {
+        if (value === undefined || value === null)
+            return ""
+        var text = value.toString()
+        if (text.length === 0)
+            return ""
+
+        var lower = text.toLowerCase()
+        if (lower === "4k" || lower === "uhd")
+            return "4K"
+        if (lower === "sd")
+            return "SD"
+        if (lower.charAt(lower.length - 1) === "p")
+            return text
+
+        var height = Number(text)
+        if (!isFinite(height) || height <= 0)
+            return text
+        if (height >= 2000)
+            return "4K"
+        if (height >= 720)
+            return Math.round(height) + "p"
+        if (height >= 480)
+            return Math.round(height) + "p"
+        return "SD"
+    }
+
+    function sortExtraValue(item) {
+        if (!sortExtraVisible())
+            return ""
+
+        var sort = currentSort()
+        var key = normalizedSortKey(sort)
+        var rawKey = rawSortKey(sort)
+        var lower = key.toLowerCase()
+        var rawLower = rawKey.toLowerCase()
+        var value
+
+        if (lower === "duration") {
+            value = fieldValue(item, ["duration_ms", "duration"])
+            return value && helpers ? helpers.formatDuration(value) : ""
+        }
+        if (lower === "mediaheight" || lower === "resolution" || lower === "videoresolution") {
+            return itemResolution(item)
+        }
+        if (lower === "rating" || lower === "audiencerating" || lower === "userrating") {
+            value = fieldValue(item, [key, lower, "rating", "audienceRating", "userRating"])
+            var rating = formatNumberValue(value, 1)
+            return rating.length > 0 ? rating : ""
+        }
+        if (lower === "addedat" || lower === "updatedat" || lower === "viewedat" || lower === "lastviewedat"
+                || lower === "originallyavailableat") {
+            value = fieldValue(item, [key, lower, "addedAt", "updatedAt", "viewedAt", "lastViewedAt",
+                "originallyAvailableAt", "originally_available_at"])
+            var date = formatDateValue(value)
+            return date.length > 0 ? date : ""
+        }
+        if (lower === "contentrating") {
+            value = fieldValue(item, ["contentRating", "content_rating"])
+        } else {
+            value = fieldValue(item, [key, lower])
+        }
+        return value !== undefined && value !== null && value.toString().length > 0 ? value : ""
+    }
+
     function displayTitle(value) {
         if (!value)
             return ""

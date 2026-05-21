@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../components"
 
 Item {
     id: root
@@ -326,6 +327,13 @@ Item {
                         onClicked: appState.preparePlayback(modelData.rating_key)
                     }
                 }
+            }
+
+            DetailDiscoveryRails {
+                appState: root.appState
+                helpers: root.helpers
+                onActivated: function(key, item) { root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} }) }
+                onPlayRequested: function(key, item) { root.appState.preparePlayback(key) }
             }
 
             Item { Layout.preferredHeight: 24 }

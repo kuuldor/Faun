@@ -285,6 +285,14 @@ Item {
                 }
             }
 
+            DetailDiscoveryRails {
+                visible: !root.isPhotoCollection()
+                appState: root.appState
+                helpers: root.helpers
+                onActivated: function(key, item) { root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} }) }
+                onPlayRequested: function(key, item) { root.appState.preparePlayback(key) }
+            }
+
             Item { Layout.preferredHeight: 24 }
         }
     }

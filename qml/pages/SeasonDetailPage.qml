@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../components"
 
 Item {
     id: root
@@ -73,6 +74,32 @@ Item {
             parts.push("Watched")
 
         return parts.join("  •  ")
+    }
+
+    function nextEpisode() {
+        if (episodes.length === 0)
+            return null
+
+        for (var i = 0; i < episodes.length; i++) {
+            if ((episodes[i].viewOffset || 0) > 0)
+                return episodes[i]
+        }
+
+        for (var j = 0; j < episodes.length; j++) {
+            if ((episodes[j].viewCount || 0) <= 0)
+                return episodes[j]
+        }
+
+        return episodes[0]
+    }
+
+    function playNextEpisode() {
+        var episode = nextEpisode()
+        if (!episode)
+            return
+        var key = episode.rating_key || episode.ratingKey || ""
+        if (key)
+            appState.preparePlaybackFromItems(key, JSON.stringify(episodes))
     }
 
     Flickable {
@@ -152,6 +179,26 @@ Item {
                         text: root.seasonDetail ? (root.seasonDetail.leafCount || root.episodes.length || 0) + " episodes" : ""
                         color: "#9fb0c4"
                         font.pixelSize: root.helpers ? root.helpers.sp(16) : 16
+                    }
+                    Rectangle {
+                        visible: root.episodes.length > 0
+                        width: root.helpers ? root.helpers.dp(148) : 148
+                        height: root.helpers ? root.helpers.dp(36) : 36
+                        radius: root.helpers ? root.helpers.dp(8) : 8
+                        color: "#f1b66a"
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.playNextEpisode()
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            color: "#1d1406"
+                            font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                            font.weight: Font.DemiBold
+                            text: "▶  Next Episode"
+                        }
                     }
                     Text {
                         visible: root.seasonDetail && root.seasonDetail.summary && root.seasonDetail.summary.length > 0
@@ -420,6 +467,13 @@ Item {
                         }
                     }
                 }
+            }
+
+            DetailDiscoveryRails {
+                appState: root.appState
+                helpers: root.helpers
+                onActivated: function(key, item) { root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} }) }
+                onPlayRequested: function(key, item) { root.appState.preparePlayback(key) }
             }
 
             Item { Layout.preferredHeight: 24 }
