@@ -46,7 +46,7 @@
 ### Library browsing
 - [x] Library sections populated from PMS `/library/sections`
 - [x] Section detail page with Recommended, Library, and Categories tabs
-- [x] Library toolbar with status filter, media type, sort, item count, and metadata filter menus
+- [x] Library toolbar with status filter, media type, ascending/descending sort toggle, item count, and metadata filter menus
 - [x] Media type choices use PMS section metadata and hide search-only entries
 - [x] Title quick index with compacting, count-weighted label selection, and sort-title based jumps
 - [x] Section data cached per key in `m_sectionCache`
@@ -155,8 +155,8 @@
 - [x] `PlayerOverlay` — full-window overlay with Plex Web-style two-toolbar layout
 - [x] Top bar: minimize-to-bottom-bar, fullscreen, gradient background
 - [x] Bottom bar: seek slider, video info (title, queue position, timestamp), centered previous/next + play/pause + skip buttons, right menu + vertical volume slider/mute
-- [x] Auto-hide controls after 3s idle, reappear on mouse move/click
-- [x] Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
+- [x] Auto-hide controls after 3s idle, reappear on mouse move/click, and hide the fullscreen pointer with the controls
+- [x] Keyboard shortcuts: Space/K (play/pause), Left/Right (skip 10s/30s), Up/Down (volume), M (mute), F (fullscreen), A/S (audio/subtitles), C (next chapter), `[`/`]` (speed), Esc (close)
 - [x] 10-second timeline reporting timer (auto-stops on pause/close)
 - [x] Hero banner Play button wired to `preparePlayback`
 - [x] Detail page Play buttons wired to `preparePlayback`
@@ -179,7 +179,7 @@
 - [x] Separate chapter rail with Plex chapter thumbnails and timestamp-based seeking
 - [x] Playback speed selector
 - [x] Playback loading, buffering, and error states surfaced from mpv
-- [ ] Expanded keyboard shortcuts: fullscreen, mute, volume, audio/subtitle cycling, chapter next/previous
+- [x] Expanded keyboard shortcuts: fullscreen, mute, volume, audio/subtitle cycling, chapter next, and speed changes
 - [ ] Play queue editing (remove, reorder, clear queue)
 
 ## Phase 4: Polish & cross-platform

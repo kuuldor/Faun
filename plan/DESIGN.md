@@ -136,7 +136,7 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 - **Right content**: StackView with push/pop navigation and immediate transitions
 - **Hero banner**: featured item with backdrop art, dynamic title, year, duration, episode info
 - **Hub rails**: horizontal scrollable poster cards with hover effects
-- **Continue Watching**: combines Plex Continue Watching and On Deck, de-dupes by item key, sorts by last viewed time
+- **Continue Watching**: combines Plex Continue Watching and On Deck, de-dupes by item key, and sorts by last viewed time with newest playback first
 - **See all**: hidden for hubs where Plex reports no more items than the rail already contains
 - **Navigation**: StackView depth drives the back button; back reveals the preserved previous page instance
 - **Color palette**: dark blue-grey (`#0b0f14` base, `#1a2331` cards, `#f1b66a` accent)
@@ -329,8 +329,8 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 - **Queue drawer**: right-side overlay over video, shows queue count, current item highlight, poster/thumb, title, episode info, and duration. Clicking an item calls `playQueueAt(index)`.
 - **Queue navigation**: previous/next buttons are enabled only when the queue has an adjacent item. `VideoSurface.playbackEnded` auto-advances to the next item or closes playback at the end of the queue.
 - **Playback status**: overlay surfaces loading/buffering state and mpv load errors instead of failing silently.
-- Auto-hide controls after 3s idle, reappear on mouse movement
-- Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
+- Auto-hide controls after 3s idle and reappear on mouse movement. In fullscreen, the pointer hides with the controls and reappears on movement, fullscreen exit, or playback stop.
+- Keyboard shortcuts: Space/K (play/pause), Left/Right (skip 10s/30s), Up/Down (volume), M (mute), F (fullscreen), A/S (audio/subtitles), C (next chapter), `[`/`]` (speed), Esc (close)
 - Click video toggles play/pause
 - 10-second timeline reporting timer, auto-stops on pause/close
 

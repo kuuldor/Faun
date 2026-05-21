@@ -7,7 +7,7 @@ Faun is a desktop client for Plex Media Server. It focuses on browsing Plex libr
 - Sign in to Plex with the standard `plex.tv/link` device-code flow.
 - Pick a Plex Media Server and browse its libraries.
 - Browse home hubs, recently added media, Continue Watching, and library sections.
-- Use library tabs for Recommended, Library, and Categories views, with filtering, media type selection, sorting, and a title index for quick jumps.
+- Use library tabs for Recommended, Library, and Categories views, with filtering, media type selection, ascending/descending sorting, and a title index for quick jumps.
 - Open typed detail pages for movies, shows, seasons, episodes, tracks, albums, playlists, photos, people, and artists.
 - View show seasons, season episode lists, music releases, playlist track lists, photo album contents, cast and crew, media details, and related person/artist media.
 - Play videos, music, and photos in a full-window player with seek, skip, play/pause, mute, volume, previous/next, repeat, shuffle, fullscreen, minimize, playback settings, chapters, and keyboard controls.
@@ -28,8 +28,16 @@ Faun remembers your Plex token, selected server, server name, and UI scale betwe
 ## Playback Controls
 
 - `Space`: play or pause.
+- `K`: play or pause.
 - `Left`: skip back 10 seconds.
 - `Right`: skip forward 30 seconds.
+- `Up` / `Down`: adjust volume.
+- `M`: mute or restore volume.
+- `F`: toggle fullscreen.
+- `A`: cycle audio tracks.
+- `S`: cycle subtitles.
+- `C`: next chapter.
+- `[` / `]`: decrease or increase playback speed.
 - `Esc`: close playback.
 - Previous/next buttons move through the active play queue when available.
 - The queue button opens a right-side play queue drawer.
