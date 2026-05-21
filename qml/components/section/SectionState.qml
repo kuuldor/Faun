@@ -10,6 +10,7 @@ QtObject {
     property string selectedShortcutKey: "all"
     property string selectedTypeKey: ""
     property string selectedSortKey: ""
+    property string selectedSortDirection: "asc"
     property string activeCategoryTitle: ""
     property string activeCategoryKey: ""
     property string pendingFilterTitle: ""
@@ -86,6 +87,7 @@ QtObject {
         selectedShortcutKey = "all"
         selectedTypeKey = ""
         selectedSortKey = ""
+        selectedSortDirection = "asc"
         activeCategoryTitle = ""
         activeCategoryKey = ""
         pendingFilterTitle = ""
@@ -686,17 +688,21 @@ QtObject {
                 var key = choices[i].key || ""
                 if (key === "titleSort" || key === "title" || key === "artist.titleSort") {
                     selectedSortKey = key
+                    selectedSortDirection = choices[i].defaultDirection || "asc"
                     return
                 }
             }
             for (var j = 0; j < choices.length; j++) {
                 if (choices[j].default) {
                     selectedSortKey = choices[j].key || ""
+                    selectedSortDirection = choices[j].defaultDirection || "asc"
                     return
                 }
             }
-            if (choices.length > 0)
+            if (choices.length > 0) {
                 selectedSortKey = choices[0].key || ""
+                selectedSortDirection = choices[0].defaultDirection || "asc"
+            }
         }
     }
 
@@ -743,6 +749,10 @@ QtObject {
             return "Title"
         var title = sort.title || sort.key || "Title"
         return title === "Name" ? "Title" : title
+    }
+
+    function sortDirectionIndicator() {
+        return selectedSortDirection === "desc" ? "↓" : "↑"
     }
 
     function displayTitle(value) {
@@ -864,11 +874,15 @@ QtObject {
     function sortValue(sort) {
         if (!sort)
             return ""
-        if (sort.defaultDirection === "desc" && sort.descKey)
+        var direction = selectedSortDirection || sort.defaultDirection || "asc"
+        var key = sort.key || ""
+        if (direction === "desc" && sort.descKey)
             return sort.descKey
-        if (sort.defaultDirection === "desc" && (sort.key || "").indexOf(":") < 0)
-            return (sort.key || "") + ":desc"
-        return sort.key || ""
+        if (direction === "desc")
+            return key.indexOf(":desc") >= 0 ? key : key + ":desc"
+        if (key.indexOf(":desc") >= 0)
+            return key.replace(":desc", "")
+        return key
     }
 
     function contentKey() {
@@ -921,6 +935,7 @@ QtObject {
         selectedTypeKey = key || ""
         typeSelectedExplicitly = true
         selectedSortKey = ""
+        selectedSortDirection = "asc"
         selectedShortcutKey = "all"
         activeCategoryKey = ""
         activeCategoryTitle = ""
@@ -933,7 +948,14 @@ QtObject {
     }
 
     function selectSort(key) {
-        selectedSortKey = key || ""
+        var nextKey = key || ""
+        if (nextKey.length > 0 && nextKey === selectedSortKey) {
+            selectedSortDirection = selectedSortDirection === "desc" ? "asc" : "desc"
+        } else {
+            selectedSortKey = nextKey
+            var sort = currentSort()
+            selectedSortDirection = sort ? sort.defaultDirection || "asc" : "asc"
+        }
         refreshLibraryContent()
     }
 

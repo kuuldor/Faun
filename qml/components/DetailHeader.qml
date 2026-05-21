@@ -156,7 +156,7 @@ RowLayout {
                     color: "#1d1406"
                     font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
                     font.weight: Font.DemiBold
-                    text: playRow.hasViewOffset ? "Resume" : "▶  Play"
+                    text: playRow.hasViewOffset ? "▶  Resume" : "▶  Play"
                 }
             }
             Rectangle {

@@ -38,10 +38,11 @@ Flickable {
     function lastViewedTime(item) {
         var value = item.lastViewedAt || item.viewedAt || item.last_viewed_at || item.viewed_at || item.updatedAt || item.addedAt || 0
         if (typeof value === "string") {
+            var numeric = parseInt(value)
+            if (!isNaN(numeric)) return numeric
             var parsed = Date.parse(value)
             if (!isNaN(parsed)) return parsed
-            var numeric = parseInt(value)
-            return isNaN(numeric) ? 0 : numeric
+            return 0
         }
         return value || 0
     }
@@ -227,7 +228,7 @@ Flickable {
                                     appState.preparePlayback(root.heroItem.rating_key)
                             }
                         }
-                        Text { anchors.centerIn: parent; color: "#1d1406"; font.pixelSize: root.helpers ? root.helpers.sp(14) : 14; font.weight: Font.DemiBold; text: root.heroHasViewOffset ? "Resume" : "Play" }
+                        Text { anchors.centerIn: parent; color: "#1d1406"; font.pixelSize: root.helpers ? root.helpers.sp(14) : 14; font.weight: Font.DemiBold; text: root.heroHasViewOffset ? "▶  Resume" : "▶  Play" }
                     }
                     Rectangle {
                         width: root.helpers ? root.helpers.dp(120) : 120

@@ -136,7 +136,7 @@ RowLayout {
     }
 
     ToolButton {
-        text: "By " + root.state.sortDisplayTitle(root.state.currentSort()) + " ▾"
+        text: "By " + root.state.sortDisplayTitle(root.state.currentSort()) + " " + root.state.sortDirectionIndicator() + " ▾"
         font.family: "Arial"
         font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
         font.weight: Font.DemiBold
@@ -150,7 +150,8 @@ RowLayout {
                 model: root.state.sortChoices
 
                 delegate: MenuItem {
-                    text: modelData.title || modelData.key || ""
+                    text: (modelData.title || modelData.key || "")
+                        + (modelData.key === root.state.selectedSortKey ? " " + root.state.sortDirectionIndicator() : "")
                     onTriggered: root.state.selectSort(modelData.key)
                 }
             }

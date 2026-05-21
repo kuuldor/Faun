@@ -71,6 +71,11 @@ public:
     QString grandparentTitle;
     QString parentRatingKey;
     QString grandparentRatingKey;
+    qint64 viewOffset = 0;
+    qint64 viewedAt = 0;
+    qint64 lastViewedAt = 0;
+    qint64 updatedAt = 0;
+    qint64 addedAt = 0;
 
     QJsonObject toJson() const {
         QJsonObject obj;
@@ -93,6 +98,11 @@ public:
         if (!grandparentTitle.isEmpty()) obj["grandparent_title"] = grandparentTitle;
         if (!parentRatingKey.isEmpty()) obj["parent_rating_key"] = parentRatingKey;
         if (!grandparentRatingKey.isEmpty()) obj["grandparent_rating_key"] = grandparentRatingKey;
+        if (viewOffset) obj["viewOffset"] = viewOffset;
+        if (viewedAt) obj["viewedAt"] = viewedAt;
+        if (lastViewedAt) obj["lastViewedAt"] = lastViewedAt;
+        if (updatedAt) obj["updatedAt"] = updatedAt;
+        if (addedAt) obj["addedAt"] = addedAt;
         return obj;
     }
 
@@ -119,6 +129,11 @@ public:
         item.grandparentTitle = obj["grandparentTitle"].toString();
         item.parentRatingKey = obj["parentRatingKey"].toString();
         item.grandparentRatingKey = obj["grandparentRatingKey"].toString();
+        item.viewOffset = static_cast<qint64>(obj["viewOffset"].toDouble());
+        item.viewedAt = static_cast<qint64>(obj["viewedAt"].toDouble());
+        item.lastViewedAt = static_cast<qint64>(obj["lastViewedAt"].toDouble());
+        item.updatedAt = static_cast<qint64>(obj["updatedAt"].toDouble());
+        item.addedAt = static_cast<qint64>(obj["addedAt"].toDouble());
         return item;
     }
 };
