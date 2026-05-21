@@ -18,6 +18,7 @@ qt_add_executable(faun-app
     src/AppContext.h src/AppContext.cpp
     src/PlexClient.h src/PlexClient.cpp
     src/Models.h
+    src/Logging.h src/Logging.cpp
     src/VideoSurface.h src/VideoSurface.cpp
 )
 

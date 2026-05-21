@@ -60,6 +60,7 @@ public:
     Q_INVOKABLE void mpvSkipForward(qint64 ms);
     Q_INVOKABLE void mpvSelectAudioTrack(const QString &trackId);
     Q_INVOKABLE void mpvSelectSubtitleTrack(const QString &trackId);
+    Q_INVOKABLE void mpvSetInitialTracks(const QString &audioTrackId, const QString &subtitleTrackId);
     Q_INVOKABLE void mpvSelectChapter(int chapterIndex);
     Q_INVOKABLE void mpvChapterPrevious();
     Q_INVOKABLE void mpvChapterNext();
@@ -97,6 +98,12 @@ private:
     friend class VideoSurfaceRenderer;
     Q_INVOKABLE void onMpvEvents();
     void clearPlaybackState();
+    void clearFileMetadata();
+    void clearDesiredTracks();
+    void applyDesiredAudioTrack(const QString &reportedTrackId);
+    void applyDesiredSubtitleTrack(const QString &reportedTrackId);
+    QString loadFileOptions() const;
+    static QString normalizedSubtitleTrackId(const QString &trackId);
     void setLoading(bool loading);
     void setErrorText(const QString &errorText);
     void updateTrackList(const struct mpv_node *node);
@@ -112,6 +119,8 @@ private:
     QString m_chaptersJson{"[]"};
     QString m_currentAudioId{"auto"};
     QString m_currentSubtitleId{"no"};
+    QString m_desiredAudioId;
+    QString m_desiredSubtitleId;
     double m_speed = 1.0;
     bool m_loading = false;
     QString m_errorText;

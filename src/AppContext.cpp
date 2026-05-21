@@ -1,4 +1,5 @@
 #include "AppContext.h"
+#include "Logging.h"
 #include <QRegularExpression>
 #include <QDebug>
 #include <QSettings>
@@ -56,14 +57,30 @@ QString jsonIdString(const QJsonValue &value) {
     return {};
 }
 
+QString sanitizedUrl(QUrl url) {
+    QUrlQuery query(url);
+    if (query.hasQueryItem(QStringLiteral("X-Plex-Token")))
+        query.removeAllQueryItems(QStringLiteral("X-Plex-Token"));
+    url.setQuery(query);
+    return url.toString(QUrl::RemoveUserInfo);
+}
+
 QString selectedStreamId(const QJsonObject &item, int streamType, const QString &fallback = {}) {
     const QJsonArray media = item["Media"].toArray();
-    if (media.isEmpty())
+    if (media.isEmpty()) {
+        qCDebug(faunPlaybackLog) << "Plex stream selection metadata missing media"
+                 << "type" << streamType
+                 << "fallback" << fallback;
         return fallback;
+    }
 
     const QJsonArray parts = media.first().toObject()["Part"].toArray();
-    if (parts.isEmpty())
+    if (parts.isEmpty()) {
+        qCDebug(faunPlaybackLog) << "Plex stream selection metadata missing parts"
+                 << "type" << streamType
+                 << "fallback" << fallback;
         return fallback;
+    }
 
     const QJsonArray streams = parts.first().toObject()["Stream"].toArray();
     QString firstId;
@@ -74,11 +91,29 @@ QString selectedStreamId(const QJsonObject &item, int streamType, const QString 
         const QString id = jsonIdString(stream["id"]);
         if (firstId.isEmpty())
             firstId = id;
-        if (stream["selected"].toBool())
+        qCDebug(faunPlaybackLog) << "Plex stream candidate"
+                 << "type" << streamType
+                 << "id" << id
+                 << "selected" << stream["selected"].toBool()
+                 << "default" << stream["default"].toBool()
+                 << "language" << stream["languageCode"].toString(stream["language"].toString())
+                 << "codec" << stream["codec"].toString()
+                 << "title" << stream["title"].toString();
+        if (stream["selected"].toBool()) {
+            qCDebug(faunPlaybackLog) << "Plex selected stream id"
+                     << "type" << streamType
+                     << "id" << id;
             return id;
+        }
     }
 
-    return firstId.isEmpty() ? fallback : firstId;
+    const QString selected = firstId.isEmpty() ? fallback : firstId;
+    qCDebug(faunPlaybackLog) << "Plex selected stream fallback"
+             << "type" << streamType
+             << "id" << selected
+             << "firstId" << firstId
+             << "fallback" << fallback;
+    return selected;
 }
 
 QString generateTranscodeSessionId() {
@@ -222,6 +257,8 @@ AppContext::AppContext(QObject *parent)
     m_serverName = s.value("auth/serverName").toString();
     m_manualServerUrl = s.value("auth/manualServerUrl", false).toBool();
     m_verifyServerCertificate = s.value("auth/verifyServerCertificate", true).toBool();
+    m_logLevel = normalizeFaunLogLevel(s.value("diagnostics/logLevel", "info").toString());
+    applyFaunLogLevel(m_logLevel);
     m_uiScale = s.value("ui/scale", 1.0).toDouble();
     if (!m_authToken.isEmpty())
         setLoginStatus("Token loaded — connecting...");
@@ -245,6 +282,15 @@ void AppContext::setServerUrl(const QString &v) { if (m_serverUrl != v) { m_serv
 void AppContext::setServerName(const QString &v) { if (m_serverName != v) { m_serverName = v; QSettings().setValue("auth/serverName", v); emit serverNameChanged(); } }
 void AppContext::setManualServerUrl(bool v) { if (m_manualServerUrl != v) { m_manualServerUrl = v; QSettings().setValue("auth/manualServerUrl", v); } }
 void AppContext::setVerifyServerCertificate(bool v) { if (m_verifyServerCertificate != v) { m_verifyServerCertificate = v; QSettings().setValue("auth/verifyServerCertificate", v); emit verifyServerCertificateChanged(); } }
+void AppContext::setLogLevel(const QString &v) {
+    const QString normalized = normalizeFaunLogLevel(v);
+    if (m_logLevel != normalized) {
+        m_logLevel = normalized;
+        QSettings().setValue("diagnostics/logLevel", normalized);
+        applyFaunLogLevel(normalized);
+        emit logLevelChanged();
+    }
+}
 void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_serversJson = v; emit serversJsonChanged(); } }
 void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { m_sectionsJson = v; emit sectionsJsonChanged(); } }
 void AppContext::setSectionDetailJson(const QString &v) { if (m_sectionDetailJson != v) { m_sectionDetailJson = v; emit sectionDetailJsonChanged(); } }
@@ -1091,6 +1137,10 @@ QString AppContext::streamUrlForPlaybackItem(const QJsonObject &item, const QStr
 
     if (quality == "original" || quality.isEmpty()) {
         const QString partKey = parts.first().toObject()["key"].toString();
+        qCInfo(faunPlaybackLog) << "Playback stream URL using original"
+                 << "partKey" << partKey
+                 << "audioStreamID" << m_playbackAudioStreamId
+                 << "subtitleStreamID" << m_playbackSubtitleStreamId;
         return streamUrlForPartKey(partKey);
     }
 
@@ -1142,6 +1192,14 @@ QString AppContext::streamUrlForPlaybackItem(const QJsonObject &item, const QStr
     query.addQueryItem(QStringLiteral("X-Plex-Token"), m_authToken);
     query.addQueryItem(QStringLiteral("X-Plex-Client-Identifier"), PlexClient::CLIENT_ID);
     url.setQuery(query);
+
+    qCInfo(faunPlaybackLog) << "Playback stream URL using transcode"
+             << "quality" << quality
+             << "path" << itemKey
+             << "audioStreamID" << m_playbackAudioStreamId
+             << "subtitleStreamID" << m_playbackSubtitleStreamId
+             << "subtitles" << (m_playbackSubtitleStreamId == QStringLiteral("0") ? QStringLiteral("none") : QStringLiteral("auto"))
+             << "session" << m_transcodeSessionId;
 
     return url.toString();
 }
@@ -1499,8 +1557,15 @@ void AppContext::loadQueueItem(int index) {
         m_playbackSessionId = generateTranscodeSessionId();
         m_playbackQuality = QStringLiteral("original");
         emit playbackQualityChanged();
-        setPlaybackAudioStreamId(selectedStreamId(item, 2));
-        setPlaybackSubtitleStreamId(selectedStreamId(item, 3, QStringLiteral("0")));
+        const QString selectedAudioStreamId = selectedStreamId(item, 2);
+        const QString selectedSubtitleStreamId = selectedStreamId(item, 3, QStringLiteral("0"));
+        qCInfo(faunPlaybackLog) << "Loaded playback item stream selection"
+                 << "ratingKey" << itemRatingKey(item)
+                 << "title" << item["title"].toString()
+                 << "audioStreamID" << selectedAudioStreamId
+                 << "subtitleStreamID" << selectedSubtitleStreamId;
+        setPlaybackAudioStreamId(selectedAudioStreamId);
+        setPlaybackSubtitleStreamId(selectedSubtitleStreamId);
         setPlaybackQualityOptionsJson(QString::fromUtf8(QJsonDocument(qualityOptionsForItem(item)).toJson(QJsonDocument::Compact)));
         setPlaybackItemJson(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact)));
         {
@@ -1609,6 +1674,9 @@ void AppContext::setPlaybackQualityOptionsJson(const QString &v) {
 
 void AppContext::setPlaybackAudioStreamId(const QString &v) {
     if (m_playbackAudioStreamId != v) {
+        qCDebug(faunPlaybackLog) << "AppState playback audio stream id changed"
+                 << "from" << m_playbackAudioStreamId
+                 << "to" << v;
         m_playbackAudioStreamId = v;
         emit playbackAudioStreamIdChanged();
     }
@@ -1617,6 +1685,10 @@ void AppContext::setPlaybackAudioStreamId(const QString &v) {
 void AppContext::setPlaybackSubtitleStreamId(const QString &v) {
     const QString normalized = (v.isEmpty() || v == QStringLiteral("no")) ? QStringLiteral("0") : v;
     if (m_playbackSubtitleStreamId != normalized) {
+        qCDebug(faunPlaybackLog) << "AppState playback subtitle stream id changed"
+                 << "from" << m_playbackSubtitleStreamId
+                 << "to" << normalized
+                 << "raw" << v;
         m_playbackSubtitleStreamId = normalized;
         emit playbackSubtitleStreamIdChanged();
     }
@@ -1632,23 +1704,47 @@ void AppContext::setPlaybackQuality(const QString &quality) {
     reloadCurrentPlaybackStream();
 }
 
-void AppContext::selectPlaybackAudioStream(const QString &plexStreamId, const QString &, qint64 timeMs, qint64 durationMs) {
-    if (plexStreamId.isEmpty() || m_currentPlaybackItem.isEmpty())
+void AppContext::selectPlaybackAudioStream(const QString &plexStreamId, const QString &mpvTrackId, qint64 timeMs, qint64 durationMs) {
+    qCDebug(faunPlaybackLog) << "Requested audio stream selection"
+             << "plexStreamID" << plexStreamId
+             << "mpvTrackID" << mpvTrackId
+             << "quality" << m_playbackQuality
+             << "timeMs" << timeMs
+             << "durationMs" << durationMs;
+    if (plexStreamId.isEmpty() || m_currentPlaybackItem.isEmpty()) {
+        qCWarning(faunPlaybackLog) << "Ignoring audio stream selection"
+                 << "missingPlexStreamID" << plexStreamId.isEmpty()
+                 << "missingPlaybackItem" << m_currentPlaybackItem.isEmpty();
         return;
+    }
 
     const QString partId = currentPlaybackPartId();
     if (partId.isEmpty()) {
+        qCWarning(faunPlaybackLog) << "Audio stream selection has no part id; only updating AppState"
+                 << "plexStreamID" << plexStreamId;
         setPlaybackAudioStreamId(plexStreamId);
         return;
     }
 
     auto applySelection = [this, partId, plexStreamId, timeMs, durationMs]() {
-        if (currentPlaybackPartId() != partId)
-            return;
-        m_client->setPartStreamSelection(m_nam, m_serverUrl, m_authToken, partId, plexStreamId, {}, [this, plexStreamId, timeMs, durationMs](bool ok, const QString &error) {
-        if (!ok) {
+        if (currentPlaybackPartId() != partId) {
+            qCDebug(faunPlaybackLog) << "Skipping stale audio stream selection"
+                     << "expectedPartId" << partId
+                     << "currentPartId" << currentPlaybackPartId();
             return;
         }
+        qCInfo(faunPlaybackLog) << "Applying Plex audio stream selection"
+                 << "partId" << partId
+                 << "plexStreamID" << plexStreamId;
+        m_client->setPartStreamSelection(m_nam, m_serverUrl, m_authToken, partId, plexStreamId, {}, [this, plexStreamId, timeMs, durationMs](bool ok, const QString &error) {
+        if (!ok) {
+            qCWarning(faunPlaybackLog) << "Plex audio stream selection failed"
+                     << "plexStreamID" << plexStreamId
+                     << "error" << error;
+            return;
+        }
+        qCInfo(faunPlaybackLog) << "Plex audio stream selection succeeded"
+                 << "plexStreamID" << plexStreamId;
         setPlaybackAudioStreamId(plexStreamId);
         reportTimeline(QStringLiteral("playing"), timeMs, durationMs);
         if (m_playbackQuality.startsWith(QStringLiteral("transcode:"))) {
@@ -1665,24 +1761,46 @@ void AppContext::selectPlaybackAudioStream(const QString &plexStreamId, const QS
     }
 }
 
-void AppContext::selectPlaybackSubtitleStream(const QString &plexStreamId, const QString &, qint64 timeMs, qint64 durationMs) {
-    if (m_currentPlaybackItem.isEmpty())
+void AppContext::selectPlaybackSubtitleStream(const QString &plexStreamId, const QString &mpvTrackId, qint64 timeMs, qint64 durationMs) {
+    qCDebug(faunPlaybackLog) << "Requested subtitle stream selection"
+             << "plexStreamID" << plexStreamId
+             << "mpvTrackID" << mpvTrackId
+             << "quality" << m_playbackQuality
+             << "timeMs" << timeMs
+             << "durationMs" << durationMs;
+    if (m_currentPlaybackItem.isEmpty()) {
+        qCWarning(faunPlaybackLog) << "Ignoring subtitle stream selection: missing playback item";
         return;
+    }
 
     const QString subtitleId = (plexStreamId.isEmpty() || plexStreamId == QStringLiteral("no")) ? QStringLiteral("0") : plexStreamId;
     const QString partId = currentPlaybackPartId();
     if (partId.isEmpty()) {
+        qCWarning(faunPlaybackLog) << "Subtitle stream selection has no part id; only updating AppState"
+                 << "plexStreamID" << subtitleId;
         setPlaybackSubtitleStreamId(subtitleId);
         return;
     }
 
     auto applySelection = [this, partId, subtitleId, timeMs, durationMs]() {
-        if (currentPlaybackPartId() != partId)
-            return;
-        m_client->setPartStreamSelection(m_nam, m_serverUrl, m_authToken, partId, {}, subtitleId, [this, subtitleId, timeMs, durationMs](bool ok, const QString &error) {
-        if (!ok) {
+        if (currentPlaybackPartId() != partId) {
+            qCDebug(faunPlaybackLog) << "Skipping stale subtitle stream selection"
+                     << "expectedPartId" << partId
+                     << "currentPartId" << currentPlaybackPartId();
             return;
         }
+        qCInfo(faunPlaybackLog) << "Applying Plex subtitle stream selection"
+                 << "partId" << partId
+                 << "plexStreamID" << subtitleId;
+        m_client->setPartStreamSelection(m_nam, m_serverUrl, m_authToken, partId, {}, subtitleId, [this, subtitleId, timeMs, durationMs](bool ok, const QString &error) {
+        if (!ok) {
+            qCWarning(faunPlaybackLog) << "Plex subtitle stream selection failed"
+                     << "plexStreamID" << subtitleId
+                     << "error" << error;
+            return;
+        }
+        qCInfo(faunPlaybackLog) << "Plex subtitle stream selection succeeded"
+                 << "plexStreamID" << subtitleId;
         setPlaybackSubtitleStreamId(subtitleId);
         reportTimeline(QStringLiteral("playing"), timeMs, durationMs);
         if (m_playbackQuality.startsWith(QStringLiteral("transcode:"))) {
@@ -1766,7 +1884,7 @@ void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 dura
     QUrlQuery logQuery(logUrl);
     logQuery.removeAllQueryItems("X-Plex-Token");
     logUrl.setQuery(logQuery);
-    qDebug() << "Timeline request URL:" << logUrl.toString(QUrl::RemoveUserInfo);
+    qCDebug(faunPlaybackLog) << "Timeline request URL:" << logUrl.toString(QUrl::RemoveUserInfo);
 
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
@@ -1796,7 +1914,8 @@ void AppContext::scrobble() {
     query.addQueryItem("key", itemRatingKey(m_currentPlaybackItem));
     url.setQuery(query);
 
-    qDebug() << "Scrobbling item:" << itemRatingKey(m_currentPlaybackItem);
+    qCDebug(faunPlaybackLog) << "Scrobble request URL:" << sanitizedUrl(url);
+    qCInfo(faunPlaybackLog) << "Scrobbling item:" << itemRatingKey(m_currentPlaybackItem);
 
     QNetworkRequest req(url);
     req.setRawHeader("Accept", "application/json");
@@ -1821,7 +1940,8 @@ void AppContext::unscrobble() {
     query.addQueryItem("key", itemRatingKey(m_currentPlaybackItem));
     url.setQuery(query);
 
-    qDebug() << "Unscrobbling item:" << itemRatingKey(m_currentPlaybackItem);
+    qCDebug(faunPlaybackLog) << "Unscrobble request URL:" << sanitizedUrl(url);
+    qCInfo(faunPlaybackLog) << "Unscrobbling item:" << itemRatingKey(m_currentPlaybackItem);
 
     QNetworkRequest req(url);
     req.setRawHeader("Accept", "application/json");

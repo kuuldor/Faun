@@ -1,4 +1,5 @@
 #include "PlexClient.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QUrlQuery>
@@ -30,7 +31,7 @@ QString sanitizedUrl(QUrl url) {
 }
 
 QNetworkRequest PlexClient::buildRequest(const QUrl &url, const QString &token) const {
-    qDebug() << "Plex request URL:" << sanitizedUrl(url);
+    qCDebug(faunPlaybackLog) << "Plex request URL:" << sanitizedUrl(url);
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     req.setRawHeader("Accept", "application/json");
@@ -190,15 +191,24 @@ void PlexClient::setPartStreamSelection(QNetworkAccessManager *nam, const QStrin
     query.addQueryItem(QStringLiteral("allParts"), QStringLiteral("1"));
     url.setQuery(query);
 
+    qCDebug(faunPlaybackLog) << "Plex PUT part stream selection"
+             << "url" << sanitizedUrl(url)
+             << "partId" << partId
+             << "audioStreamID" << audioStreamId
+             << "subtitleStreamID" << subtitleStreamId;
+
     auto req = buildRequest(url, token);
     auto *reply = nam->put(req, QByteArray());
 
     connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
+            qCWarning(faunPlaybackLog) << "Plex PUT part stream selection reply failed"
+                     << "error" << reply->errorString();
             callback(false, reply->errorString());
             return;
         }
+        qCInfo(faunPlaybackLog) << "Plex PUT part stream selection reply succeeded";
         callback(true, {});
     });
 }

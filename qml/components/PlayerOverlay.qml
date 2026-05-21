@@ -156,6 +156,12 @@ Rectangle {
 
     signal closed
 
+    function debugLog() {
+        if (!appState || appState.logLevel !== "debug")
+            return
+        console.log.apply(console, arguments)
+    }
+
     component PlayerControlIcon: Canvas {
         id: iconCanvas
         width: 20
@@ -339,6 +345,7 @@ Rectangle {
         chapterDrawerOpen = false
         resetPlaybackModes()
         appState.reportTimeline("stopped", video.position || 0, video.duration || 0)
+        clearPendingInitialTrackSelection()
         video.mpvStop()
         closed()
     }
@@ -491,6 +498,7 @@ Rectangle {
                 appState.reportTimeline("buffering", position || 0, duration || 0)
             } else {
                 if (playing) appState.reportTimeline("playing", position || 0, duration || 0)
+                applyPendingInitialTrackSelection()
                 if (appState && appState.resumeOffsetMs > 0) {
                     video.mpvSeek(appState.resumeOffsetMs)
                     appState.clearResumeOffset()
@@ -556,12 +564,14 @@ Rectangle {
 
         function onPlaybackStreamUrlChanged() {
             if (appState.playbackStreamUrl === "") {
+                clearPendingInitialTrackSelection()
                 video.source = ""
                 return
             }
             video.setPlexHeaders(appState.authToken)
-            video.source = appState.playbackStreamUrl
             queueInitialTrackSelection()
+            video.mpvSetInitialTracks(pendingInitialAudioMpvId(), pendingInitialSubtitleMpvId())
+            video.source = appState.playbackStreamUrl
             show()
         }
 
@@ -1234,6 +1244,10 @@ Rectangle {
                     currentIndex: optionIndex(audioTrackOptions, appState ? appState.playbackAudioStreamId : video.currentAudioId, 0)
                     onActivated: {
                         var mpvValue = optionMpvValue(audioTrackOptions, currentIndex)
+                        debugLog("QML audio selection activated", "plexStreamID", currentValue, "mpvTrackID", mpvValue, "quality", appState ? appState.playbackQuality : "")
+                        pendingInitialAudioPlexId = ""
+                        if (pendingInitialSubtitlePlexId === "")
+                            pendingInitialSourceUrl = ""
                         if (appState && currentValue !== "") {
                             if (appState.playbackQuality.indexOf("transcode:") === 0)
                                 pendingSeekAfterSourceMs = video.position || 0
@@ -1262,6 +1276,10 @@ Rectangle {
                     currentIndex: optionIndex(subtitleTrackOptions, appState ? appState.playbackSubtitleStreamId : video.currentSubtitleId, 0)
                     onActivated: {
                         var mpvValue = optionMpvValue(subtitleTrackOptions, currentIndex)
+                        debugLog("QML subtitle selection activated", "plexStreamID", currentValue, "mpvTrackID", mpvValue, "quality", appState ? appState.playbackQuality : "")
+                        pendingInitialSubtitlePlexId = ""
+                        if (pendingInitialAudioPlexId === "")
+                            pendingInitialSourceUrl = ""
                         if (appState) {
                             if (appState.playbackQuality.indexOf("transcode:") === 0)
                                 pendingSeekAfterSourceMs = video.position || 0
@@ -1630,7 +1648,7 @@ Rectangle {
                 continue
             return track.id || ""
         }
-        return ""
+        return index >= 0 ? String(index + 1) : ""
     }
 
     function optionMpvValue(options, index) {
@@ -1642,29 +1660,61 @@ Rectangle {
         return option.value || ""
     }
 
+    function clearPendingInitialTrackSelection() {
+        pendingInitialAudioPlexId = ""
+        pendingInitialSubtitlePlexId = ""
+        pendingInitialSourceUrl = ""
+    }
+
     function queueInitialTrackSelection() {
         if (!appState || appState.playbackQuality !== "original") {
-            pendingInitialAudioPlexId = ""
-            pendingInitialSubtitlePlexId = ""
-            pendingInitialSourceUrl = ""
+            clearPendingInitialTrackSelection()
             return
         }
 
         pendingInitialAudioPlexId = appState.playbackAudioStreamId || ""
         pendingInitialSubtitlePlexId = appState.playbackSubtitleStreamId || "0"
         pendingInitialSourceUrl = appState.playbackStreamUrl || ""
+        debugLog("QML queued initial track selection", "audioPlexStreamID", pendingInitialAudioPlexId, "subtitlePlexStreamID", pendingInitialSubtitlePlexId, "source", pendingInitialSourceUrl)
         Qt.callLater(applyPendingInitialTrackSelection)
+    }
+
+    function pendingInitialAudioMpvId() {
+        if (pendingInitialAudioPlexId === "")
+            return ""
+        var audioIndex = optionIndex(audioTrackOptions, pendingInitialAudioPlexId, -1)
+        return audioIndex >= 0 ? optionMpvValue(audioTrackOptions, audioIndex) : ""
+    }
+
+    function pendingInitialSubtitleMpvId() {
+        if (pendingInitialSubtitlePlexId === "")
+            return ""
+        if (pendingInitialSubtitlePlexId === "0")
+            return "no"
+        var subtitleIndex = optionIndex(subtitleTrackOptions, pendingInitialSubtitlePlexId, -1)
+        return subtitleIndex >= 0 ? optionMpvValue(subtitleTrackOptions, subtitleIndex) : ""
     }
 
     function applyPendingInitialTrackSelection() {
         if (!appState || appState.playbackQuality !== "original" || pendingInitialSourceUrl === "")
             return
+        if (pendingInitialSourceUrl !== appState.playbackStreamUrl) {
+            debugLog("QML dropping stale initial track selection", "pendingSource", pendingInitialSourceUrl, "currentSource", appState.playbackStreamUrl)
+            clearPendingInitialTrackSelection()
+            return
+        }
+        if (String(video.source || "") !== pendingInitialSourceUrl) {
+            debugLog("QML dropping initial track selection for inactive video source", "pendingSource", pendingInitialSourceUrl, "videoSource", String(video.source || ""))
+            clearPendingInitialTrackSelection()
+            return
+        }
 
         if (pendingInitialAudioPlexId !== "") {
             var audioIndex = optionIndex(audioTrackOptions, pendingInitialAudioPlexId, -1)
             if (audioIndex >= 0) {
                 var audioMpvValue = optionMpvValue(audioTrackOptions, audioIndex)
                 if (audioMpvValue !== "") {
+                    debugLog("QML applying initial audio track", "plexStreamID", pendingInitialAudioPlexId, "mpvTrackID", audioMpvValue)
                     video.mpvSelectAudioTrack(audioMpvValue)
                     pendingInitialAudioPlexId = ""
                 }
@@ -1673,6 +1723,7 @@ Rectangle {
 
         if (pendingInitialSubtitlePlexId !== "") {
             if (pendingInitialSubtitlePlexId === "0") {
+                debugLog("QML applying initial subtitle track", "plexStreamID", pendingInitialSubtitlePlexId, "mpvTrackID", "no")
                 video.mpvSelectSubtitleTrack("no")
                 pendingInitialSubtitlePlexId = ""
             } else {
@@ -1680,6 +1731,7 @@ Rectangle {
                 if (subtitleIndex >= 0) {
                     var subtitleMpvValue = optionMpvValue(subtitleTrackOptions, subtitleIndex)
                     if (subtitleMpvValue !== "") {
+                        debugLog("QML applying initial subtitle track", "plexStreamID", pendingInitialSubtitlePlexId, "mpvTrackID", subtitleMpvValue)
                         video.mpvSelectSubtitleTrack(subtitleMpvValue)
                         pendingInitialSubtitlePlexId = ""
                     }

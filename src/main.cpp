@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 
 #include "AppContext.h"
+#include "Logging.h"
 #include "VideoSurface.h"
 
 class CachedNetworkAccessManager : public QNetworkAccessManager {
@@ -71,6 +72,7 @@ int main(int argc, char *argv[]) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
     QGuiApplication app(argc, argv);
+    applyFaunLogLevel(QSettings().value("diagnostics/logLevel", "info").toString());
 
     QmlNetworkAccessManagerFactory networkFactory;
     QQmlApplicationEngine engine;

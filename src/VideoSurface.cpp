@@ -1,4 +1,5 @@
 #include "VideoSurface.h"
+#include "Logging.h"
 
 #include <QtOpenGL/QOpenGLFramebufferObject>
 #include <QtGui/QOpenGLContext>
@@ -138,13 +139,16 @@ void VideoSurface::setSource(const QUrl &url) {
     if (!url.isValid() || url.isEmpty()) {
         const char *args[] = {"stop", nullptr};
         mpv_command_async(m_mpv, 0, args);
+        clearDesiredTracks();
         clearPlaybackState();
         return;
     }
 
-    qDebug() << "VideoSurface loading source" << sanitizedUrl(url);
+    clearFileMetadata();
+    qCInfo(faunPlaybackLog) << "VideoSurface loading source" << sanitizedUrl(url);
     const QByteArray utf8 = url.toString().toUtf8();
-    const char *args[] = {"loadfile", utf8.constData(), "replace", nullptr};
+    const QByteArray options = loadFileOptions().toUtf8();
+    const char *args[] = {"loadfile", utf8.constData(), "replace", "-1", options.constData(), nullptr};
     mpv_command_async(m_mpv, 0, args);
     setErrorText({});
     setLoading(true);
@@ -181,7 +185,8 @@ void VideoSurface::mpvReplay() {
         return;
 
     const QByteArray utf8 = m_source.toString().toUtf8();
-    const char *args[] = {"loadfile", utf8.constData(), "replace", nullptr};
+    const QByteArray options = loadFileOptions().toUtf8();
+    const char *args[] = {"loadfile", utf8.constData(), "replace", "-1", options.constData(), nullptr};
     mpv_command_async(m_mpv, 0, args);
 
     if (m_position != 0) {
@@ -203,6 +208,7 @@ void VideoSurface::mpvStop() {
         m_source = QUrl();
         emit sourceChanged();
     }
+    clearDesiredTracks();
     clearPlaybackState();
 }
 
@@ -246,17 +252,48 @@ void VideoSurface::mpvSkipForward(qint64 ms) {
 }
 
 void VideoSurface::mpvSelectAudioTrack(const QString &trackId) {
-    if (!m_mpv || trackId.isEmpty())
+    qCDebug(faunPlaybackLog) << "mpv audio track selection requested"
+             << "trackId" << trackId
+             << "currentAid" << m_currentAudioId
+             << "source" << sanitizedUrl(m_source);
+    if (!m_mpv || trackId.isEmpty() || m_source.isEmpty()) {
+        qCWarning(faunPlaybackLog) << "mpv audio track selection ignored"
+                 << "missingMpv" << !m_mpv
+                 << "missingTrackId" << trackId.isEmpty()
+                 << "missingSource" << m_source.isEmpty();
         return;
+    }
     const QByteArray utf8 = trackId.toUtf8();
+    m_desiredAudioId = trackId;
     mpv_set_property_string(m_mpv, "aid", utf8.constData());
 }
 
 void VideoSurface::mpvSelectSubtitleTrack(const QString &trackId) {
+    qCDebug(faunPlaybackLog) << "mpv subtitle track selection requested"
+             << "trackId" << trackId
+             << "currentSid" << m_currentSubtitleId
+             << "source" << sanitizedUrl(m_source);
+    if (!m_mpv || m_source.isEmpty()) {
+        qCWarning(faunPlaybackLog) << "mpv subtitle track selection ignored"
+                 << "missingMpv" << !m_mpv
+                 << "missingSource" << m_source.isEmpty();
+        return;
+    }
+    const QString normalized = normalizedSubtitleTrackId(trackId);
+    const QByteArray utf8 = normalized.toUtf8();
+    m_desiredSubtitleId = normalized;
+    mpv_set_property_string(m_mpv, "sid", utf8.constData());
+}
+
+void VideoSurface::mpvSetInitialTracks(const QString &audioTrackId, const QString &subtitleTrackId) {
+    qCDebug(faunPlaybackLog) << "mpv initial track selection requested"
+             << "audioTrackId" << audioTrackId
+             << "subtitleTrackId" << subtitleTrackId
+             << "source" << sanitizedUrl(m_source);
     if (!m_mpv)
         return;
-    const QByteArray utf8 = (trackId.isEmpty() ? QStringLiteral("no") : trackId).toUtf8();
-    mpv_set_property_string(m_mpv, "sid", utf8.constData());
+    m_desiredAudioId = audioTrackId;
+    m_desiredSubtitleId = subtitleTrackId.isEmpty() ? QString() : normalizedSubtitleTrackId(subtitleTrackId);
 }
 
 void VideoSurface::mpvSelectChapter(int chapterIndex) {
@@ -361,6 +398,82 @@ void VideoSurface::clearPlaybackState() {
     }
 }
 
+void VideoSurface::clearFileMetadata() {
+    if (m_duration != 0) {
+        m_duration = 0;
+        emit durationChanged();
+    }
+    if (m_position != 0) {
+        m_position = 0;
+        emit positionChanged();
+    }
+    if (m_audioTracksJson != "[]") {
+        m_audioTracksJson = "[]";
+        emit audioTracksJsonChanged();
+    }
+    if (m_subtitleTracksJson != "[]") {
+        m_subtitleTracksJson = "[]";
+        emit subtitleTracksJsonChanged();
+    }
+    if (m_chaptersJson != "[]") {
+        m_chaptersJson = "[]";
+        emit chaptersJsonChanged();
+    }
+    if (m_currentAudioId != "auto") {
+        m_currentAudioId = "auto";
+        emit currentAudioIdChanged();
+    }
+    if (m_currentSubtitleId != "no") {
+        m_currentSubtitleId = "no";
+        emit currentSubtitleIdChanged();
+    }
+}
+
+void VideoSurface::clearDesiredTracks() {
+    m_desiredAudioId.clear();
+    m_desiredSubtitleId.clear();
+}
+
+QString VideoSurface::loadFileOptions() const {
+    QStringList options;
+    if (!m_desiredAudioId.isEmpty())
+        options.append(QStringLiteral("aid=%1").arg(m_desiredAudioId));
+    if (!m_desiredSubtitleId.isEmpty())
+        options.append(QStringLiteral("sid=%1").arg(m_desiredSubtitleId));
+    const QString joined = options.join(',');
+    if (!joined.isEmpty())
+        qCInfo(faunPlaybackLog) << "mpv loadfile per-file options" << joined;
+    return joined;
+}
+
+QString VideoSurface::normalizedSubtitleTrackId(const QString &trackId) {
+    return (trackId.isEmpty() || trackId == QStringLiteral("0")) ? QStringLiteral("no") : trackId;
+}
+
+void VideoSurface::applyDesiredAudioTrack(const QString &reportedTrackId) {
+    if (!m_mpv || m_source.isEmpty() || m_desiredAudioId.isEmpty() || reportedTrackId == m_desiredAudioId)
+        return;
+
+    qCWarning(faunPlaybackLog) << "mpv reapplying desired audio track"
+             << "reportedAid" << reportedTrackId
+             << "desiredAid" << m_desiredAudioId
+             << "source" << sanitizedUrl(m_source);
+    const QByteArray utf8 = m_desiredAudioId.toUtf8();
+    mpv_set_property_string(m_mpv, "aid", utf8.constData());
+}
+
+void VideoSurface::applyDesiredSubtitleTrack(const QString &reportedTrackId) {
+    if (!m_mpv || m_source.isEmpty() || m_desiredSubtitleId.isEmpty() || reportedTrackId == m_desiredSubtitleId)
+        return;
+
+    qCWarning(faunPlaybackLog) << "mpv reapplying desired subtitle track"
+             << "reportedSid" << reportedTrackId
+             << "desiredSid" << m_desiredSubtitleId
+             << "source" << sanitizedUrl(m_source);
+    const QByteArray utf8 = m_desiredSubtitleId.toUtf8();
+    mpv_set_property_string(m_mpv, "sid", utf8.constData());
+}
+
 void VideoSurface::setLoading(bool loading) {
     if (m_loading == loading)
         return;
@@ -399,6 +512,10 @@ void VideoSurface::updateTrackList(const mpv_node *node) {
         else if (type == "sub")
             subtitleTracks.append(item);
     }
+
+    qCDebug(faunPlaybackLog) << "mpv track list updated"
+             << "audioTracks" << QString::fromUtf8(QJsonDocument(audioTracks).toJson(QJsonDocument::Compact))
+             << "subtitleTracks" << QString::fromUtf8(QJsonDocument(subtitleTracks).toJson(QJsonDocument::Compact));
 
     const QString audioJson = jsonCompact(audioTracks);
     if (m_audioTracksJson != audioJson) {
@@ -494,11 +611,19 @@ void VideoSurface::onMpvEvents() {
                 const char *rawValue = prop->data ? *static_cast<char **>(prop->data) : "";
                 const QString value = QString::fromUtf8(rawValue ? rawValue : "");
                 if (strcmp(prop->name, "aid") == 0 && m_currentAudioId != value) {
+                    qCDebug(faunPlaybackLog) << "mpv aid changed"
+                             << "from" << m_currentAudioId
+                             << "to" << value;
                     m_currentAudioId = value;
                     emit currentAudioIdChanged();
+                    applyDesiredAudioTrack(value);
                 } else if (strcmp(prop->name, "sid") == 0 && m_currentSubtitleId != value) {
+                    qCDebug(faunPlaybackLog) << "mpv sid changed"
+                             << "from" << m_currentSubtitleId
+                             << "to" << value;
                     m_currentSubtitleId = value;
                     emit currentSubtitleIdChanged();
+                    applyDesiredSubtitleTrack(value);
                 } else if (strcmp(prop->name, "sub-color") == 0 && m_subtitleColor != value) {
                     m_subtitleColor = value;
                     emit subtitleColorChanged();

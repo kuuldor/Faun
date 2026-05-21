@@ -24,6 +24,20 @@ Rectangle {
         root.goBack()
     }
 
+    function optionIndex(options, value, fallback) {
+        for (var i = 0; i < options.length; i++) {
+            if (options[i].value === value)
+                return i
+        }
+        return fallback
+    }
+
+    readonly property var logLevelOptions: [
+        { label: "Error", value: "error" },
+        { label: "Info", value: "info" },
+        { label: "Debug", value: "debug" }
+    ]
+
     Flickable {
         id: pageFlick
         anchors.fill: parent
@@ -90,6 +104,41 @@ Rectangle {
                         font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
                         Layout.preferredWidth: root.helpers ? root.helpers.dp(52) : 52
                         horizontalAlignment: Text.AlignRight
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Text { text: "Diagnostics"; color: "#eef2f7"; font.pixelSize: root.helpers ? root.helpers.sp(22) : 22; font.weight: Font.DemiBold }
+                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#1c2633" }
+                RowLayout {
+                    Layout.maximumWidth: root.helpers ? root.helpers.dp(620) : 620
+                    spacing: 12
+                    Text {
+                        text: "Log Level"
+                        color: "#9fb0c4"
+                        font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
+                        Layout.preferredWidth: root.helpers ? root.helpers.dp(80) : 80
+                    }
+                    ComboBox {
+                        id: logLevelCombo
+                        Layout.preferredWidth: root.helpers ? root.helpers.dp(180) : 180
+                        model: root.logLevelOptions
+                        textRole: "label"
+                        valueRole: "value"
+                        currentIndex: root.optionIndex(root.logLevelOptions, appState.logLevel, 0)
+                        onActivated: appState.logLevel = currentValue
+                        font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                    }
+                    Text {
+                        text: appState.logLevel === "debug" ? "Detailed playback traces enabled"
+                            : appState.logLevel === "info" ? "High-level playback logs enabled"
+                            : "Only playback warnings and errors enabled"
+                        color: "#8da0b5"
+                        font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                        Layout.fillWidth: true
                     }
                 }
             }

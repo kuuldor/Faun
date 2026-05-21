@@ -28,6 +28,7 @@ class AppContext : public QObject {
     Q_PROPERTY(QString serverUrl READ serverUrl NOTIFY serverUrlChanged)
     Q_PROPERTY(QString serverName READ serverName NOTIFY serverNameChanged)
     Q_PROPERTY(bool verifyServerCertificate READ verifyServerCertificate WRITE setVerifyServerCertificate NOTIFY verifyServerCertificateChanged)
+    Q_PROPERTY(QString logLevel READ logLevel WRITE setLogLevel NOTIFY logLevelChanged)
     Q_PROPERTY(QString serversJson READ serversJson WRITE setServersJson NOTIFY serversJsonChanged)
     Q_PROPERTY(QString sectionsJson READ sectionsJson WRITE setSectionsJson NOTIFY sectionsJsonChanged)
     Q_PROPERTY(QString sectionDetailJson READ sectionDetailJson WRITE setSectionDetailJson NOTIFY sectionDetailJsonChanged)
@@ -67,6 +68,7 @@ public:
     QString serverUrl() const { return m_serverUrl; }
     QString serverName() const { return m_serverName; }
     bool verifyServerCertificate() const { return m_verifyServerCertificate; }
+    QString logLevel() const { return m_logLevel; }
     QString serversJson() const { return m_serversJson; }
     QString sectionsJson() const { return m_sectionsJson; }
     QString sectionDetailJson() const { return m_sectionDetailJson; }
@@ -101,6 +103,7 @@ public:
     void setLoginCode(const QString &v);
     void setLoginStatus(const QString &v);
     void setVerifyServerCertificate(bool v);
+    void setLogLevel(const QString &v);
     void setServersJson(const QString &v);
     void setSectionsJson(const QString &v);
     void setSectionDetailJson(const QString &v);
@@ -168,6 +171,7 @@ signals:
     void serverUrlChanged();
     void serverNameChanged();
     void verifyServerCertificateChanged();
+    void logLevelChanged();
     void serversJsonChanged();
     void sectionsJsonChanged();
     void sectionDetailJsonChanged();
@@ -229,6 +233,7 @@ private:
     QString m_serverUrl;
     QString m_serverName;
     bool m_verifyServerCertificate = true;
+    QString m_logLevel{"info"};
     QString m_serversJson{"[]"};
     QString m_sectionsJson{"[]"};
     QString m_sectionDetailJson{"{}"};
