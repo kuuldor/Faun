@@ -32,6 +32,15 @@ Rectangle {
     property string pendingInitialSubtitlePlexId: ""
     property string pendingInitialSourceUrl: ""
     property bool resumeDialogOpen: false
+    property bool hideFullscreenCursor: fullscreen
+        && visible
+        && !minimized
+        && video.playing
+        && controlsContainer.opacity === 0.0
+        && !queueDrawerOpen
+        && !settingsDrawerOpen
+        && !chapterDrawerOpen
+        && !resumeDialogOpen
     readonly property int bottomBarHeight: 104
     readonly property int minimizedPreviewMargin: 14
     readonly property int minimizedPreviewHeight: bottomBarHeight - minimizedPreviewMargin * 2
@@ -589,6 +598,7 @@ Rectangle {
         anchors.fill: parent
         enabled: !playerRoot.minimized
         hoverEnabled: true
+        cursorShape: playerRoot.hideFullscreenCursor ? Qt.BlankCursor : Qt.ArrowCursor
         onPositionChanged: resetAutoHide()
         onClicked: function(mouse) {
             if (queueDrawerOpen) {
