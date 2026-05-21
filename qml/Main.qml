@@ -809,6 +809,7 @@ ApplicationWindow {
         }
         onClosed: {
             appState.clearPlayQueue()
+            appState.refreshHubs()
         }
     }
 

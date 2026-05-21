@@ -31,6 +31,7 @@ Rectangle {
     property string pendingInitialAudioPlexId: ""
     property string pendingInitialSubtitlePlexId: ""
     property string pendingInitialSourceUrl: ""
+    property bool resumeDialogOpen: false
     readonly property int bottomBarHeight: 104
     readonly property int minimizedPreviewMargin: 14
     readonly property int minimizedPreviewHeight: bottomBarHeight - minimizedPreviewMargin * 2
@@ -337,6 +338,7 @@ Rectangle {
         settingsDrawerOpen = false
         chapterDrawerOpen = false
         resetPlaybackModes()
+        appState.reportTimeline("stopped", video.position || 0, video.duration || 0)
         video.mpvStop()
         closed()
     }
@@ -467,12 +469,12 @@ Rectangle {
 
     Timer {
         id: timelineTimer
-        interval: 10000
+        interval: 3000
         repeat: true
         running: video.playing
         onTriggered: appState.reportTimeline("playing", video.position || 0, video.duration || 0)
         onRunningChanged: {
-            if (!running && playerRoot.visible) appState.reportTimeline("stopped", video.position || 0, video.duration || 0)
+            if (!running && playerRoot.visible) appState.reportTimeline("paused", video.position || 0, video.duration || 0)
         }
     }
 
@@ -484,20 +486,35 @@ Rectangle {
         height: playerRoot.minimized ? playerRoot.minimizedPreviewHeight : playerRoot.height
         z: playerRoot.minimized ? 3 : 0
         onPositionChanged: if (!seekSlider.pressed) playerRoot.seekValue = position || 0
+        onLoadingChanged: {
+            if (loading) {
+                appState.reportTimeline("buffering", position || 0, duration || 0)
+            } else {
+                if (playing) appState.reportTimeline("playing", position || 0, duration || 0)
+                if (appState && appState.resumeOffsetMs > 0) {
+                    video.mpvSeek(appState.resumeOffsetMs)
+                    appState.clearResumeOffset()
+                }
+            }
+        }
         onAudioTracksJsonChanged: applyPendingInitialTrackSelection()
         onSubtitleTracksJsonChanged: applyPendingInitialTrackSelection()
         onPlaybackEnded: {
             if (repeatMode === 2) {
                 video.mpvReplay()
             } else if (shuffleMode && hasShuffleNext()) {
+                appState.reportTimeline("stopped", video.position || 0, video.duration || 0, true)
                 shuffleNext()
             } else if (!shuffleMode && appState.hasNextQueueItem) {
+                appState.reportTimeline("stopped", video.position || 0, video.duration || 0, true)
                 appState.playQueueNext()
             } else if (repeatMode === 1 && queueItems.length > 0) {
+                appState.reportTimeline("stopped", video.position || 0, video.duration || 0, true)
                 if (shuffleMode)
                     toggleShuffle()
                 appState.playQueueAt(0)
             } else {
+                appState.scrobble()
                 close()
             }
         }
@@ -546,6 +563,14 @@ Rectangle {
             video.source = appState.playbackStreamUrl
             queueInitialTrackSelection()
             show()
+        }
+
+        function onPlaybackResumePendingChanged() {
+            if (appState.playbackResumePending) {
+                minimized = false
+                show()
+                playerRoot.resumeDialogOpen = true
+            }
         }
     }
 
@@ -1718,5 +1743,136 @@ Rectangle {
             close()
         }
         resetAutoHide()
+    }
+
+    Rectangle {
+        id: resumeOverlay
+        anchors.centerIn: parent
+        width: 400
+        height: 210
+        radius: 10
+        color: "#e01c2633"
+        border.color: "#3a4859"
+        border.width: 1
+        visible: playerRoot.resumeDialogOpen
+        z: 5
+
+        ColumnLayout {
+            id: resumeColumn
+            anchors.fill: parent
+            spacing: 0
+
+            Text {
+                Layout.topMargin: 20
+                Layout.leftMargin: 24
+                Layout.rightMargin: 24
+                text: "Resume Playback"
+                color: "#f0f2f5"
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+
+            Item { Layout.preferredHeight: 16 }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 56
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                radius: 8
+                color: resumeOpt1Hover.hovered ? "#253243" : "transparent"
+                HoverHandler { id: resumeOpt1Hover; cursorShape: Qt.PointingHandCursor }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        playerRoot.resumeDialogOpen = false
+                        appState.commitResumePlayback(false)
+                        resetAutoHide()
+                    }
+                }
+                RowLayout {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 14
+                    Text {
+                        text: "↺"
+                        color: "#e5a00d"
+                        font.pixelSize: 18
+                    }
+                    ColumnLayout {
+                        spacing: 2
+                        Text {
+                            text: "Resume from " + resumeTimeText
+                            color: "#e5f0ff"
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                        }
+                        Text {
+                            text: resumeRemainingText
+                            color: "#7f90a6"
+                            font.pixelSize: 12
+                            visible: resumeRemainingText.length > 0
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 48
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                Layout.bottomMargin: 8
+                radius: 8
+                color: resumeOpt2Hover.hovered ? "#253243" : "transparent"
+                HoverHandler { id: resumeOpt2Hover; cursorShape: Qt.PointingHandCursor }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        playerRoot.resumeDialogOpen = false
+                        appState.commitResumePlayback(true)
+                        resetAutoHide()
+                    }
+                }
+                RowLayout {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 14
+                    Text {
+                        text: "▶"
+                        color: "#6b7f96"
+                        font.pixelSize: 16
+                    }
+                    Text {
+                        text: "Start from the beginning"
+                        color: "#bcc6d4"
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                    }
+                }
+            }
+        }
+    }
+
+    property string resumeTimeText: {
+        if (!appState || appState.resumeOffsetMs <= 0) return ""
+        const totalSec = Math.floor(appState.resumeOffsetMs / 1000)
+        const h = Math.floor(totalSec / 3600)
+        const m = Math.floor((totalSec % 3600) / 60)
+        const s = totalSec % 60
+        const pad = function(n) { return n < 10 ? "0" + n : n }
+        return h > 0 ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s)
+    }
+    property string resumeRemainingText: {
+        if (!appState || appState.resumeOffsetMs <= 0 || video.duration <= 0) return ""
+        const remainingMs = video.duration - appState.resumeOffsetMs
+        if (remainingMs <= 0) return ""
+        const remSec = Math.floor(remainingMs / 1000)
+        const remH = Math.floor(remSec / 3600)
+        const remM = Math.floor((remSec % 3600) / 60)
+        if (remH > 0) return remH + "hr " + remM + "min left"
+        return remM + "min left"
     }
 }

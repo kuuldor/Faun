@@ -996,6 +996,14 @@ void AppContext::setSearchResultsJson(const QString &v) {
     if (m_searchResultsJson != v) { m_searchResultsJson = v; emit searchResultsJsonChanged(); }
 }
 
+void AppContext::setResumeOffsetMs(qint64 v) {
+    if (m_resumeOffsetMs != v) { m_resumeOffsetMs = v; emit resumeOffsetMsChanged(); }
+}
+
+void AppContext::setPlaybackResumePending(bool v) {
+    if (m_playbackResumePending != v) { m_playbackResumePending = v; emit playbackResumePendingChanged(); }
+}
+
 void AppContext::setPlayQueueJson(const QString &v) {
     if (m_playQueueJson != v) { m_playQueueJson = v; emit playQueueJsonChanged(); }
 }
@@ -1158,9 +1166,12 @@ void AppContext::reloadCurrentPlaybackStream() {
     setPlaybackStreamUrl(streamUrl);
 }
 
-void AppContext::preparePlayback(const QString &ratingKey) {
+void AppContext::preparePlayback(const QString &ratingKey, bool resumeFromOffset) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
     setPlaybackStreamUrl("");
+    m_suppressResume = !resumeFromOffset;
+    if (!resumeFromOffset)
+        setResumeOffsetMs(0);
     const quint64 requestSerial = ++m_playbackRequestSerial;
 
     m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey, requestSerial](bool ok, const QString &, const QJsonArray &metadata) {
@@ -1173,16 +1184,22 @@ void AppContext::preparePlayback(const QString &ratingKey) {
         const QString subtype = itemSubtype(item);
 
         if (subtype == "artist") {
+            m_suppressResume = true;
+            setResumeOffsetMs(0);
             prepareArtistPlayback(ratingKey);
             return;
         }
 
         if (item["item_kind"].toString().toLower() == QStringLiteral("playlist") || subtype == "playlist") {
+            m_suppressResume = true;
+            setResumeOffsetMs(0);
             preparePlaylistPlayback(ratingKey);
             return;
         }
 
         if (isCollectionQueueItem(item)) {
+            m_suppressResume = true;
+            setResumeOffsetMs(0);
             prepareCollectionPlaybackFromItem(ratingKey);
             return;
         }
@@ -1233,6 +1250,8 @@ void AppContext::prepareArtistPlayback(const QString &artistKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || artistKey.isEmpty())
         return;
 
+    m_suppressResume = true;
+    setResumeOffsetMs(0);
     setPlaybackStreamUrl("");
     const quint64 requestSerial = ++m_playbackRequestSerial;
 
@@ -1286,6 +1305,8 @@ void AppContext::preparePlaylistPlayback(const QString &playlistKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || playlistKey.isEmpty())
         return;
 
+    m_suppressResume = true;
+    setResumeOffsetMs(0);
     setPlaybackStreamUrl("");
     const quint64 requestSerial = ++m_playbackRequestSerial;
 
@@ -1313,6 +1334,8 @@ void AppContext::prepareFolderPlayback(const QString &contentKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || contentKey.isEmpty())
         return;
 
+    m_suppressResume = true;
+    setResumeOffsetMs(0);
     setPlaybackStreamUrl("");
     const quint64 requestSerial = ++m_playbackRequestSerial;
 
@@ -1339,6 +1362,9 @@ void AppContext::prepareFolderPlayback(const QString &contentKey) {
 void AppContext::prepareCollectionPlaybackFromItem(const QString &ratingKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || ratingKey.isEmpty())
         return;
+
+    m_suppressResume = true;
+    setResumeOffsetMs(0);
 
     setPlaybackStreamUrl("");
     const quint64 requestSerial = ++m_playbackRequestSerial;
@@ -1396,6 +1422,8 @@ void AppContext::prepareCollectionPlaybackFromItem(const QString &ratingKey) {
 }
 
 void AppContext::preparePlaybackFromItems(const QString &ratingKey, const QVariant &items) {
+    m_suppressResume = true;
+    setResumeOffsetMs(0);
     QJsonArray candidates;
     if (items.typeId() == QMetaType::QString) {
         candidates = QJsonDocument::fromJson(items.toString().toUtf8()).array();
@@ -1461,6 +1489,14 @@ void AppContext::loadQueueItem(int index) {
 
         QJsonObject item = metadata.first().toObject();
         m_currentPlaybackItem = item;
+        setResumeOffsetMs(0);
+        if (!m_suppressResume) {
+            const int viewOffset = item["viewOffset"].toInt();
+            if (viewOffset > 0)
+                setResumeOffsetMs(viewOffset);
+        }
+        m_suppressResume = false;
+        m_playbackSessionId = generateTranscodeSessionId();
         m_playbackQuality = QStringLiteral("original");
         emit playbackQualityChanged();
         setPlaybackAudioStreamId(selectedStreamId(item, 2));
@@ -1537,7 +1573,12 @@ void AppContext::loadQueueItem(int index) {
                 QString url = base + "/photo/:/transcode?url=" + QUrl::toPercentEncoding(thumb)
                             + "&width=1920&height=1080"
                             + "&X-Plex-Token=" + QUrl::toPercentEncoding(m_authToken);
-                setPlaybackStreamUrl(url);
+                if (m_resumeOffsetMs > 0) {
+                    m_pendingResumeStreamUrl = url;
+                    setPlaybackResumePending(true);
+                } else {
+                    setPlaybackStreamUrl(url);
+                }
             }
             return;
         }
@@ -1548,8 +1589,14 @@ void AppContext::loadQueueItem(int index) {
 
         const QString partKey = parts.first().toObject()["key"].toString();
         const QString streamUrl = streamUrlForPartKey(partKey);
-        if (!streamUrl.isEmpty())
-            setPlaybackStreamUrl(streamUrl);
+        if (!streamUrl.isEmpty()) {
+            if (m_resumeOffsetMs > 0) {
+                m_pendingResumeStreamUrl = streamUrl;
+                setPlaybackResumePending(true);
+            } else {
+                setPlaybackStreamUrl(streamUrl);
+            }
+        }
     });
 }
 
@@ -1681,14 +1728,18 @@ void AppContext::clearPlayQueue() {
     setPlaybackAudioStreamId({});
     setPlaybackSubtitleStreamId(QStringLiteral("0"));
     m_transcodeSessionId.clear();
+    m_playbackSessionId.clear();
+    m_pendingResumeStreamUrl.clear();
+    setPlaybackResumePending(false);
+    setResumeOffsetMs(0);
     if (m_playbackItemChaptersJson != "[]") {
         m_playbackItemChaptersJson = "[]";
         emit playbackItemChaptersJsonChanged();
     }
 }
 
-void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs) {
-    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs, bool continuing) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || m_currentPlaybackItem.isEmpty()) return;
 
     QString base = m_serverUrl;
     while (base.endsWith('/')) base.chop(1);
@@ -1700,8 +1751,8 @@ void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 dura
     query.addQueryItem("duration", QString::number(durationMs));
     query.addQueryItem("ratingKey", itemRatingKey(m_currentPlaybackItem));
     query.addQueryItem("key", m_currentPlaybackItem["key"].toString());
-    query.addQueryItem("mediaIndex", "0");
-    query.addQueryItem("partIndex", "0");
+    if (continuing && state == QLatin1String("stopped"))
+        query.addQueryItem("continuing", "1");
     if (!m_playbackAudioStreamId.isEmpty())
         query.addQueryItem("audioStreamID", m_playbackAudioStreamId);
     if (!m_playbackSubtitleStreamId.isEmpty())
@@ -1719,9 +1770,84 @@ void AppContext::reportTimeline(const QString &state, qint64 timeMs, qint64 dura
 
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    req.setRawHeader("Accept", "application/json");
+    req.setRawHeader("X-Plex-Client-Identifier", PlexClient::CLIENT_ID);
+    req.setRawHeader("X-Plex-Product", PlexClient::PRODUCT);
+    req.setRawHeader("X-Plex-Version", PlexClient::VERSION);
+    req.setRawHeader("X-Plex-Platform", PlexClient::PLATFORM);
+    req.setRawHeader("X-Plex-Device", PlexClient::DEVICE);
+    req.setRawHeader("X-Plex-Token", m_authToken.toUtf8());
+    if (!m_playbackSessionId.isEmpty())
+        req.setRawHeader("X-Plex-Session-Identifier", m_playbackSessionId.toUtf8());
 
     auto *reply = m_nam->post(req, QByteArray());
     connect(reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
+}
+
+void AppContext::scrobble() {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || m_currentPlaybackItem.isEmpty()) return;
+
+    QString base = m_serverUrl;
+    while (base.endsWith('/')) base.chop(1);
+
+    QUrl url(base + "/:/scrobble");
+    QUrlQuery query;
+    query.addQueryItem("identifier", "com.plexapp.plugins.library");
+    query.addQueryItem("key", itemRatingKey(m_currentPlaybackItem));
+    url.setQuery(query);
+
+    qDebug() << "Scrobbling item:" << itemRatingKey(m_currentPlaybackItem);
+
+    QNetworkRequest req(url);
+    req.setRawHeader("Accept", "application/json");
+    req.setRawHeader("X-Plex-Client-Identifier", PlexClient::CLIENT_ID);
+    req.setRawHeader("X-Plex-Token", m_authToken.toUtf8());
+    req.setRawHeader("X-Plex-Product", PlexClient::PRODUCT);
+    req.setRawHeader("X-Plex-Platform", PlexClient::PLATFORM);
+
+    auto *reply = m_nam->put(req, QByteArray());
+    connect(reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
+}
+
+void AppContext::unscrobble() {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || m_currentPlaybackItem.isEmpty()) return;
+
+    QString base = m_serverUrl;
+    while (base.endsWith('/')) base.chop(1);
+
+    QUrl url(base + "/:/unscrobble");
+    QUrlQuery query;
+    query.addQueryItem("identifier", "com.plexapp.plugins.library");
+    query.addQueryItem("key", itemRatingKey(m_currentPlaybackItem));
+    url.setQuery(query);
+
+    qDebug() << "Unscrobbling item:" << itemRatingKey(m_currentPlaybackItem);
+
+    QNetworkRequest req(url);
+    req.setRawHeader("Accept", "application/json");
+    req.setRawHeader("X-Plex-Client-Identifier", PlexClient::CLIENT_ID);
+    req.setRawHeader("X-Plex-Token", m_authToken.toUtf8());
+    req.setRawHeader("X-Plex-Product", PlexClient::PRODUCT);
+    req.setRawHeader("X-Plex-Platform", PlexClient::PLATFORM);
+
+    auto *reply = m_nam->put(req, QByteArray());
+    connect(reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
+}
+
+void AppContext::clearResumeOffset() {
+    setResumeOffsetMs(0);
+}
+
+void AppContext::commitResumePlayback(bool fromBeginning) {
+    if (!m_playbackResumePending)
+        return;
+
+    if (fromBeginning)
+        setResumeOffsetMs(0);
+
+    setPlaybackStreamUrl(m_pendingResumeStreamUrl);
+    m_pendingResumeStreamUrl.clear();
+    setPlaybackResumePending(false);
 }
 
 void AppContext::performSearch(const QString &query) {

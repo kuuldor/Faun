@@ -9,6 +9,7 @@ Flickable {
 
     property var appState
     property var helpers
+    property bool heroHasViewOffset: heroItem ? (heroItem.viewOffset || 0) > 0 : false
     property var hubData: []
     property var heroItem: null
     property var displayHubs: mergedHomeHubs()
@@ -221,9 +222,12 @@ Flickable {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: if (root.heroItem) appState.preparePlayback(root.heroItem.rating_key)
+                            onClicked: {
+                                if (root.heroItem)
+                                    appState.preparePlayback(root.heroItem.rating_key)
+                            }
                         }
-                        Text { anchors.centerIn: parent; color: "#1d1406"; font.pixelSize: root.helpers ? root.helpers.sp(14) : 14; font.weight: Font.DemiBold; text: "Play" }
+                        Text { anchors.centerIn: parent; color: "#1d1406"; font.pixelSize: root.helpers ? root.helpers.sp(14) : 14; font.weight: Font.DemiBold; text: root.heroHasViewOffset ? "Resume" : "Play" }
                     }
                     Rectangle {
                         width: root.helpers ? root.helpers.dp(120) : 120

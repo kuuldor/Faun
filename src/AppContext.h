@@ -52,6 +52,8 @@ class AppContext : public QObject {
     Q_PROPERTY(bool hasPreviousQueueItem READ hasPreviousQueueItem NOTIFY playQueueIndexChanged)
     Q_PROPERTY(bool hasNextQueueItem READ hasNextQueueItem NOTIFY playQueueIndexChanged)
     Q_PROPERTY(QString searchResultsJson READ searchResultsJson WRITE setSearchResultsJson NOTIFY searchResultsJsonChanged)
+    Q_PROPERTY(qint64 resumeOffsetMs READ resumeOffsetMs NOTIFY resumeOffsetMsChanged)
+    Q_PROPERTY(bool playbackResumePending READ playbackResumePending NOTIFY playbackResumePendingChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -89,6 +91,8 @@ public:
     bool hasPreviousQueueItem() const { return m_playQueueIndex > 0; }
     bool hasNextQueueItem() const { return m_playQueueIndex >= 0 && m_playQueueIndex + 1 < m_playQueue.size(); }
     QString searchResultsJson() const { return m_searchResultsJson; }
+    qint64 resumeOffsetMs() const { return m_resumeOffsetMs; }
+    bool playbackResumePending() const { return m_playbackResumePending; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -112,6 +116,8 @@ public:
     void setPlaybackStreamUrl(const QString &v);
     void setPlaybackItemJson(const QString &v);
     void setSearchResultsJson(const QString &v);
+    void setResumeOffsetMs(qint64 v);
+    void setPlaybackResumePending(bool v);
 
     Q_INVOKABLE void startDeviceLogin();
     Q_INVOKABLE void trySavedAuth();
@@ -132,7 +138,9 @@ public:
     Q_INVOKABLE void connectServerUrl(const QString &serverUrl);
     Q_INVOKABLE void connectDiscoveredServer(const QString &serverUrl, const QString &serverName);
     Q_INVOKABLE void selectHub(int hubIndex);
-    Q_INVOKABLE void preparePlayback(const QString &ratingKey);
+    Q_INVOKABLE void preparePlayback(const QString &ratingKey, bool resumeFromOffset = true);
+    Q_INVOKABLE void clearResumeOffset();
+    Q_INVOKABLE void commitResumePlayback(bool fromBeginning);
     Q_INVOKABLE void prepareCollectionPlayback(const QString &ratingKey);
     Q_INVOKABLE void prepareArtistPlayback(const QString &artistKey);
     Q_INVOKABLE void preparePlaylistPlayback(const QString &playlistKey);
@@ -145,7 +153,9 @@ public:
     Q_INVOKABLE void setPlaybackQuality(const QString &quality);
     Q_INVOKABLE void selectPlaybackAudioStream(const QString &plexStreamId, const QString &mpvTrackId = {}, qint64 timeMs = 0, qint64 durationMs = 0);
     Q_INVOKABLE void selectPlaybackSubtitleStream(const QString &plexStreamId, const QString &mpvTrackId = {}, qint64 timeMs = 0, qint64 durationMs = 0);
-    Q_INVOKABLE void reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs);
+    Q_INVOKABLE void reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs, bool continuing = false);
+    Q_INVOKABLE void scrobble();
+    Q_INVOKABLE void unscrobble();
     Q_INVOKABLE void performSearch(const QString &query);
 
 signals:
@@ -180,6 +190,8 @@ signals:
     void playQueueJsonChanged();
     void playQueueIndexChanged();
     void searchResultsJsonChanged();
+    void resumeOffsetMsChanged();
+    void playbackResumePendingChanged();
 
 private:
     void setServerUrl(const QString &v);
@@ -235,6 +247,11 @@ private:
     QString m_playbackAudioStreamId;
     QString m_playbackSubtitleStreamId{"0"};
     QString m_transcodeSessionId;
+    QString m_playbackSessionId;
+    qint64 m_resumeOffsetMs = 0;
+    bool m_playbackResumePending = false;
+    QString m_pendingResumeStreamUrl;
+    bool m_suppressResume = false;
     QJsonObject m_currentPlaybackItem;
     QString m_playbackItemJson{"{}"};
     QString m_playbackItemChaptersJson{"[]"};

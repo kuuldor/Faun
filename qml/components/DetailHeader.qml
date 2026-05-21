@@ -132,8 +132,11 @@ RowLayout {
         }
 
         Row {
+            id: playRow
             spacing: 8
             visible: root.detail != null && root.showPlayableControls
+            property bool hasViewOffset: root.detail ? (root.detail.viewOffset || 0) > 0 : false
+
             Rectangle {
                 width: root.helpers ? root.helpers.dp(100) : 100
                 height: root.helpers ? root.helpers.dp(36) : 36
@@ -143,14 +146,17 @@ RowLayout {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.playClicked(root.detail ? root.detail.rating_key : "")
+                    onClicked: {
+                        if (root.detail && root.detail.rating_key)
+                            root.playClicked(root.detail.rating_key)
+                    }
                 }
                 Text {
                     anchors.centerIn: parent
                     color: "#1d1406"
                     font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
                     font.weight: Font.DemiBold
-                    text: "▶  Play"
+                    text: playRow.hasViewOffset ? "Resume" : "▶  Play"
                 }
             }
             Rectangle {
