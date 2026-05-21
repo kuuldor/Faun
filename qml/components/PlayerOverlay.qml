@@ -1242,21 +1242,7 @@ Rectangle {
                     valueRole: "value"
                     enabled: audioCombo.count > 1
                     currentIndex: optionIndex(audioTrackOptions, appState ? appState.playbackAudioStreamId : video.currentAudioId, 0)
-                    onActivated: {
-                        var mpvValue = optionMpvValue(audioTrackOptions, currentIndex)
-                        debugLog("QML audio selection activated", "plexStreamID", currentValue, "mpvTrackID", mpvValue, "quality", appState ? appState.playbackQuality : "")
-                        pendingInitialAudioPlexId = ""
-                        if (pendingInitialSubtitlePlexId === "")
-                            pendingInitialSourceUrl = ""
-                        if (appState && currentValue !== "") {
-                            if (appState.playbackQuality.indexOf("transcode:") === 0)
-                                pendingSeekAfterSourceMs = video.position || 0
-                            appState.selectPlaybackAudioStream(currentValue, mpvValue, video.position || 0, video.duration || 0)
-                        }
-                        if ((!appState || appState.playbackQuality === "original") && mpvValue !== "")
-                            video.mpvSelectAudioTrack(mpvValue)
-                        resetAutoHide()
-                    }
+                    onActivated: setAudioOption(currentIndex)
                 }
 
                 Text {
@@ -1274,21 +1260,7 @@ Rectangle {
                     valueRole: "value"
                     enabled: subtitleCombo.count > 1
                     currentIndex: optionIndex(subtitleTrackOptions, appState ? appState.playbackSubtitleStreamId : video.currentSubtitleId, 0)
-                    onActivated: {
-                        var mpvValue = optionMpvValue(subtitleTrackOptions, currentIndex)
-                        debugLog("QML subtitle selection activated", "plexStreamID", currentValue, "mpvTrackID", mpvValue, "quality", appState ? appState.playbackQuality : "")
-                        pendingInitialSubtitlePlexId = ""
-                        if (pendingInitialAudioPlexId === "")
-                            pendingInitialSourceUrl = ""
-                        if (appState) {
-                            if (appState.playbackQuality.indexOf("transcode:") === 0)
-                                pendingSeekAfterSourceMs = video.position || 0
-                            appState.selectPlaybackSubtitleStream(currentValue, mpvValue, video.position || 0, video.duration || 0)
-                        }
-                        if (!appState || appState.playbackQuality === "original")
-                            video.mpvSelectSubtitleTrack(mpvValue)
-                        resetAutoHide()
-                    }
+                    onActivated: setSubtitleOption(currentIndex)
                 }
 
                 Text {
@@ -1780,19 +1752,146 @@ Rectangle {
         return fallback
     }
 
+    function setAudioOption(index) {
+        if (index < 0 || index >= audioTrackOptions.length)
+            return
+        var option = audioTrackOptions[index]
+        var mpvValue = optionMpvValue(audioTrackOptions, index)
+        debugLog("QML audio selection activated", "plexStreamID", option.value, "mpvTrackID", mpvValue, "quality", appState ? appState.playbackQuality : "")
+        pendingInitialAudioPlexId = ""
+        if (pendingInitialSubtitlePlexId === "")
+            pendingInitialSourceUrl = ""
+        if (appState && option.value !== "") {
+            if (appState.playbackQuality.indexOf("transcode:") === 0)
+                pendingSeekAfterSourceMs = video.position || 0
+            appState.selectPlaybackAudioStream(option.value, mpvValue, video.position || 0, video.duration || 0)
+        }
+        if ((!appState || appState.playbackQuality === "original") && mpvValue !== "")
+            video.mpvSelectAudioTrack(mpvValue)
+        resetAutoHide()
+    }
+
+    function setSubtitleOption(index) {
+        if (index < 0 || index >= subtitleTrackOptions.length)
+            return
+        var option = subtitleTrackOptions[index]
+        var mpvValue = optionMpvValue(subtitleTrackOptions, index)
+        debugLog("QML subtitle selection activated", "plexStreamID", option.value, "mpvTrackID", mpvValue, "quality", appState ? appState.playbackQuality : "")
+        pendingInitialSubtitlePlexId = ""
+        if (pendingInitialAudioPlexId === "")
+            pendingInitialSourceUrl = ""
+        if (appState) {
+            if (appState.playbackQuality.indexOf("transcode:") === 0)
+                pendingSeekAfterSourceMs = video.position || 0
+            appState.selectPlaybackSubtitleStream(option.value, mpvValue, video.position || 0, video.duration || 0)
+        }
+        if (!appState || appState.playbackQuality === "original")
+            video.mpvSelectSubtitleTrack(mpvValue)
+        resetAutoHide()
+    }
+
+    function cycleOption(options, currentValue, direction) {
+        if (!options || options.length < 2)
+            return -1
+        var current = optionIndex(options, currentValue, 0)
+        return (current + direction + options.length) % options.length
+    }
+
+    function cycleAudioTrack(direction) {
+        var index = cycleOption(audioTrackOptions, appState ? appState.playbackAudioStreamId : video.currentAudioId, direction)
+        if (index >= 0)
+            setAudioOption(index)
+    }
+
+    function cycleSubtitleTrack(direction) {
+        var index = cycleOption(subtitleTrackOptions, appState ? appState.playbackSubtitleStreamId : video.currentSubtitleId, direction)
+        if (index >= 0)
+            setSubtitleOption(index)
+    }
+
+    function adjustPlaybackSpeed(direction) {
+        var index = cycleOption(speedOptions, video.speed, direction)
+        if (index >= 0) {
+            video.mpvSetSpeed(speedOptions[index].value)
+            resetAutoHide()
+        }
+    }
+
+    function changeVolume(delta) {
+        video.mpvSetVolume(Math.max(0, Math.min(100, (video.volume || 0) + delta)))
+        resetAutoHide()
+    }
+
+    function toggleMute() {
+        video.mpvSetVolume(video.volume > 0 ? 0 : 100)
+        resetAutoHide()
+    }
+
+    function togglePlayback() {
+        if (video.playing) video.mpvPause(); else video.mpvPlay()
+        resetAutoHide()
+    }
+
+    Shortcut {
+        enabled: playerRoot.visible && !playerRoot.minimized
+        sequence: "Space"
+        context: Qt.ApplicationShortcut
+        onActivated: playerRoot.togglePlayback()
+    }
+
     Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_MediaPlay) {
+        if (event.key === Qt.Key_MediaPlay) {
             event.accepted = true
-            if (video.playing) video.mpvPause(); else video.mpvPlay()
+            togglePlayback()
+        } else if (event.key === Qt.Key_K) {
+            event.accepted = true
+            togglePlayback()
         } else if (event.key === Qt.Key_Left) {
             event.accepted = true
             video.mpvSkipBack(10000)
         } else if (event.key === Qt.Key_Right) {
             event.accepted = true
             video.mpvSkipForward(30000)
+        } else if (event.key === Qt.Key_Up) {
+            event.accepted = true
+            changeVolume(5)
+        } else if (event.key === Qt.Key_Down) {
+            event.accepted = true
+            changeVolume(-5)
+        } else if (event.key === Qt.Key_M) {
+            event.accepted = true
+            toggleMute()
+        } else if (event.key === Qt.Key_F) {
+            event.accepted = true
+            toggleFullscreen()
+            resetAutoHide()
+        } else if (event.key === Qt.Key_A) {
+            event.accepted = true
+            cycleAudioTrack(1)
+        } else if (event.key === Qt.Key_S) {
+            event.accepted = true
+            cycleSubtitleTrack(1)
+        } else if (event.key === Qt.Key_C) {
+            event.accepted = true
+            video.mpvChapterNext()
+            resetAutoHide()
+        } else if (event.key === Qt.Key_BracketLeft) {
+            event.accepted = true
+            adjustPlaybackSpeed(-1)
+        } else if (event.key === Qt.Key_BracketRight) {
+            event.accepted = true
+            adjustPlaybackSpeed(1)
         } else if (event.key === Qt.Key_Escape) {
             event.accepted = true
-            close()
+            if (settingsDrawerOpen || queueDrawerOpen || chapterDrawerOpen) {
+                settingsDrawerOpen = false
+                queueDrawerOpen = false
+                chapterDrawerOpen = false
+            } else if (fullscreen) {
+                toggleFullscreen()
+            } else {
+                close()
+            }
         }
         resetAutoHide()
     }
