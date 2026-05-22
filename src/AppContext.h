@@ -288,6 +288,7 @@ private:
     QVector<HubInfo> m_hubs;
     QMap<QString, QJsonArray> m_sectionCache;
     QMap<QString, QJsonArray> m_sectionFilterOptionsCache;
+    QString m_currentSectionKey;
     QString m_currentSectionContentCacheKey;
     QMap<QString, QJsonArray> m_childrenCache;
     QString m_searchResultsJson{"[]"};

@@ -9,20 +9,34 @@ Item {
     property var helpers
     property string ratingKey: ""
     property var sourceItem: ({})
-    property var detail: {
-        try { return JSON.parse(appState.itemDetailJson) } catch (e) { return null }
-    }
+    property var detail: null
 
     signal routeResolved(string itemKind, string itemSubtype, var key)
 
     Component.onCompleted: {
+        refreshDetail()
         if (ratingKey)
             appState.showItemDetail(ratingKey)
     }
 
+    onAppStateChanged: refreshDetail()
+
     onRatingKeyChanged: {
         if (ratingKey)
             appState.showItemDetail(ratingKey)
+    }
+
+    function refreshDetail() {
+        try {
+            detail = appState ? JSON.parse(appState.itemDetailJson) : null
+        } catch (e) {
+            detail = null
+        }
+    }
+
+    Connections {
+        target: root.appState
+        function onItemDetailJsonChanged() { root.refreshDetail() }
     }
 
     onDetailChanged: {

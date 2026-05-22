@@ -266,7 +266,7 @@ Item {
 
         Column {
             anchors.fill: parent
-            spacing: root.helpers ? root.helpers.dp(1) : 1
+            spacing: root.helpers ? root.helpers.dp(4) : 4
 
             Text {
                 width: parent.width

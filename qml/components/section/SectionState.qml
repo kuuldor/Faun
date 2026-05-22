@@ -6,7 +6,9 @@ QtObject {
     property var appState
     property var helpers
     property string sectionKey: ""
+    property int initialActiveTabIndex: 0
     property string activeTab: "recommended"
+    property int activeTabIndex: tabIndex(activeTab)
     property string selectedShortcutKey: "all"
     property string selectedTypeKey: ""
     property string selectedSortKey: ""
@@ -19,22 +21,51 @@ QtObject {
     property bool typeSelectedExplicitly: false
     property var folderHistory: []
     property var typeCapabilityCache: ({})
+    property string loadedSectionKey: ""
     property string sectionTitle: sectionDetail.title1 || sectionDetail.title || sectionDetail.librarySectionTitle || "Library"
 
     signal navigateTo(string view, var key)
     signal indexScrollRequested(var label)
 
     property var sectionDetail: {
-        try { return JSON.parse(appState.sectionDetailJson) } catch (e) { return {} }
+        if (!appState)
+            return {}
+        try {
+            var payload = JSON.parse(appState.sectionDetailJson)
+            return payload.sectionKey === sectionKey ? (payload.item || {}) : {}
+        } catch (e) {
+            return {}
+        }
     }
     property var contents: {
-        try { return JSON.parse(appState.sectionContentsJson) } catch (e) { return [] }
+        if (!appState)
+            return []
+        try {
+            var payload = JSON.parse(appState.sectionContentsJson)
+            return payload.sectionKey === sectionKey ? (payload.items || []) : []
+        } catch (e) {
+            return []
+        }
     }
     property var sectionHubs: {
-        try { return JSON.parse(appState.sectionHubsJson) } catch (e) { return [] }
+        if (!appState)
+            return []
+        try {
+            var payload = JSON.parse(appState.sectionHubsJson)
+            return payload.sectionKey === sectionKey ? (payload.items || []) : []
+        } catch (e) {
+            return []
+        }
     }
     property var categories: {
-        try { return JSON.parse(appState.sectionCategoriesJson) } catch (e) { return [] }
+        if (!appState)
+            return []
+        try {
+            var payload = JSON.parse(appState.sectionCategoriesJson)
+            return payload.sectionKey === sectionKey ? (payload.items || []) : []
+        } catch (e) {
+            return []
+        }
     }
     property var filterOptions: {
         try { return JSON.parse(appState.sectionFilterOptionsJson) } catch (e) { return [] }
@@ -53,37 +84,46 @@ QtObject {
     property var shortcuts: primaryShortcuts()
     property var typeChoices: typePivots()
     property var activeType: currentType()
-    property var sortChoices: allSortChoices()
+    property var sortChoices: allSortChoicesForType(activeType)
     property var filterChoices: allFilterChoices()
     property bool titleSortActive: {
         var sort = currentSort()
         var key = sort ? sort.key || "" : ""
         return activeTab === "library" && (key === "titleSort" || key === "title" || key === "artist.titleSort")
     }
-    property var quickIndex: buildQuickIndex()
+    property var quickIndex: []
 
     onSectionKeyChanged: {
-        resetSectionState()
-        if (sectionKey)
-            appState.browseSection(sectionKey)
+        browseCurrentSection()
     }
 
     onSectionDetailChanged: {
+        if (loadedSectionKey !== sectionKey)
+            return
         rebuildTypeCapabilityCache()
         ensureDefaults()
         refreshLibraryContent()
     }
 
-    onSortChoicesChanged: ensureDefaults()
+    onSortChoicesChanged: ensureSortDefault()
+    onContentsChanged: rebuildQuickIndex()
+    onTitleSortActiveChanged: rebuildQuickIndex()
 
     Component.onCompleted: {
+        browseCurrentSection()
+    }
+
+    function browseCurrentSection() {
+        if (sectionKey.length === 0 || sectionKey === loadedSectionKey)
+            return
         resetSectionState()
-        if (sectionKey)
-            appState.browseSection(sectionKey)
+        rebuildQuickIndex()
+        loadedSectionKey = sectionKey
+        appState.browseSection(sectionKey)
     }
 
     function resetSectionState() {
-        activeTab = "recommended"
+        activeTab = tabName(initialActiveTabIndex)
         selectedShortcutKey = "all"
         selectedTypeKey = ""
         selectedSortKey = ""
@@ -96,6 +136,22 @@ QtObject {
         typeSelectedExplicitly = false
         folderHistory = []
         typeCapabilityCache = ({})
+    }
+
+    function tabName(index) {
+        if (index === 1)
+            return "library"
+        if (index === 2)
+            return "categories"
+        return "recommended"
+    }
+
+    function tabIndex(tab) {
+        if (tab === "library")
+            return 1
+        if (tab === "categories")
+            return 2
+        return 0
     }
 
     function isShortcutDirectory(dir) {
@@ -643,11 +699,50 @@ QtObject {
         return result
     }
 
-    function allSortChoices() {
-        var choices = capabilitiesForType(displayType()).sorts
+    function allSortChoicesForType(typeChoice) {
+        var choices = capabilitiesForType(typeChoice).sorts
         if (choices.length > 0)
             return choices
         return [{ title: "Title", key: "titleSort", defaultDirection: "asc", default: true }]
+    }
+
+    function allSortChoices() {
+        return allSortChoicesForType(displayType())
+    }
+
+    function ensureSortDefault() {
+        var choices = sortChoices || []
+        var selectedSortExists = false
+        for (var existing = 0; existing < choices.length; existing++) {
+            if (choices[existing].key === selectedSortKey) {
+                selectedSortExists = true
+                break
+            }
+        }
+        if (selectedSortExists)
+            return
+
+        selectedSortKey = ""
+        if (choices.length === 0)
+            return
+
+        for (var i = 0; i < choices.length; i++) {
+            var key = choices[i].key || ""
+            if (key === "titleSort" || key === "title" || key === "artist.titleSort") {
+                selectedSortKey = key
+                selectedSortDirection = choices[i].defaultDirection || "asc"
+                return
+            }
+        }
+        for (var j = 0; j < choices.length; j++) {
+            if (choices[j].default) {
+                selectedSortKey = choices[j].key || ""
+                selectedSortDirection = choices[j].defaultDirection || "asc"
+                return
+            }
+        }
+        selectedSortKey = choices[0].key || ""
+        selectedSortDirection = choices[0].defaultDirection || "asc"
     }
 
     function ensureDefaults() {
@@ -682,28 +777,7 @@ QtObject {
             if (!selectedTypeKey)
                 selectedTypeKey = typeList[0].key || ""
         }
-        if (!selectedSortKey) {
-            var choices = allSortChoices()
-            for (var i = 0; i < choices.length; i++) {
-                var key = choices[i].key || ""
-                if (key === "titleSort" || key === "title" || key === "artist.titleSort") {
-                    selectedSortKey = key
-                    selectedSortDirection = choices[i].defaultDirection || "asc"
-                    return
-                }
-            }
-            for (var j = 0; j < choices.length; j++) {
-                if (choices[j].default) {
-                    selectedSortKey = choices[j].key || ""
-                    selectedSortDirection = choices[j].defaultDirection || "asc"
-                    return
-                }
-            }
-            if (choices.length > 0) {
-                selectedSortKey = choices[0].key || ""
-                selectedSortDirection = choices[0].defaultDirection || "asc"
-            }
-        }
+        ensureSortDefault()
     }
 
     function currentType() {
@@ -1077,7 +1151,7 @@ QtObject {
     }
 
     function refreshLibraryContent() {
-        if (!sectionKey || activeTab !== "library")
+        if (!sectionKey || activeTab !== "library" || loadedSectionKey !== sectionKey)
             return
         ensureDefaults()
         appState.browseSectionContent(sectionKey, contentKey())
@@ -1356,6 +1430,10 @@ QtObject {
             }
         }
         return result
+    }
+
+    function rebuildQuickIndex() {
+        quickIndex = buildQuickIndex()
     }
 
     function scrollToIndex(label) {

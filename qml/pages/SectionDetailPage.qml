@@ -10,6 +10,9 @@ Item {
     property var appState
     property var helpers
     property string sectionKey: ""
+    property int initialActiveTabIndex: 0
+    property alias activeTab: sectionState.activeTab
+    property alias activeTabIndex: sectionState.activeTabIndex
 
     signal navigateTo(string view, var key)
 
@@ -18,6 +21,7 @@ Item {
         appState: root.appState
         helpers: root.helpers
         sectionKey: root.sectionKey
+        initialActiveTabIndex: root.initialActiveTabIndex
         onNavigateTo: function(view, key) { root.navigateTo(view, key) }
     }
 

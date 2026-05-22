@@ -227,7 +227,32 @@ void collectArtistTreeMedia(const QJsonValue &value, QJsonArray *releases, QJson
 
 bool currentSectionContentsHaveItems(const QString &json) {
     const auto doc = QJsonDocument::fromJson(json.toUtf8());
-    return doc.isArray() && !doc.array().isEmpty();
+    if (doc.isArray())
+        return !doc.array().isEmpty();
+    if (doc.isObject())
+        return !doc.object()["items"].toArray().isEmpty();
+    return false;
+}
+
+QString sectionContentsPayload(const QString &sectionKey, const QJsonArray &items) {
+    QJsonObject payload;
+    payload["sectionKey"] = sectionKey;
+    payload["items"] = items;
+    return QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact));
+}
+
+QString sectionObjectPayload(const QString &sectionKey, const QJsonObject &item) {
+    QJsonObject payload;
+    payload["sectionKey"] = sectionKey;
+    payload["item"] = item;
+    return QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact));
+}
+
+QString sectionArrayPayload(const QString &sectionKey, const QJsonArray &items) {
+    QJsonObject payload;
+    payload["sectionKey"] = sectionKey;
+    payload["items"] = items;
+    return QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact));
 }
 
 QString serversToJson(const QVector<MediaServer> &servers) {
@@ -498,65 +523,80 @@ void AppContext::fetchHubsForCurrentServer() {
 
 void AppContext::browseSection(const QString &sectionKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
-    setSectionDetailJson("{}");
-    setSectionHubsJson("[]");
-    setSectionCategoriesJson("[]");
+    m_currentSectionKey = sectionKey;
+    m_currentSectionContentCacheKey = sectionKey;
+    setSectionDetailJson(sectionObjectPayload(sectionKey, {}));
+    setSectionHubsJson(sectionArrayPayload(sectionKey, {}));
+    setSectionCategoriesJson(sectionArrayPayload(sectionKey, {}));
     setSectionFilterOptionsJson("[]");
+    setSectionContentsJson(sectionContentsPayload(sectionKey, {}));
 
-    m_client->fetchSectionDetails(m_nam, m_serverUrl, m_authToken, sectionKey, [this](bool ok, const QString &error, const QJsonObject &details) {
+    m_client->fetchSectionDetails(m_nam, m_serverUrl, m_authToken, sectionKey, [this, sectionKey](bool ok, const QString &error, const QJsonObject &details) {
+        if (sectionKey != m_currentSectionKey)
+            return;
         if (ok) {
-            setSectionDetailJson(QString::fromUtf8(QJsonDocument(details).toJson(QJsonDocument::Compact)));
+            setSectionDetailJson(sectionObjectPayload(sectionKey, details));
         } else {
             qWarning("Failed to fetch section details: %s", qPrintable(error));
         }
     });
 
-    m_client->fetchSectionHubs(m_nam, m_serverUrl, m_authToken, sectionKey, [this](bool ok, const QString &error, const QVector<HubInfo> &hubs) {
+    m_client->fetchSectionHubs(m_nam, m_serverUrl, m_authToken, sectionKey, [this, sectionKey](bool ok, const QString &error, const QVector<HubInfo> &hubs) {
+        if (sectionKey != m_currentSectionKey)
+            return;
         if (ok) {
             QJsonArray arr;
             for (const auto &h : hubs)
                 arr.append(h.toJson());
-            setSectionHubsJson(QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+            setSectionHubsJson(sectionArrayPayload(sectionKey, arr));
         } else {
             qWarning("Failed to fetch section hubs: %s", qPrintable(error));
         }
     });
 
-    m_client->fetchSectionCategories(m_nam, m_serverUrl, m_authToken, sectionKey, [this](bool ok, const QString &error, const QJsonArray &categories) {
+    m_client->fetchSectionCategories(m_nam, m_serverUrl, m_authToken, sectionKey, [this, sectionKey](bool ok, const QString &error, const QJsonArray &categories) {
+        if (sectionKey != m_currentSectionKey)
+            return;
         if (ok) {
-            setSectionCategoriesJson(QString::fromUtf8(QJsonDocument(categories).toJson(QJsonDocument::Compact)));
+            setSectionCategoriesJson(sectionArrayPayload(sectionKey, categories));
         } else {
             qWarning("Failed to fetch section categories: %s", qPrintable(error));
         }
     });
 
     if (m_sectionCache.contains(sectionKey)) {
-        setSectionContentsJson(QString::fromUtf8(QJsonDocument(m_sectionCache[sectionKey]).toJson(QJsonDocument::Compact)));
+        setSectionContentsJson(sectionContentsPayload(sectionKey, m_sectionCache[sectionKey]));
         return;
     }
     m_client->fetchSectionContents(m_nam, m_serverUrl, m_authToken, sectionKey, [this, sectionKey](bool ok, const QString &, const QJsonArray &contents) {
+        if (sectionKey != m_currentSectionKey || m_currentSectionContentCacheKey != sectionKey)
+            return;
         if (ok) {
             m_sectionCache[sectionKey] = contents;
-            setSectionContentsJson(QString::fromUtf8(QJsonDocument(contents).toJson(QJsonDocument::Compact)));
+            setSectionContentsJson(sectionContentsPayload(sectionKey, contents));
         }
     });
 }
 
 void AppContext::browseSectionContent(const QString &sectionKey, const QString &contentKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
+    if (sectionKey != m_currentSectionKey)
+        return;
     const QString cacheKey = sectionKey + "|" + contentKey;
+    m_currentSectionContentCacheKey = cacheKey;
     if (m_sectionCache.contains(cacheKey)) {
-        m_currentSectionContentCacheKey = cacheKey;
-        setSectionContentsJson(QString::fromUtf8(QJsonDocument(m_sectionCache[cacheKey]).toJson(QJsonDocument::Compact)));
+        setSectionContentsJson(sectionContentsPayload(sectionKey, m_sectionCache[cacheKey]));
         return;
     }
-    setSectionContentsJson("[]");
+    setSectionContentsJson(sectionContentsPayload(sectionKey, {}));
 
     const QString photoFlatPrefix = QStringLiteral("/__faun/photo-flat/");
     if (contentKey.startsWith(photoFlatPrefix)) {
         const QString photoSectionKey = contentKey.mid(photoFlatPrefix.size()).section('?', 0, 0);
         const QString albumsKey = QStringLiteral("/library/sections/") + photoSectionKey + QStringLiteral("/all");
-        m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, albumsKey, [this, cacheKey](bool ok, const QString &error, const QJsonArray &albums) {
+        m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, albumsKey, [this, sectionKey, cacheKey](bool ok, const QString &error, const QJsonArray &albums) {
+            if (sectionKey != m_currentSectionKey || cacheKey != m_currentSectionContentCacheKey)
+                return;
             if (!ok) {
                 qWarning("Failed to fetch photo albums for flat photo view: %s", qPrintable(error));
                 return;
@@ -566,14 +606,18 @@ void AppContext::browseSectionContent(const QString &sectionKey, const QString &
             auto photos = std::make_shared<QJsonArray>();
             auto fetchNext = std::make_shared<std::function<void()>>();
 
-            *fetchNext = [this, cacheKey, albums, index, photos, fetchNext]() {
+            *fetchNext = [this, sectionKey, cacheKey, albums, index, photos, fetchNext]() {
+                if (sectionKey != m_currentSectionKey || cacheKey != m_currentSectionContentCacheKey)
+                    return;
                 while (*index < albums.size()) {
                     const QJsonObject album = albums.at((*index)++).toObject();
                     const QString albumKey = itemRatingKey(album);
                     if (albumKey.isEmpty())
                         continue;
 
-                    m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, albumKey, [this, cacheKey, albums, index, photos, fetchNext](bool childrenOk, const QString &, const QJsonArray &children) {
+                    m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, albumKey, [this, sectionKey, cacheKey, albums, index, photos, fetchNext](bool childrenOk, const QString &, const QJsonArray &children) {
+                        if (sectionKey != m_currentSectionKey || cacheKey != m_currentSectionContentCacheKey)
+                            return;
                         if (childrenOk) {
                             for (const auto &value : children) {
                                 const QJsonObject child = value.toObject();
@@ -587,8 +631,7 @@ void AppContext::browseSectionContent(const QString &sectionKey, const QString &
                 }
 
                 m_sectionCache[cacheKey] = *photos;
-                m_currentSectionContentCacheKey = cacheKey;
-                setSectionContentsJson(QString::fromUtf8(QJsonDocument(*photos).toJson(QJsonDocument::Compact)));
+                setSectionContentsJson(sectionContentsPayload(sectionKey, *photos));
             };
 
             (*fetchNext)();
@@ -596,15 +639,16 @@ void AppContext::browseSectionContent(const QString &sectionKey, const QString &
         return;
     }
 
-    m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, contentKey, [this, cacheKey](bool ok, const QString &error, const QJsonArray &contents) {
+    m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, contentKey, [this, sectionKey, cacheKey](bool ok, const QString &error, const QJsonArray &contents) {
+        if (sectionKey != m_currentSectionKey || cacheKey != m_currentSectionContentCacheKey)
+            return;
         if (ok) {
             if (contents.isEmpty() && cacheKey == m_currentSectionContentCacheKey && currentSectionContentsHaveItems(m_sectionContentsJson)) {
                 qWarning("Ignoring empty section content refresh for current key: %s", qPrintable(cacheKey));
                 return;
             }
             m_sectionCache[cacheKey] = contents;
-            m_currentSectionContentCacheKey = cacheKey;
-            setSectionContentsJson(QString::fromUtf8(QJsonDocument(contents).toJson(QJsonDocument::Compact)));
+            setSectionContentsJson(sectionContentsPayload(sectionKey, contents));
         } else {
             qWarning("Failed to fetch section content: %s", qPrintable(error));
         }

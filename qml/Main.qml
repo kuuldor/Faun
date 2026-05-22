@@ -13,7 +13,6 @@ ApplicationWindow {
 
     palette.window: "#0b0f14"
     palette.text: "#e6ebf2"
-    font.family: "Noto Sans"
 
     AppState { id: appState }
 
@@ -39,6 +38,7 @@ ApplicationWindow {
     property var sections: {
         try { return JSON.parse(appState.sectionsJson) } catch (e) { return [] }
     }
+    property int lastSectionTabIndex: 0
     property bool hasPlexToken: appState.authToken.length > 0
     property var searchResults: {
         try { return JSON.parse(appState.searchResultsJson) } catch (e) { return [] }
@@ -265,9 +265,16 @@ ApplicationWindow {
             appState.fetchServers()
             stackView.push(settingsPage, {}, StackView.Immediate)
         } else if (view === "sectiondetail") {
-            appState.browseSection(key)
+            if (stackView.currentItem
+                    && stackView.currentItem.objectName === "sectionDetailPage"
+                    && stackView.currentItem.activeTabIndex !== undefined) {
+                lastSectionTabIndex = stackView.currentItem.activeTabIndex
+                stackView.currentItem.initialActiveTabIndex = lastSectionTabIndex
+                stackView.currentItem.sectionKey = key
+                return
+            }
             stackView.clear(StackView.Immediate)
-            stackView.push(sectionDetailPage, { sectionKey: key }, StackView.Immediate)
+            stackView.push(sectionDetailPage, { sectionKey: key, initialActiveTabIndex: lastSectionTabIndex }, StackView.Immediate)
         } else if (view === "hubdetail") {
             appState.selectHub(key)
             stackView.push(hubDetailPage, { hubIndex: key }, StackView.Immediate)
@@ -373,7 +380,8 @@ ApplicationWindow {
 
     function currentSectionIsPhotoLibrary() {
         try {
-            var section = JSON.parse(appState.sectionDetailJson)
+            var payload = JSON.parse(appState.sectionDetailJson)
+            var section = payload.item || payload
             var sectionType = (section.type || section.librarySectionType || section.viewGroup || "").toString().toLowerCase()
             var sectionTitle = (section.title || section.title1 || section.librarySectionTitle || "").toString().toLowerCase()
             return sectionType.indexOf("photo") >= 0 || sectionTitle.indexOf("photo") >= 0
@@ -384,6 +392,8 @@ ApplicationWindow {
 
     function plexImageUrl(path, width, height) {
         if (!path || !appState.serverUrl || !appState.authToken) return ""
+        if (path.indexOf("http://") === 0 || path.indexOf("https://") === 0)
+            return path
         var base = appState.serverUrl.replace(/\/+$/, "")
         var dims = ""
         if (width > 0 || height > 0) dims = "&width=" + width + "&height=" + height
@@ -435,12 +445,12 @@ ApplicationWindow {
     }
 
     Shortcut {
-        sequence: StandardKey.MoveToNextPage
+        sequences: [ StandardKey.MoveToNextPage ]
         onActivated: appWindow.scrollCurrentPage(1)
     }
 
     Shortcut {
-        sequence: StandardKey.MoveToPreviousPage
+        sequences: [ StandardKey.MoveToPreviousPage ]
         onActivated: appWindow.scrollCurrentPage(-1)
     }
 

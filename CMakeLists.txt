@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Quick Qml OpenGL Network Core5Compat)
+find_package(Qt6 REQUIRED COMPONENTS Quick Qml QuickControls2 OpenGL Network Core5Compat)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
 
@@ -62,6 +62,7 @@ qt_add_qml_module(faun-app
 target_link_libraries(faun-app PRIVATE
     Qt6::Quick
     Qt6::Qml
+    Qt6::QuickControls2
     Qt6::OpenGL
     Qt6::Network
     Qt6::Core5Compat

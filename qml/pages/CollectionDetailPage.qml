@@ -205,7 +205,7 @@ Item {
                     Flow {
                         Layout.fillWidth: true
                         spacing: 8
-                        visible: root.displayItem && root.displayItem.Genre && root.displayItem.Genre.length > 0
+                        visible: !!(root.displayItem && root.displayItem.Genre && root.displayItem.Genre.length > 0)
                         Repeater {
                             model: root.displayItem ? (root.displayItem.Genre || []) : []
                             delegate: Rectangle {
@@ -226,8 +226,8 @@ Item {
                         }
                     }
                     Text {
-                        visible: root.displayItem && root.displayItem.summary && root.displayItem.summary.length > 0
-                        text: root.displayItem ? root.displayItem.summary : ""
+                        visible: !!(root.displayItem && root.displayItem.summary && root.displayItem.summary.length > 0)
+                        text: root.displayItem ? (root.displayItem.summary || "") : ""
                         color: "#8b9bb5"
                         font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
                         wrapMode: Text.WordWrap

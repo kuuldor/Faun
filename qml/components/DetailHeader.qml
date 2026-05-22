@@ -38,7 +38,7 @@ RowLayout {
         spacing: 10
 
         Text {
-            text: root.detail ? root.detail.title : ""
+            text: root.detail ? (root.detail.title || "") : ""
             color: "#f2f5f9"
             font.pixelSize: root.helpers ? root.helpers.sp(28) : 28
             font.weight: Font.DemiBold
@@ -94,7 +94,7 @@ RowLayout {
         Flow {
             Layout.fillWidth: true
             spacing: 8
-            visible: root.detail && root.detail.Genre && root.detail.Genre.length > 0
+            visible: !!(root.detail && root.detail.Genre && root.detail.Genre.length > 0)
             Repeater {
                 model: root.detail ? (root.detail.Genre || []) : []
                 delegate: Rectangle {
@@ -116,7 +116,7 @@ RowLayout {
         }
 
         Text {
-            visible: root.detail && root.detail.Director && root.detail.Director.length > 0
+            visible: !!(root.detail && root.detail.Director && root.detail.Director.length > 0)
             text: {
                 if (!root.detail || !root.detail.Director) return ""
                 var names = []
@@ -131,8 +131,8 @@ RowLayout {
         }
 
         Text {
-            visible: root.detail && root.detail.studio && root.detail.studio.length > 0
-            text: root.detail ? root.detail.studio : ""
+            visible: !!(root.detail && root.detail.studio && root.detail.studio.length > 0)
+            text: root.detail ? (root.detail.studio || "") : ""
             color: "#6b7f96"
             font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
         }
@@ -183,8 +183,8 @@ RowLayout {
         }
 
         Text {
-            visible: root.detail && root.detail.summary && root.detail.summary.length > 0
-            text: root.detail ? root.detail.summary : ""
+            visible: !!(root.detail && root.detail.summary && root.detail.summary.length > 0)
+            text: root.detail ? (root.detail.summary || "") : ""
             color: "#8b9bb5"
             font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
             Layout.maximumWidth: root.helpers ? root.helpers.dp(600) : 600

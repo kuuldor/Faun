@@ -173,7 +173,7 @@ Item {
                     Flow {
                         Layout.fillWidth: true
                         spacing: 8
-                        visible: root.albumDetail && root.albumDetail.Genre && root.albumDetail.Genre.length > 0
+                        visible: !!(root.albumDetail && root.albumDetail.Genre && root.albumDetail.Genre.length > 0)
                         Repeater {
                             model: root.albumDetail ? (root.albumDetail.Genre || []) : []
                             delegate: Rectangle {
@@ -231,8 +231,8 @@ Item {
                         }
                     }
                     Text {
-                        visible: root.albumDetail && root.albumDetail.summary && root.albumDetail.summary.length > 0
-                        text: root.albumDetail ? root.albumDetail.summary : ""
+                        visible: !!(root.albumDetail && root.albumDetail.summary && root.albumDetail.summary.length > 0)
+                        text: root.albumDetail ? (root.albumDetail.summary || "") : ""
                         color: "#8b9bb5"
                         font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
                         wrapMode: Text.WordWrap

@@ -201,8 +201,8 @@ Item {
                         }
                     }
                     Text {
-                        visible: root.seasonDetail && root.seasonDetail.summary && root.seasonDetail.summary.length > 0
-                        text: root.seasonDetail ? root.seasonDetail.summary : ""
+                        visible: !!(root.seasonDetail && root.seasonDetail.summary && root.seasonDetail.summary.length > 0)
+                        text: root.seasonDetail ? (root.seasonDetail.summary || "") : ""
                         color: "#8b9bb5"
                         font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
                         wrapMode: Text.WordWrap

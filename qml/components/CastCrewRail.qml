@@ -128,7 +128,7 @@ ColumnLayout {
                             anchors.fill: parent
                             source: personPhoto
                             maskSource: circularMask
-                            visible: modelData.thumb && modelData.thumb.length > 0
+                            visible: !!(modelData.thumb && modelData.thumb.length > 0)
                         }
 
                         Text {
@@ -137,7 +137,7 @@ ColumnLayout {
                             color: "#5a6b7f"
                             font.pixelSize: root.helpers ? root.helpers.sp(30) : 30
                             font.weight: Font.DemiBold
-                            visible: !modelData.thumb || modelData.thumb.length === 0
+                            visible: !(modelData.thumb && modelData.thumb.length > 0)
                         }
                         HoverHandler { id: personHover }
                         MouseArea {
