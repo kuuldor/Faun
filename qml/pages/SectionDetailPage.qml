@@ -26,7 +26,7 @@ Item {
     }
 
     function scrollByPage(direction) {
-        if (sectionState.activeTab === "library")
+        if (sectionState.activeTab === "library" || sectionState.activeTab === "playlists")
             libraryGrid.scrollByPage(direction)
         else
             pageFlick.scrollByPage(direction)
@@ -50,9 +50,10 @@ Item {
             title: sectionState.sectionTitle
             serverName: root.appState.serverName || ""
             activeTab: sectionState.activeTab
+            tabs: sectionState.tabs
             onTabSelected: function(tab) {
                 sectionState.activeTab = tab
-                if (sectionState.activeTab === "library")
+                if (sectionState.activeTab === "library" || sectionState.activeTab === "playlists")
                     sectionState.refreshLibraryContent()
             }
         }
@@ -67,7 +68,7 @@ Item {
                 contentWidth: width
                 contentHeight: pageColumn.implicitHeight + 20
                 clip: true
-                visible: sectionState.activeTab !== "library"
+                visible: sectionState.activeTab !== "library" && sectionState.activeTab !== "playlists"
                 focus: true
                 activeFocusOnTab: true
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -104,11 +105,12 @@ Item {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 14
-                visible: sectionState.activeTab === "library"
+                visible: sectionState.activeTab === "library" || sectionState.activeTab === "playlists"
 
                 SectionLibraryToolbar {
                     state: sectionState
                     helpers: root.helpers
+                    visible: sectionState.activeTab === "library"
                 }
 
                 SectionLibraryGrid {

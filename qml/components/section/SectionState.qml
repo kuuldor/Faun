@@ -82,6 +82,7 @@ QtObject {
     property var statusShortcuts: statusShortcutChoices()
     property var byImageShortcuts: byImageShortcutChoices()
     property var shortcuts: primaryShortcuts()
+    property var tabs: sectionTabs()
     property var typeChoices: typePivots()
     property var activeType: currentType()
     property var sortChoices: allSortChoicesForType(activeType)
@@ -97,14 +98,20 @@ QtObject {
         browseCurrentSection()
     }
 
+    onActiveTabChanged: {
+        refreshLibraryContent()
+    }
+
     onSectionDetailChanged: {
         if (loadedSectionKey !== sectionKey)
             return
+        reconcileActiveTab()
         rebuildTypeCapabilityCache()
         ensureDefaults()
         refreshLibraryContent()
     }
 
+    onTabsChanged: reconcileActiveTab()
     onSortChoicesChanged: ensureSortDefault()
     onContentsChanged: rebuildQuickIndex()
     onTitleSortActiveChanged: rebuildQuickIndex()
@@ -139,19 +146,43 @@ QtObject {
     }
 
     function tabName(index) {
-        if (index === 1)
-            return "library"
-        if (index === 2)
-            return "categories"
+        var list = tabs || sectionTabs()
+        if (index >= 0 && index < list.length)
+            return list[index].tab || "recommended"
         return "recommended"
     }
 
     function tabIndex(tab) {
-        if (tab === "library")
-            return 1
-        if (tab === "categories")
-            return 2
+        var list = tabs || sectionTabs()
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].tab === tab)
+                return i
+        }
         return 0
+    }
+
+    function tabExists(tab) {
+        var list = tabs || sectionTabs()
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].tab === tab)
+                return true
+        }
+        return false
+    }
+
+    function reconcileActiveTab() {
+        if (!tabExists(activeTab))
+            activeTab = tabName(initialActiveTabIndex)
+    }
+
+    function sectionTabs() {
+        return [
+            { title: "Recommended", tab: "recommended" },
+            { title: "Library", tab: "library" },
+            isMusicSection()
+                ? { title: "Playlists", tab: "playlists" }
+                : { title: "Categories", tab: "categories" }
+        ]
     }
 
     function isShortcutDirectory(dir) {
@@ -399,8 +430,6 @@ QtObject {
             if (!seenPhotoTypes["14"])
                 addPivot({ key: "/library/sections/" + sectionKey + "/all?type=14", title: "Albums", type: "14" })
         }
-        if (isMusicSection() && !hasMediaTypePivot(result, "playlist"))
-            addPivot({ key: "/playlists?playlistType=audio", title: "Playlists", type: "15" })
         return result
     }
 
@@ -464,20 +493,6 @@ QtObject {
         var title = (sectionDetail.title || sectionDetail.title1 || sectionDetail.librarySectionTitle || "").toString().toLowerCase()
         return sectionType === "artist" || sectionType === "album" || sectionType === "track"
             || sectionType.indexOf("music") >= 0 || title.indexOf("music") >= 0
-    }
-
-    function hasMediaTypePivot(pivots, typeName) {
-        var normalizedTypeName = (typeName || "").toString().toLowerCase()
-        for (var i = 0; i < pivots.length; i++) {
-            var pivot = pivots[i]
-            var type = (pivot.type || "").toString().toLowerCase()
-            var title = (pivot.title || pivot.prompt || "").toString().toLowerCase()
-            if (type === normalizedTypeName || title === normalizedTypeName || title === normalizedTypeName + "s")
-                return true
-            if (normalizedTypeName === "playlist" && mediaTypeNumber(pivot) === "15")
-                return true
-        }
-        return false
     }
 
     function capabilityCacheKey(typeChoice) {
@@ -636,6 +651,8 @@ QtObject {
     }
 
     function isPlaylistView() {
+        if (activeTab === "playlists")
+            return true
         var type = displayType()
         return type ? mediaTypeNumber(type) === "15" : false
     }
@@ -1151,7 +1168,13 @@ QtObject {
     }
 
     function refreshLibraryContent() {
-        if (!sectionKey || activeTab !== "library" || loadedSectionKey !== sectionKey)
+        if (!sectionKey || loadedSectionKey !== sectionKey)
+            return
+        if (activeTab === "playlists") {
+            appState.browseSectionContent(sectionKey, "/playlists?playlistType=audio")
+            return
+        }
+        if (activeTab !== "library")
             return
         ensureDefaults()
         appState.browseSectionContent(sectionKey, contentKey())
