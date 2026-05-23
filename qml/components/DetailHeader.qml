@@ -18,6 +18,14 @@ RowLayout {
     Layout.fillWidth: true
     spacing: 28
 
+    function isWatched() {
+        return root.detail ? (root.detail.viewCount || 0) > 0 : false
+    }
+
+    function hasProgress() {
+        return root.detail ? (root.detail.viewOffset || 0) > 0 && !root.isWatched() : false
+    }
+
     Rectangle {
         width: root.helpers ? root.helpers.dp(220) : 220
         height: root.helpers ? root.helpers.dp(330) : 330
@@ -166,11 +174,11 @@ RowLayout {
                 }
             }
             Rectangle {
-                width: root.helpers ? root.helpers.dp(36) : 36
+                width: root.helpers ? root.helpers.dp(root.isWatched() ? 104 : 126) : (root.isWatched() ? 104 : 126)
                 height: root.helpers ? root.helpers.dp(36) : 36
                 radius: root.helpers ? root.helpers.dp(8) : 8
-                color: "#1c2633"
-                border.color: "#2c3949"
+                color: root.isWatched() ? "#24391f" : "#1c2633"
+                border.color: root.isWatched() ? "#6fab6f" : "#2c3949"
                 border.width: 1
                 MouseArea {
                     anchors.fill: parent
@@ -178,7 +186,13 @@ RowLayout {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.watchedClicked(root.detail ? root.detail.rating_key : "")
                 }
-                Text { anchors.centerIn: parent; text: "✓"; color: "#dfe6ef"; font.pixelSize: root.helpers ? root.helpers.sp(16) : 16 }
+                Text {
+                    anchors.centerIn: parent
+                    text: root.isWatched() ? "✓  Watched" : "✓  Mark Watched"
+                    color: root.isWatched() ? "#9fda9f" : "#dfe6ef"
+                    font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                    font.weight: root.isWatched() ? Font.DemiBold : Font.Normal
+                }
             }
         }
 

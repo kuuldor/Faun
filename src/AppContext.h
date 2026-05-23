@@ -158,6 +158,8 @@ public:
     Q_INVOKABLE void playQueuePrevious();
     Q_INVOKABLE void playQueueNext();
     Q_INVOKABLE void playQueueAt(int index);
+    Q_INVOKABLE void removePlayQueueItem(int index);
+    Q_INVOKABLE void movePlayQueueItem(int from, int to);
     Q_INVOKABLE void clearPlayQueue();
     Q_INVOKABLE void setPlaybackQuality(const QString &quality);
     Q_INVOKABLE void selectPlaybackAudioStream(const QString &plexStreamId, const QString &mpvTrackId = {}, qint64 timeMs = 0, qint64 durationMs = 0);
@@ -165,6 +167,8 @@ public:
     Q_INVOKABLE void reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs, bool continuing = false);
     Q_INVOKABLE void scrobble();
     Q_INVOKABLE void unscrobble();
+    Q_INVOKABLE void markWatched(const QString &ratingKey);
+    Q_INVOKABLE void markUnwatched(const QString &ratingKey);
     Q_INVOKABLE void performSearch(const QString &query);
 
 signals:
@@ -231,6 +235,7 @@ private:
     QString currentPlaybackPartId() const;
     void reloadCurrentPlaybackStream();
     QJsonArray qualityOptionsForItem(const QJsonObject &item) const;
+    void setWatchedState(const QString &ratingKey, bool watched);
 
 
     QString m_authToken;

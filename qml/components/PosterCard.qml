@@ -74,6 +74,25 @@ Item {
         return 0
     }
 
+    function isProgressMedia() {
+        var t = itemType()
+        return t === "movie" || t === "episode" || t === "track" || t === "clip"
+    }
+
+    function isWatched() {
+        return isProgressMedia() && numericField(["viewCount", "view_count"]) > 0
+    }
+
+    function progressRatio() {
+        if (!isProgressMedia() || isWatched())
+            return 0
+        var offset = numericField(["viewOffset", "view_offset"])
+        var duration = numericField(["duration_ms", "duration", "durationMs"])
+        if (offset <= 0 || duration <= 0)
+            return 0
+        return Math.max(0, Math.min(1, offset / duration))
+    }
+
     function countLabel(count, singular, plural) {
         return count === 1 ? "1 " + singular : count + " " + plural
     }
@@ -194,6 +213,46 @@ Item {
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "transparent" }
                 GradientStop { position: 1.0; color: "#0a0f16" }
+            }
+        }
+
+        Rectangle {
+            visible: root.isWatched()
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: root.helpers ? root.helpers.dp(8) : 8
+            width: root.helpers ? root.helpers.dp(26) : 26
+            height: width
+            radius: width / 2
+            color: "#24391f"
+            border.color: "#6fab6f"
+            border.width: 1
+            z: 3
+
+            Text {
+                anchors.centerIn: parent
+                text: "✓"
+                color: "#9fda9f"
+                font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                font.weight: Font.DemiBold
+            }
+        }
+
+        Rectangle {
+            visible: root.progressRatio() > 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: root.helpers ? root.helpers.dp(4) : 4
+            color: "#283242"
+            z: 3
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: parent.width * root.progressRatio()
+                color: "#f1b66a"
             }
         }
 

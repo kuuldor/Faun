@@ -32,6 +32,12 @@ Rectangle {
     property string pendingInitialSubtitlePlexId: ""
     property string pendingInitialSourceUrl: ""
     property bool resumeDialogOpen: false
+    property int draggingQueueIndex: -1
+    property int queueDragTargetIndex: -1
+    property int queueRemovingIndex: -1
+    property int queuePendingRemoveIndex: -1
+    property real queueDragStartX: 0
+    property real queueDragStartY: 0
     property bool hideFullscreenCursor: fullscreen
         && visible
         && !minimized
@@ -366,6 +372,42 @@ Rectangle {
             return
         }
         autoHideTimer.restart()
+    }
+
+    function queueIndexAtY(y) {
+        var rowHeight = 72
+        var spacing = 8
+        return Math.max(0, Math.min(queueItems.length - 1, Math.floor(y / (rowHeight + spacing))))
+    }
+
+    function queueRowDisplacement(index) {
+        var rowStep = 80
+        if (queueRemovingIndex >= 0 && index > queueRemovingIndex)
+            return -rowStep
+
+        if (draggingQueueIndex < 0 || queueDragTargetIndex < 0 || index === draggingQueueIndex)
+            return 0
+
+        if (draggingQueueIndex < queueDragTargetIndex && index > draggingQueueIndex && index <= queueDragTargetIndex)
+            return -rowStep
+        if (draggingQueueIndex > queueDragTargetIndex && index >= queueDragTargetIndex && index < draggingQueueIndex)
+            return rowStep
+        return 0
+    }
+
+    Timer {
+        id: queueRemoveAnimationTimer
+        interval: 170
+        repeat: false
+        onTriggered: {
+            var index = playerRoot.queuePendingRemoveIndex
+            playerRoot.draggingQueueIndex = -1
+            playerRoot.queueDragTargetIndex = -1
+            playerRoot.queueRemovingIndex = -1
+            playerRoot.queuePendingRemoveIndex = -1
+            if (index >= 0)
+                appState.removePlayQueueItem(index)
+        }
     }
 
     function minimizePlayback() {
@@ -1403,6 +1445,32 @@ Rectangle {
                 }
                 Item { Layout.fillWidth: true }
                 Rectangle {
+                    visible: queueItems.length > 0
+                    width: 58
+                    height: 30
+                    radius: 15
+                    color: clearQueueHover.hovered ? "#303137" : "transparent"
+                    border.color: "#3e424a"
+                    border.width: 1
+                    HoverHandler { id: clearQueueHover }
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            appState.clearPlayQueue()
+                            resetAutoHide()
+                        }
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Clear"
+                        color: "#c6c8cd"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                }
+                Rectangle {
                     width: 32
                     height: 32
                     radius: 16
@@ -1438,17 +1506,86 @@ Rectangle {
                     Repeater {
                         model: queueItems
                         delegate: Rectangle {
+                            id: queueRow
+                            property int queueIndex: index
+                            property bool dragging: playerRoot.draggingQueueIndex === queueIndex
+                            property bool removing: playerRoot.queueRemovingIndex === queueIndex
+                            property real dragDeltaX: 0
+                            property real dragDeltaY: 0
+                            property real slideX: 0
+                            property string dragMode: ""
                             width: queueColumn.width
                             height: 72
                             radius: 8
-                            color: index === appState.playQueueIndex ? "#2a2c32" : (queueItemHover.hovered ? "#24262c" : "transparent")
-                            border.color: index === appState.playQueueIndex ? "#4a4e57" : "transparent"
-                            border.width: 1
+                            color: "transparent"
+                            border.color: "transparent"
+                            border.width: 0
+                            z: dragging ? 20 : (playerRoot.queueRowDisplacement(queueIndex) !== 0 ? 5 : 0)
+                            opacity: removing ? 0.0 : (dragging ? 0.92 : 1.0)
+                            transform: Translate {
+                                id: queueRowTranslate
+                                y: queueRow.dragging ? queueRow.dragDeltaY : playerRoot.queueRowDisplacement(queueRow.queueIndex)
+                                Behavior on y { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                            }
+
+                            Behavior on opacity { NumberAnimation { duration: 120 } }
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                height: 46
+                                width: 62
+                                radius: 8
+                                color: "#8f2630"
+                                opacity: queueRow.slideX < 0 ? Math.min(1.0, -queueRow.slideX / 76) : 0.0
+                                z: 0
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "DELETE"
+                                    color: "#fff1f2"
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: queueRow.slideX < -40
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        queueRow.slideX = 0
+                                        playerRoot.queueRemovingIndex = queueRow.queueIndex
+                                        playerRoot.queuePendingRemoveIndex = queueRow.queueIndex
+                                        queueRemoveAnimationTimer.restart()
+                                        resetAutoHide()
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 8
+                                color: queueRow.dragging ? "#30333b" : (index === appState.playQueueIndex ? "#2a2c32" : (queueItemHover.hovered ? "#24262c" : "#1b1d23"))
+                                border.color: queueRow.dragging ? "#5a5f6a" : (index === appState.playQueueIndex ? "#4a4e57" : "transparent")
+                                border.width: 1
+                                z: 1
+                                transform: Translate {
+                                    x: queueRow.slideX
+                                    Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                                }
+                            }
 
                             RowLayout {
+                                z: 2
                                 anchors.fill: parent
                                 anchors.margins: 8
                                 spacing: 10
+                                transform: Translate {
+                                    x: queueRow.slideX
+                                    Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                                }
 
                                 Rectangle {
                                     Layout.preferredWidth: 78
@@ -1491,11 +1628,110 @@ Rectangle {
                                         Layout.fillWidth: true
                                     }
                                 }
+
+                                Rectangle {
+                                    Layout.preferredWidth: 18
+                                    Layout.preferredHeight: 34
+                                    Layout.alignment: Qt.AlignVCenter
+                                    color: "transparent"
+
+                                    Column {
+                                        anchors.centerIn: parent
+                                        spacing: 3
+                                        Repeater {
+                                            model: 3
+                                            delegate: Rectangle {
+                                                width: 10
+                                                height: 2
+                                                radius: 1
+                                                color: dragHandleHover.hovered || dragHandleMouse.pressed ? "#f1b66a" : "#8e929a"
+                                            }
+                                        }
+                                    }
+
+                                    HoverHandler { id: dragHandleHover; cursorShape: Qt.OpenHandCursor }
+                                    MouseArea {
+                                        id: dragHandleMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                        preventStealing: true
+
+                                        onPressed: function(mouse) {
+                                            mouse.accepted = true
+                                            queueRow.dragMode = ""
+                                            playerRoot.draggingQueueIndex = queueRow.queueIndex
+                                            playerRoot.queueDragTargetIndex = queueRow.queueIndex
+                                            playerRoot.queueDragStartX = mapToItem(queueColumn, mouse.x, mouse.y).x
+                                            playerRoot.queueDragStartY = mapToItem(queueColumn, mouse.x, mouse.y).y
+                                            queueRow.dragDeltaY = 0
+                                            resetAutoHide()
+                                        }
+
+                                        onPositionChanged: function(mouse) {
+                                            if (!pressed || playerRoot.draggingQueueIndex < 0)
+                                                return
+
+                                            var queuePoint = mapToItem(queueColumn, mouse.x, mouse.y)
+                                            var dx = queuePoint.x - playerRoot.queueDragStartX
+                                            var dy = queuePoint.y - playerRoot.queueDragStartY
+                                            if (queueRow.dragMode === "" && (Math.abs(dx) > 6 || Math.abs(dy) > 6))
+                                                queueRow.dragMode = Math.abs(dx) > Math.abs(dy) ? "delete" : "reorder"
+
+                                            if (queueRow.dragMode === "delete") {
+                                                queueRow.slideX = Math.max(-76, Math.min(0, dx))
+                                                queueRow.dragDeltaY = 0
+                                                playerRoot.queueDragTargetIndex = queueRow.queueIndex
+                                            } else {
+                                                queueRow.dragDeltaY = dy
+                                                playerRoot.queueDragTargetIndex = playerRoot.queueIndexAtY(queuePoint.y)
+                                            }
+                                            resetAutoHide()
+                                        }
+
+                                        onReleased: function(mouse) {
+                                            if (playerRoot.draggingQueueIndex < 0)
+                                                return
+
+                                            var drawerPoint = mapToItem(queueDrawer, mouse.x, mouse.y)
+                                            var fromIndex = playerRoot.draggingQueueIndex
+                                            var targetIndex = playerRoot.queueDragTargetIndex
+                                            var mode = queueRow.dragMode
+
+                                            if (mode === "delete") {
+                                                queueRow.slideX = queueRow.slideX < -38 ? -76 : 0
+                                                playerRoot.draggingQueueIndex = -1
+                                                playerRoot.queueDragTargetIndex = -1
+                                                queueRow.dragDeltaY = 0
+                                            } else if (targetIndex !== fromIndex) {
+                                                playerRoot.draggingQueueIndex = -1
+                                                playerRoot.queueDragTargetIndex = -1
+                                                queueRow.dragDeltaY = 0
+                                                appState.movePlayQueueItem(fromIndex, targetIndex)
+                                            } else {
+                                                playerRoot.draggingQueueIndex = -1
+                                                playerRoot.queueDragTargetIndex = -1
+                                                queueRow.dragDeltaY = 0
+                                            }
+                                            queueRow.dragMode = ""
+                                            resetAutoHide()
+                                        }
+
+                                        onCanceled: {
+                                            playerRoot.draggingQueueIndex = -1
+                                            playerRoot.queueDragTargetIndex = -1
+                                            queueRow.dragDeltaY = 0
+                                            queueRow.dragMode = ""
+                                        }
+                                    }
+                                }
                             }
 
                             HoverHandler { id: queueItemHover }
-                             MouseArea {
+                            MouseArea {
+                                z: 0
                                 anchors.fill: parent
+                                enabled: queueRow.slideX === 0
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {

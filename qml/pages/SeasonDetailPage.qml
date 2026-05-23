@@ -102,6 +102,16 @@ Item {
             appState.preparePlaybackFromItems(key, JSON.stringify(episodes))
     }
 
+    function episodeProgressRatio(item) {
+        if (!item || (item.viewCount || 0) > 0)
+            return 0
+        var offset = Number(item.viewOffset || item.view_offset || 0)
+        var duration = Number(item.duration_ms || item.duration || item.durationMs || 0)
+        if (!isFinite(offset) || !isFinite(duration) || offset <= 0 || duration <= 0)
+            return 0
+        return Math.max(0, Math.min(1, offset / duration))
+    }
+
     Flickable {
         id: pageFlick
         anchors.fill: parent
@@ -345,6 +355,40 @@ Item {
                                 source: modelData.thumb && root.helpers ? root.helpers.plexImageUrl(modelData.thumb, 200, 120) : ""
                                 fillMode: Image.PreserveAspectCrop
                             }
+                            Rectangle {
+                                visible: modelData.viewCount > 0
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.margins: root.helpers ? root.helpers.dp(6) : 6
+                                width: root.helpers ? root.helpers.dp(22) : 22
+                                height: width
+                                radius: width / 2
+                                color: "#24391f"
+                                border.color: "#6fab6f"
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "✓"
+                                    color: "#9fda9f"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                            Rectangle {
+                                visible: root.episodeProgressRatio(modelData) > 0
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: root.helpers ? root.helpers.dp(3) : 3
+                                color: "#283242"
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width * root.episodeProgressRatio(modelData)
+                                    color: "#f1b66a"
+                                }
+                            }
                         }
                         ColumnLayout {
                             spacing: 4
@@ -424,6 +468,22 @@ Item {
                                     anchors.fill: parent
                                     source: modelData.thumb && root.helpers ? root.helpers.plexImageUrl(modelData.thumb, 360, 204) : ""
                                     fillMode: Image.PreserveAspectCrop
+                                }
+
+                                Rectangle {
+                                    visible: root.episodeProgressRatio(modelData) > 0
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: root.helpers ? root.helpers.dp(3) : 3
+                                    color: "#283242"
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width * root.episodeProgressRatio(modelData)
+                                        color: "#f1b66a"
+                                    }
                                 }
                             }
 

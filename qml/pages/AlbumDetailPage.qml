@@ -318,6 +318,14 @@ Item {
                                 }
                             }
                         }
+                        Text {
+                            visible: modelData.viewCount > 0
+                            text: "✓"
+                            color: "#7eb87e"
+                            font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                            font.weight: Font.DemiBold
+                            Layout.alignment: Qt.AlignVCenter
+                        }
                     }
                     HoverHandler { id: trackHover }
                     MouseArea {

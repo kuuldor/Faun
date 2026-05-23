@@ -61,9 +61,10 @@ Faun/
   - `showPersonDetail(person)` — fetch local PMS person/artist detail and related media
   - `performSearch(query)` — fetch `/hubs/search?query=...` and populate `searchResultsJson`
   - `sectionDataJson(key)`, `childrenDataJson(key)` — cached lookups
-  - `preparePlayback(key)`, `playQueuePrevious()`, `playQueueNext()`, `playQueueAt(index)`, `clearPlayQueue()`
+  - `preparePlayback(key)`, `playQueuePrevious()`, `playQueueNext()`, `playQueueAt(index)`, `removePlayQueueItem(index)`, `movePlayQueueItem(from, to)`, `clearPlayQueue()`
   - `setPlaybackQuality(quality)` — rebuild current playback stream URL with selected quality and preserve playback position in QML
   - `reportTimeline(state, timeMs, durationMs)` — POST to `/:/timeline`
+  - `markWatched(ratingKey)`, `markUnwatched(ratingKey)` — PUT to Plex `/:/scrobble` / `/:/unscrobble`
 - Owns a `QNetworkAccessManager` for HTTP requests
 - Token, server URL, server name, and UI scale persisted via `QSettings`
 - Section content cached per key in `m_sectionCache`
@@ -147,7 +148,7 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 |------|-----------|---------|
 | Home | Stack root | Hero banner + hub rails |
 | Search | Push | Search query, hub-style results by type with poster cards |
-| Section Detail | Library root on selection | Recommended, Library, and Categories tabs for a library section |
+| Section Detail | Library root on selection | Recommended, Library, and Categories tabs for a library section; music libraries use Playlists as the third tab |
 | Hub Detail | Push | Grid of items in a hub |
 | Detail Router | Push, then replace self | Fetches metadata and routes by `item_kind` / `item_subtype` |
 | Movie Detail | Router target | Playable movie metadata, Cast & Crew, Media Info, Related |
@@ -170,18 +171,18 @@ All QML pages use normalized snake_case fields such as `rating_key`, `duration_m
 - passes `appState` and helpers explicitly into page components
 
 Reusable controls live in `qml/components/`:
-- `PosterCard.qml` — poster card with hover effects, dual-title support, person detection, `personSelected` signal
-- `DetailHeader.qml` — poster + metadata header with play/watched buttons
+- `PosterCard.qml` — poster card with hover effects, watched/progress indicators, dual-title support, person detection, `personSelected` signal
+- `DetailHeader.qml` — poster + metadata header with play and watched-state controls
 - `CastCrewRail.qml` — horizontal cast/crew avatar rail
 - `MediaInfoTags.qml` — video/audio codec tag pills
-- `PlayerOverlay.qml` — full-window playback overlay with seek, queue, volume
+- `PlayerOverlay.qml` — full-window playback overlay with seek, editable queue, volume
 
 Section-specific controls live in `qml/components/section/`:
 - `SectionState.qml` owns section metadata parsing, active tab/filter/type/sort state, content key construction, and quick-index buckets.
-- `SectionHeader.qml` renders the compact title/server area and centered section tabs.
+- `SectionHeader.qml` renders the compact title/server area and centered section tabs. The third tab is dynamic: Categories for most libraries, Playlists for music libraries.
 - `SectionRecommendedView.qml` renders section hub rails.
 - `SectionLibraryToolbar.qml` renders filter, media type, sort, and count controls.
-- `SectionLibraryGrid.qml` renders the poster grid and title quick index. Switches between `GridView` (poster cards) and `ListView` (rows) based on the active type pivot. Playlists in music libraries (type `"15"`) and folder pivots render as a list view with a hover play button that queues all contained playable items.
+- `SectionLibraryGrid.qml` renders the poster grid and title quick index. Switches between `GridView` (poster cards) and `ListView` (rows) based on the active type pivot or the music Playlists tab. Playlist and folder rows render as a list view with a hover play button that queues all contained playable items.
 - `SectionCategoriesView.qml` renders genre/category cards and forwards category selection.
 
 `CastCrewRail` preserves Plex person identifiers (`id`, `tagKey`, and `filter`) when creating person entries. Avatars are circular; photos use `Qt5Compat.GraphicalEffects.OpacityMask`, and missing photos fall back to first/last initials.
@@ -326,7 +327,7 @@ Person pages use PMS `/library/people/{personId}` and `/library/people/{personId
 - **Playback settings**: settings button opens an overlay panel for playback quality, audio track selection, subtitle selection/off, subtitle color/position/scale, and playback speed.
 - **Chapter rail**: chapter button opens a bottom overlay rail when Plex or mpv chapter data is available. Plex chapter thumbnails are rendered through the artwork transcode helper, and chapter selection seeks by timestamp when available.
 - **Play queue**: `preparePlayback(key)` always creates a queue. Movies and standalone playable items create a single-item queue. Episodes queue playable siblings from the parent season and start on the selected episode. Playlists call `preparePlaylistPlayback`, folders call `prepareFolderPlayback`, collections call `prepareCollectionPlaybackFromItem`, and artists call `prepareArtistPlayback`.
-- **Queue drawer**: right-side overlay over video, shows queue count, current item highlight, poster/thumb, title, episode info, and duration. Clicking an item calls `playQueueAt(index)`.
+- **Queue drawer**: right-side overlay over video, shows queue count, current item highlight, poster/thumb, title, episode info, and duration. Clicking an item calls `playQueueAt(index)`. Queue rows expose a compact drag handle: vertical dragging previews row displacement and calls `movePlayQueueItem(from, to)` on drop; horizontal swiping reveals a red `DELETE` underlay, and clicking it removes the item with a fade/collapse animation before `removePlayQueueItem(index)` mutates the queue. The `Clear` button calls `clearPlayQueue()`.
 - **Queue navigation**: previous/next buttons are enabled only when the queue has an adjacent item. `VideoSurface.playbackEnded` auto-advances to the next item or closes playback at the end of the queue.
 - **Playback status**: overlay surfaces loading/buffering state and mpv load errors instead of failing silently.
 - Auto-hide controls after 3s idle and reappear on mouse movement. In fullscreen, the pointer hides with the controls and reappears on movement, fullscreen exit, or playback stop.
@@ -362,7 +363,7 @@ Playback controls:
 - `mpvSetSpeed(speed)`
 - `mpvSetSubtitleColor(color)`, `mpvSetSubtitlePosition(position)`, `mpvSetSubtitleScale(scale)`
 
-Queue editing remains in `AppContext`, not `VideoSurface`, because queue order and current item ownership live in `playQueueJson` / `playQueueIndex`.
+Queue editing remains in `AppContext`, not `VideoSurface`, because queue order and current item ownership live in `playQueueJson` / `playQueueIndex`. `PlayerOverlay` owns only gesture state and preview animation; the queue model is mutated after a drop/delete action.
 
 ### Poster Card Hover Effects
 
@@ -434,9 +435,13 @@ Queue editing remains in `AppContext`, not `VideoSurface`, because queue order a
 | `playQueuePrevious()` | Switch to previous queue item when available |
 | `playQueueNext()` | Switch to next queue item when available |
 | `playQueueAt(index)` | Switch to a specific queue index |
+| `removePlayQueueItem(index)` | Remove an item from the active queue, adjusting the current index or loading the next item when needed |
+| `movePlayQueueItem(from, to)` | Reorder an item in the active queue while preserving the current item index |
 | `clearPlayQueue()` | Clear active queue and playback item/stream state |
 | `setPlaybackQuality(quality)` | Select playback quality for the current item and emit a new playback stream URL |
 | `reportTimeline(state, timeMs, durationMs)` | POST to `/:/timeline` for Plex progress tracking |
+| `markWatched(ratingKey)` | Mark an item watched via Plex `/:/scrobble`, then refresh stale detail/home/cache data |
+| `markUnwatched(ratingKey)` | Mark an item unwatched via Plex `/:/unscrobble`, then refresh stale detail/home/cache data |
 
 ## Data Flow
 
@@ -477,17 +482,17 @@ Left panel section click
     → Plex PMS /library/sections/{key}/categories
     → Plex PMS /library/sections/{key}/all
   → updates sectionDetailJson, sectionHubsJson, sectionCategoriesJson, sectionContentsJson
-  ← SectionDetailPage shows Recommended, Library, or Categories tab
+  ← SectionDetailPage shows Recommended, Library, Categories, or music Playlists tab
 
 Library tab controls
   → SectionState reads PMS section metadata for status shortcuts, media type pivots, filters, and sorts
-  → media type dropdown uses PMS Type/Meta.Type/Directory pivots and hides search-only entries
+  → media type dropdown uses PMS Type/Meta.Type/Directory pivots and hides search-only entries; music playlists live in the top-level Playlists tab, not this dropdown
   → content fetches preserve Plex-provided keys when available, otherwise use /library/sections/{key}/all
   → title quick index is generated from active section contents using Plex sort-title fields when available
 
 Library tab rendering
-  → SectionLibraryGrid switches between GridView (poster cards) and ListView (rows) based on active type pivot
-  → Playlists in music libraries render as a list view with playlist icon, title, track count, and hover play button
+  → SectionLibraryGrid switches between GridView (poster cards) and ListView (rows) based on active type pivot or the music Playlists tab
+  → Music Playlists tab fetches /playlists?playlistType=audio and renders playlist icon rows with title, track count, and hover play button
   → Folder pivots render as a list view with folder icon and folder-navigation click handling
   → Both playlist and folder rows show a hover play button (z:2) that fades in and queues all contained playable items
   → Clicking a folder's play button calls prepareFolderPlayback(contentKey) to build a queue from the folder contents

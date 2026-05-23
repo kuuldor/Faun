@@ -1926,6 +1926,49 @@ void AppContext::playQueueAt(int index) {
         loadQueueItem(index);
 }
 
+void AppContext::removePlayQueueItem(int index) {
+    if (index < 0 || index >= m_playQueue.size())
+        return;
+
+    if (m_playQueue.size() == 1) {
+        clearPlayQueue();
+        return;
+    }
+
+    const int currentIndex = m_playQueueIndex;
+    m_playQueue.removeAt(index);
+    setPlayQueueJson(QString::fromUtf8(QJsonDocument(m_playQueue).toJson(QJsonDocument::Compact)));
+
+    if (index == currentIndex) {
+        loadQueueItem(qMin(index, m_playQueue.size() - 1));
+    } else if (index < currentIndex) {
+        setPlayQueueIndexValue(currentIndex - 1);
+    } else {
+        emit playQueueIndexChanged();
+    }
+}
+
+void AppContext::movePlayQueueItem(int from, int to) {
+    if (from < 0 || from >= m_playQueue.size() || to < 0 || to >= m_playQueue.size() || from == to)
+        return;
+
+    const int currentIndex = m_playQueueIndex;
+    const QJsonValue item = m_playQueue.at(from);
+    m_playQueue.removeAt(from);
+    m_playQueue.insert(to, item);
+    setPlayQueueJson(QString::fromUtf8(QJsonDocument(m_playQueue).toJson(QJsonDocument::Compact)));
+
+    if (currentIndex == from) {
+        setPlayQueueIndexValue(to);
+    } else if (from < currentIndex && to >= currentIndex) {
+        setPlayQueueIndexValue(currentIndex - 1);
+    } else if (from > currentIndex && to <= currentIndex) {
+        setPlayQueueIndexValue(currentIndex + 1);
+    } else {
+        emit playQueueIndexChanged();
+    }
+}
+
 void AppContext::clearPlayQueue() {
     ++m_playbackRequestSerial;
     m_playQueue = {};
@@ -2046,6 +2089,54 @@ void AppContext::unscrobble() {
 
     auto *reply = m_nam->put(req, QByteArray());
     connect(reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
+}
+
+void AppContext::markWatched(const QString &ratingKey) {
+    setWatchedState(ratingKey, true);
+}
+
+void AppContext::markUnwatched(const QString &ratingKey) {
+    setWatchedState(ratingKey, false);
+}
+
+void AppContext::setWatchedState(const QString &ratingKey, bool watched) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || ratingKey.isEmpty())
+        return;
+
+    QString base = m_serverUrl;
+    while (base.endsWith('/')) base.chop(1);
+
+    QUrl url(base + (watched ? QStringLiteral("/:/scrobble") : QStringLiteral("/:/unscrobble")));
+    QUrlQuery query;
+    query.addQueryItem("identifier", "com.plexapp.plugins.library");
+    query.addQueryItem("key", ratingKey);
+    url.setQuery(query);
+
+    qCInfo(faunPlaybackLog) << (watched ? "Marking item watched:" : "Marking item unwatched:") << ratingKey;
+
+    QNetworkRequest req(url);
+    req.setRawHeader("Accept", "application/json");
+    req.setRawHeader("X-Plex-Client-Identifier", PlexClient::CLIENT_ID);
+    req.setRawHeader("X-Plex-Token", m_authToken.toUtf8());
+    req.setRawHeader("X-Plex-Product", PlexClient::PRODUCT);
+    req.setRawHeader("X-Plex-Platform", PlexClient::PLATFORM);
+
+    auto *reply = m_nam->put(req, QByteArray());
+    connect(reply, &QNetworkReply::finished, this, [this, reply, ratingKey, watched]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            qCWarning(faunPlaybackLog) << "Failed to update watched state"
+                     << "ratingKey" << ratingKey
+                     << "watched" << watched
+                     << "error" << reply->errorString();
+            return;
+        }
+
+        m_sectionCache.clear();
+        m_childrenCache.clear();
+        showItemDetail(ratingKey);
+        refreshHubs();
+    });
 }
 
 void AppContext::clearResumeOffset() {
