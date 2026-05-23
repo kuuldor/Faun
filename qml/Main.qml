@@ -878,6 +878,60 @@ ApplicationWindow {
         }
     }
 
+    Rectangle {
+        id: toastBanner
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: dp(22)
+        width: Math.min(parent.width - dp(48), Math.max(dp(320), toastText.implicitWidth + dp(56)))
+        height: Math.max(dp(48), toastText.implicitHeight + dp(24))
+        radius: dp(16)
+        color: "#202a36"
+        border.color: "#3a4756"
+        border.width: 1
+        opacity: appState.toastMessage.length > 0 ? 1 : 0
+        visible: opacity > 0
+        z: 30
+
+        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+        Text {
+            id: toastText
+            anchors.centerIn: parent
+            width: parent.width - dp(32)
+            text: appState.toastMessage
+            color: "#f2f6fb"
+            font.pixelSize: sp(14)
+            font.weight: Font.DemiBold
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: appState.clearToastMessage()
+        }
+    }
+
+    Timer {
+        id: toastDismissTimer
+        interval: 4500
+        repeat: false
+        onTriggered: appState.clearToastMessage()
+    }
+
+    Connections {
+        target: appState
+        function onToastMessageChanged() {
+            if (appState.toastMessage.length > 0)
+                toastDismissTimer.restart()
+            else
+                toastDismissTimer.stop()
+        }
+    }
+
     Component {
         id: homePage
         HomePage {

@@ -57,6 +57,7 @@ class AppContext : public QObject {
     Q_PROPERTY(QString searchResultsJson READ searchResultsJson WRITE setSearchResultsJson NOTIFY searchResultsJsonChanged)
     Q_PROPERTY(qint64 resumeOffsetMs READ resumeOffsetMs NOTIFY resumeOffsetMsChanged)
     Q_PROPERTY(bool playbackResumePending READ playbackResumePending NOTIFY playbackResumePendingChanged)
+    Q_PROPERTY(QString toastMessage READ toastMessage NOTIFY toastMessageChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -99,6 +100,7 @@ public:
     QString searchResultsJson() const { return m_searchResultsJson; }
     qint64 resumeOffsetMs() const { return m_resumeOffsetMs; }
     bool playbackResumePending() const { return m_playbackResumePending; }
+    QString toastMessage() const { return m_toastMessage; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -170,6 +172,7 @@ public:
     Q_INVOKABLE void markWatched(const QString &ratingKey);
     Q_INVOKABLE void markUnwatched(const QString &ratingKey);
     Q_INVOKABLE void performSearch(const QString &query);
+    Q_INVOKABLE void clearToastMessage();
 
 signals:
     void authTokenChanged();
@@ -208,6 +211,7 @@ signals:
     void searchResultsJsonChanged();
     void resumeOffsetMsChanged();
     void playbackResumePendingChanged();
+    void toastMessageChanged();
 
 private:
     void setServerUrl(const QString &v);
@@ -236,6 +240,7 @@ private:
     void reloadCurrentPlaybackStream();
     QJsonArray qualityOptionsForItem(const QJsonObject &item) const;
     void setWatchedState(const QString &ratingKey, bool watched);
+    void showToastMessage(const QString &message);
 
 
     QString m_authToken;
@@ -282,6 +287,7 @@ private:
     quint64 m_itemDetailRequestSerial = 0;
     quint64 m_playbackRequestSerial = 0;
     quint64 m_childrenRequestSerial = 0;
+    QString m_toastMessage;
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;

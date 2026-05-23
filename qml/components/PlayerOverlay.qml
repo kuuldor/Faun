@@ -31,6 +31,9 @@ Rectangle {
     property string pendingInitialAudioPlexId: ""
     property string pendingInitialSubtitlePlexId: ""
     property string pendingInitialSourceUrl: ""
+    property int playbackStallTicks: 0
+    property int playbackStallNudgeCount: 0
+    property real playbackStallLastPosition: -1
     property bool resumeDialogOpen: false
     property int draggingQueueIndex: -1
     property int queueDragTargetIndex: -1
@@ -536,6 +539,42 @@ Rectangle {
         }
     }
 
+    Timer {
+        id: playbackStallWatchdog
+        interval: 1000
+        repeat: true
+        running: video.playing && !video.loading && video.errorText.length === 0 && video.duration > 0 && video.position < video.duration - 1000 && playerRoot.playbackStallNudgeCount < 1
+        onTriggered: {
+            var currentPosition = video.position || 0
+            if (playbackStallLastPosition < 0 || Math.abs(currentPosition - playbackStallLastPosition) > 250) {
+                playbackStallLastPosition = currentPosition
+                playbackStallTicks = 0
+                return
+            }
+
+            playbackStallTicks++
+            if (playbackStallTicks < 4)
+                return
+
+            playbackStallNudgeCount++
+            playbackStallTicks = 0
+            playbackStallLastPosition = currentPosition
+            debugLog("QML nudging stalled playback", "position", video.position, "duration", video.duration, "source", String(video.source || ""))
+            video.mpvPause()
+            playbackStallNudgeTimer.restart()
+        }
+    }
+
+    Timer {
+        id: playbackStallNudgeTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            if (playerRoot.visible && video.source && video.errorText.length === 0)
+                video.mpvPlay()
+        }
+    }
+
     VideoSurface {
         id: video
         x: playerRoot.minimized ? playerRoot.minimizedPreviewMargin : 0
@@ -544,20 +583,24 @@ Rectangle {
         height: playerRoot.minimized ? playerRoot.minimizedPreviewHeight : playerRoot.height
         z: playerRoot.minimized ? 3 : 0
         onPositionChanged: if (!seekSlider.pressed) playerRoot.seekValue = position || 0
+        onSourceChanged: {
+            playerRoot.playbackStallTicks = 0
+            playerRoot.playbackStallNudgeCount = 0
+            playerRoot.playbackStallLastPosition = -1
+            playbackStallNudgeTimer.stop()
+        }
+        onPlayingChanged: if (!playing) playbackStallTicks = 0
         onLoadingChanged: {
             if (loading) {
                 appState.reportTimeline("buffering", position || 0, duration || 0)
             } else {
                 if (playing) appState.reportTimeline("playing", position || 0, duration || 0)
-                applyPendingInitialTrackSelection()
                 if (appState && appState.resumeOffsetMs > 0) {
                     video.mpvSeek(appState.resumeOffsetMs)
                     appState.clearResumeOffset()
                 }
             }
         }
-        onAudioTracksJsonChanged: applyPendingInitialTrackSelection()
-        onSubtitleTracksJsonChanged: applyPendingInitialTrackSelection()
         onPlaybackEnded: {
             if (repeatMode === 2) {
                 video.mpvReplay()
@@ -622,6 +665,7 @@ Rectangle {
             video.setPlexHeaders(appState.authToken)
             queueInitialTrackSelection()
             video.mpvSetInitialTracks(pendingInitialAudioMpvId(), pendingInitialSubtitleMpvId())
+            clearPendingInitialTrackSelection()
             video.source = appState.playbackStreamUrl
             show()
         }
@@ -1894,7 +1938,6 @@ Rectangle {
         pendingInitialSubtitlePlexId = appState.playbackSubtitleStreamId || "0"
         pendingInitialSourceUrl = appState.playbackStreamUrl || ""
         debugLog("QML queued initial track selection", "audioPlexStreamID", pendingInitialAudioPlexId, "subtitlePlexStreamID", pendingInitialSubtitlePlexId, "source", pendingInitialSourceUrl)
-        Qt.callLater(applyPendingInitialTrackSelection)
     }
 
     function pendingInitialAudioMpvId() {

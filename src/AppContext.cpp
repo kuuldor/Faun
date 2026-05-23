@@ -338,6 +338,23 @@ void AppContext::setUiScale(double v) {
     }
 }
 
+void AppContext::showToastMessage(const QString &message) {
+    const QString trimmed = message.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    m_toastMessage.clear();
+    emit toastMessageChanged();
+    m_toastMessage = trimmed;
+    emit toastMessageChanged();
+}
+
+void AppContext::clearToastMessage() {
+    if (m_toastMessage.isEmpty())
+        return;
+    m_toastMessage.clear();
+    emit toastMessageChanged();
+}
+
 void AppContext::applyServerConnection(const QString &serverUrl, const QString &serverName, bool manual) {
     const QString url = serverUrl.trimmed();
     if (url.isEmpty())
@@ -682,11 +699,14 @@ void AppContext::showItemDetail(const QString &ratingKey) {
     setItemExtrasJson("[]");
     setItemRelatedHubsJson("[]");
     fetchItemDiscoveryData(ratingKey, requestSerial);
-    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, requestSerial](bool ok, const QString &, const QJsonArray &metadata) {
+    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, requestSerial](bool ok, const QString &error, const QJsonArray &metadata) {
         if (requestSerial != m_itemDetailRequestSerial)
             return;
-        if (ok && !metadata.isEmpty())
+        if (ok && !metadata.isEmpty()) {
             setItemDetailJson(QString::fromUtf8(QJsonDocument(metadata.first().toObject()).toJson(QJsonDocument::Compact)));
+            return;
+        }
+        showToastMessage(error.isEmpty() ? QStringLiteral("Could not load item details") : QStringLiteral("Could not load item details: %1").arg(error));
     });
 }
 
@@ -736,13 +756,15 @@ void AppContext::browseChildren(const QString &ratingKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
     const quint64 requestSerial = ++m_childrenRequestSerial;
     setChildrenJson("[]");
-    m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey, requestSerial](bool ok, const QString &, const QJsonArray &children) {
+    m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey, requestSerial](bool ok, const QString &error, const QJsonArray &children) {
         if (requestSerial != m_childrenRequestSerial)
             return;
         if (ok) {
             m_childrenCache[ratingKey] = children;
             setChildrenJson(QString::fromUtf8(QJsonDocument(children).toJson(QJsonDocument::Compact)));
+            return;
         }
+        showToastMessage(error.isEmpty() ? QStringLiteral("Could not load items") : QStringLiteral("Could not load items: %1").arg(error));
     });
 }
 
@@ -750,13 +772,15 @@ void AppContext::browsePlaylistItems(const QString &playlistKey) {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || playlistKey.isEmpty()) return;
     const quint64 requestSerial = ++m_childrenRequestSerial;
     setChildrenJson("[]");
-    m_client->fetchPlaylistItems(m_nam, m_serverUrl, m_authToken, playlistKey, [this, playlistKey, requestSerial](bool ok, const QString &, const QJsonArray &items) {
+    m_client->fetchPlaylistItems(m_nam, m_serverUrl, m_authToken, playlistKey, [this, playlistKey, requestSerial](bool ok, const QString &error, const QJsonArray &items) {
         if (requestSerial != m_childrenRequestSerial)
             return;
         if (ok) {
             m_childrenCache[playlistKey] = items;
             setChildrenJson(QString::fromUtf8(QJsonDocument(items).toJson(QJsonDocument::Compact)));
+            return;
         }
+        showToastMessage(error.isEmpty() ? QStringLiteral("Could not load playlist") : QStringLiteral("Could not load playlist: %1").arg(error));
     });
 }
 
@@ -782,7 +806,7 @@ void AppContext::browseFlattenedPhotoChildren(const QString &ratingKey) {
                 continue;
 
             visitedKeys->insert(nextKey);
-            m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, nextKey, [this, requestSerial, ratingKey, pendingKeys, visitedKeys, mediaItems, fetchNext](bool ok, const QString &, const QJsonArray &children) {
+            m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, nextKey, [this, requestSerial, ratingKey, pendingKeys, visitedKeys, mediaItems, fetchNext](bool ok, const QString &error, const QJsonArray &children) {
                 if (requestSerial != m_childrenRequestSerial)
                     return;
 
@@ -799,6 +823,8 @@ void AppContext::browseFlattenedPhotoChildren(const QString &ratingKey) {
                         if (isPlayableQueueItem(child))
                             mediaItems->append(child);
                     }
+                } else {
+                    showToastMessage(error.isEmpty() ? QStringLiteral("Could not load photo album") : QStringLiteral("Could not load photo album: %1").arg(error));
                 }
 
                 (*fetchNext)();
@@ -1326,10 +1352,13 @@ void AppContext::preparePlayback(const QString &ratingKey, bool resumeFromOffset
         setResumeOffsetMs(0);
     const quint64 requestSerial = ++m_playbackRequestSerial;
 
-    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey, requestSerial](bool ok, const QString &, const QJsonArray &metadata) {
+    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, ratingKey, requestSerial](bool ok, const QString &error, const QJsonArray &metadata) {
         if (requestSerial != m_playbackRequestSerial)
             return;
-        if (!ok || metadata.isEmpty()) return;
+        if (!ok || metadata.isEmpty()) {
+            showToastMessage(error.isEmpty() ? QStringLiteral("Could not start playback") : QStringLiteral("Could not start playback: %1").arg(error));
+            return;
+        }
 
         QJsonObject item = normalizeQueueItem(metadata.first().toObject());
         const QString parentKey = item["parent_rating_key"].toString();
@@ -1462,7 +1491,7 @@ void AppContext::preparePlaylistPlayback(const QString &playlistKey) {
     setPlaybackStreamUrl("");
     const quint64 requestSerial = ++m_playbackRequestSerial;
 
-    m_client->fetchPlaylistItems(m_nam, m_serverUrl, m_authToken, playlistKey, [this, requestSerial](bool ok, const QString &, const QJsonArray &items) {
+    m_client->fetchPlaylistItems(m_nam, m_serverUrl, m_authToken, playlistKey, [this, requestSerial](bool ok, const QString &error, const QJsonArray &items) {
         if (requestSerial != m_playbackRequestSerial)
             return;
 
@@ -1477,8 +1506,10 @@ void AppContext::preparePlaylistPlayback(const QString &playlistKey) {
 
         if (!queue.isEmpty())
             setQueueAndPlay(queue, 0);
-        else
+        else {
             clearPlayQueue();
+            showToastMessage(ok ? QStringLiteral("No playable items found in playlist") : QStringLiteral("Could not start playlist: %1").arg(error));
+        }
     });
 }
 
@@ -1491,7 +1522,7 @@ void AppContext::prepareFolderPlayback(const QString &contentKey) {
     setPlaybackStreamUrl("");
     const quint64 requestSerial = ++m_playbackRequestSerial;
 
-    m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, contentKey, [this, requestSerial](bool ok, const QString &, const QJsonArray &items) {
+    m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, contentKey, [this, requestSerial](bool ok, const QString &error, const QJsonArray &items) {
         if (requestSerial != m_playbackRequestSerial)
             return;
 
@@ -1506,8 +1537,10 @@ void AppContext::prepareFolderPlayback(const QString &contentKey) {
 
         if (!queue.isEmpty())
             setQueueAndPlay(queue, 0);
-        else
+        else {
             clearPlayQueue();
+            showToastMessage(ok ? QStringLiteral("No playable items found in folder") : QStringLiteral("Could not start folder playback: %1").arg(error));
+        }
     });
 }
 
@@ -1538,7 +1571,7 @@ void AppContext::prepareCollectionPlaybackFromItem(const QString &ratingKey) {
                 continue;
 
             visitedKeys->insert(nextKey);
-            m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, nextKey, [this, requestSerial, pendingKeys, visitedKeys, queue, fetchNext](bool ok, const QString &, const QJsonArray &children) {
+            m_client->fetchChildren(m_nam, m_serverUrl, m_authToken, nextKey, [this, requestSerial, pendingKeys, visitedKeys, queue, fetchNext](bool ok, const QString &error, const QJsonArray &children) {
                 if (requestSerial != m_playbackRequestSerial)
                     return;
 
@@ -1555,6 +1588,8 @@ void AppContext::prepareCollectionPlaybackFromItem(const QString &ratingKey) {
                         if (isPlayableQueueItem(child))
                             queue->append(child);
                     }
+                } else {
+                    showToastMessage(error.isEmpty() ? QStringLiteral("Could not load collection items") : QStringLiteral("Could not load collection items: %1").arg(error));
                 }
 
                 (*fetchNext)();
@@ -1568,6 +1603,7 @@ void AppContext::prepareCollectionPlaybackFromItem(const QString &ratingKey) {
         }
 
         clearPlayQueue();
+        showToastMessage(QStringLiteral("No playable items found"));
     };
 
     (*fetchNext)();
@@ -1633,11 +1669,13 @@ void AppContext::loadQueueItem(int index) {
     setPlayQueueIndexValue(index);
     setPlaybackStreamUrl("");
 
-    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, requestSerial](bool ok, const QString &, const QJsonArray &metadata) {
+    m_client->fetchItemDetails(m_nam, m_serverUrl, m_authToken, ratingKey, [this, requestSerial](bool ok, const QString &error, const QJsonArray &metadata) {
         if (requestSerial != m_playbackRequestSerial)
             return;
-        if (!ok || metadata.isEmpty())
+        if (!ok || metadata.isEmpty()) {
+            showToastMessage(error.isEmpty() ? QStringLiteral("Could not load playback item") : QStringLiteral("Could not load playback item: %1").arg(error));
             return;
+        }
 
         QJsonObject item = metadata.first().toObject();
         m_currentPlaybackItem = item;
@@ -1739,12 +1777,16 @@ void AppContext::loadQueueItem(int index) {
                     setPlaybackStreamUrl(url);
                 }
             }
+            if (thumb.isEmpty())
+                showToastMessage(QStringLiteral("No playable media found"));
             return;
         }
 
         const QJsonArray parts = media.first().toObject()["Part"].toArray();
-        if (parts.isEmpty())
+        if (parts.isEmpty()) {
+            showToastMessage(QStringLiteral("No playable media found"));
             return;
+        }
 
         const QString partKey = parts.first().toObject()["key"].toString();
         const QString streamUrl = streamUrlForPartKey(partKey);
@@ -1755,6 +1797,8 @@ void AppContext::loadQueueItem(int index) {
             } else {
                 setPlaybackStreamUrl(streamUrl);
             }
+        } else {
+            showToastMessage(QStringLiteral("Could not build playback URL"));
         }
     });
 }
@@ -2129,6 +2173,7 @@ void AppContext::setWatchedState(const QString &ratingKey, bool watched) {
                      << "ratingKey" << ratingKey
                      << "watched" << watched
                      << "error" << reply->errorString();
+            showToastMessage(watched ? QStringLiteral("Could not mark item watched") : QStringLiteral("Could not mark item unwatched"));
             return;
         }
 
@@ -2165,6 +2210,7 @@ void AppContext::performSearch(const QString &query) {
     m_client->fetchSearch(m_nam, m_serverUrl, m_authToken, query.trimmed(), [this](bool ok, const QString &error, const QVector<HubInfo> &hubs) {
         if (!ok) {
             qWarning("Search failed: %s", qPrintable(error));
+            showToastMessage(error.isEmpty() ? QStringLiteral("Search failed") : QStringLiteral("Search failed: %1").arg(error));
             return;
         }
         QJsonArray arr;

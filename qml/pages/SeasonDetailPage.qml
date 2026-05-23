@@ -99,7 +99,7 @@ Item {
             return
         var key = episode.rating_key || episode.ratingKey || ""
         if (key)
-            appState.preparePlaybackFromItems(key, JSON.stringify(episodes))
+            appState.preparePlayback(key)
     }
 
     function episodeProgressRatio(item) {
@@ -184,12 +184,25 @@ Item {
                     }
                 }
                 ColumnLayout {
+                    Layout.preferredHeight: root.helpers ? root.helpers.dp(240) : 240
                     spacing: 8
                     Text {
                         text: root.seasonDetail ? (root.seasonDetail.leafCount || root.episodes.length || 0) + " episodes" : ""
                         color: "#9fb0c4"
                         font.pixelSize: root.helpers ? root.helpers.sp(16) : 16
                     }
+                    Text {
+                        visible: !!(root.seasonDetail && root.seasonDetail.summary && root.seasonDetail.summary.length > 0)
+                        text: root.seasonDetail ? (root.seasonDetail.summary || "") : ""
+                        color: "#8b9bb5"
+                        font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
+                        wrapMode: Text.WordWrap
+                        Layout.maximumWidth: 500
+                        Layout.fillWidth: true
+                        maximumLineCount: 4
+                        elide: Text.ElideRight
+                    }
+                    Item { Layout.fillHeight: true }
                     Rectangle {
                         visible: root.episodes.length > 0
                         width: root.helpers ? root.helpers.dp(148) : 148
@@ -210,18 +223,6 @@ Item {
                             text: "▶  Next Episode"
                         }
                     }
-                    Text {
-                        visible: !!(root.seasonDetail && root.seasonDetail.summary && root.seasonDetail.summary.length > 0)
-                        text: root.seasonDetail ? (root.seasonDetail.summary || "") : ""
-                        color: "#8b9bb5"
-                        font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
-                        wrapMode: Text.WordWrap
-                        Layout.maximumWidth: 500
-                        Layout.fillWidth: true
-                        maximumLineCount: 4
-                        elide: Text.ElideRight
-                    }
-                    Item { Layout.fillHeight: true }
                 }
             }
 
