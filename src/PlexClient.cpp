@@ -2,7 +2,12 @@
 #include "Logging.h"
 
 #include <QDebug>
+#include <QTimer>
 #include <QUrlQuery>
+#include <QUuid>
+
+#include <cstdio>
+#include <memory>
 
 namespace {
 QString trimmedBaseUrl(QString baseUrl) {
@@ -27,6 +32,47 @@ QString sanitizedUrl(QUrl url) {
         query.removeAllQueryItems(QStringLiteral("X-Plex-Token"));
     url.setQuery(query);
     return url.toString(QUrl::RemoveUserInfo);
+}
+
+void appendObject(QJsonArray *array, const QJsonObject &object, const QString &path, QStringList *paths) {
+    if (object.isEmpty())
+        return;
+    array->append(object);
+    paths->append(path);
+}
+
+void appendArray(QJsonArray *array, const QJsonArray &source, const QString &path, QStringList *paths) {
+    if (source.isEmpty())
+        return;
+    for (const auto &value : source)
+        array->append(value.toObject());
+    paths->append(path + QStringLiteral("[%1]").arg(source.size()));
+}
+
+QJsonArray extractLiveTvTuneMetadata(const QJsonObject &container, QStringList *paths) {
+    QJsonArray metadata;
+    appendArray(&metadata, container["Metadata"].toArray(), QStringLiteral("MediaContainer.Metadata"), paths);
+
+    const QJsonArray subscriptions = container["MediaSubscription"].toArray();
+    for (int i = 0; i < subscriptions.size(); ++i) {
+        const QJsonObject subscription = subscriptions.at(i).toObject();
+        appendObject(&metadata, subscription["Metadata"].toObject(), QStringLiteral("MediaContainer.MediaSubscription[%1].Metadata").arg(i), paths);
+        appendObject(&metadata, subscription["Video"].toObject(), QStringLiteral("MediaContainer.MediaSubscription[%1].Video").arg(i), paths);
+
+        const QJsonArray operations = subscription["MediaGrabOperation"].toArray();
+        for (int j = 0; j < operations.size(); ++j) {
+            const QJsonObject operation = operations.at(j).toObject();
+            appendObject(&metadata, operation["Metadata"].toObject(), QStringLiteral("MediaContainer.MediaSubscription[%1].MediaGrabOperation[%2].Metadata").arg(i).arg(j), paths);
+        }
+    }
+
+    const QJsonArray operations = container["MediaGrabOperation"].toArray();
+    for (int i = 0; i < operations.size(); ++i) {
+        const QJsonObject operation = operations.at(i).toObject();
+        appendObject(&metadata, operation["Metadata"].toObject(), QStringLiteral("MediaContainer.MediaGrabOperation[%1].Metadata").arg(i), paths);
+    }
+
+    return metadata;
 }
 }
 
@@ -119,6 +165,24 @@ void PlexClient::fetchResources(QNetworkAccessManager *nam, const QString &token
     });
 }
 
+void PlexClient::fetchMediaProviders(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, SectionsCallback callback) {
+    QUrl url(trimmedBaseUrl(baseUrl) + "/media/providers");
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonArray providers = doc.object()["MediaContainer"].toObject()["MediaProvider"].toArray();
+        callback(true, {}, providers);
+    });
+}
+
 void PlexClient::fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, HubsCallback callback) {
     QString urlStr = baseUrl;
     while (urlStr.endsWith('/')) urlStr.chop(1);
@@ -145,6 +209,57 @@ void PlexClient::fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, c
         for (const auto &val : hubArray) {
             hubs.append(parseHub(val.toObject()));
         }
+        callback(true, {}, hubs);
+    });
+}
+
+void PlexClient::fetchHubsByKey(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &hubKey, HubsCallback callback) {
+    QUrl url = resolvePmsUrl(baseUrl, hubKey);
+    QUrlQuery query(url);
+    query.removeQueryItem("count");
+    query.addQueryItem("count", "18");
+    url.setQuery(query);
+    auto req = buildRequest(url, token);
+    req.setRawHeader("X-Plex-Container-Start", "0");
+    req.setRawHeader("X-Plex-Container-Size", "18");
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray hubArray = container["Hub"].toArray();
+        QVector<HubInfo> hubs;
+        for (const auto &val : hubArray)
+            hubs.append(parseHub(val.toObject()));
+
+        if (hubs.isEmpty()) {
+            HubInfo hub;
+            hub.title = container["title"].toString("Untitled");
+            hub.key = container["key"].toString();
+            hub.hubType = container["type"].toString();
+            hub.size = container["totalSize"].toInt(container["size"].toInt());
+            QJsonArray metadata = container["Directory"].toArray();
+            const QJsonArray metadataItems = container["Metadata"].toArray();
+            for (const auto &item : metadataItems)
+                metadata.append(item);
+            for (const auto &val : metadata)
+                hub.items.append(parseMediaItem(val.toObject()));
+            QJsonArray itemList;
+            for (const auto &item : hub.items)
+                itemList.append(item.toJson());
+            hub.itemList = itemList;
+            if (hub.size == 0)
+                hub.size = hub.items.size();
+            if (!hub.itemList.isEmpty())
+                hubs.append(hub);
+        }
+
         callback(true, {}, hubs);
     });
 }
@@ -258,12 +373,12 @@ void PlexClient::fetchHub(QNetworkAccessManager *nam, const QString &baseUrl, co
         for (const auto &item : metadataItems)
             metadata.append(item);
 
-        for (const auto &val : metadata)
-            hub.items.append(parseMediaItem(val.toObject()));
-
         QJsonArray itemList;
-        for (const auto &item : hub.items)
-            itemList.append(item.toJson());
+        for (const auto &val : metadata) {
+            const QJsonObject item = val.toObject();
+            hub.items.append(parseMediaItem(item));
+            itemList.append(normalizeMediaObject(item));
+        }
         hub.itemList = itemList;
         if (hub.size == 0)
             hub.size = hub.items.size();
@@ -283,16 +398,15 @@ HubInfo PlexClient::parseHub(const QJsonObject &obj) {
     for (const auto &item : metadataItems)
         metadata.append(item);
     hub.items.clear();
-    for (const auto &val : metadata) {
-        hub.items.append(parseMediaItem(val.toObject()));
-    }
-    if (hub.size == 0) hub.size = hub.items.size();
 
     QJsonArray itemList;
-    for (const auto &item : hub.items) {
-        itemList.append(item.toJson());
+    for (const auto &val : metadata) {
+        const QJsonObject item = val.toObject();
+        hub.items.append(parseMediaItem(item));
+        itemList.append(normalizeMediaObject(item));
     }
     hub.itemList = itemList;
+    if (hub.size == 0) hub.size = hub.items.size();
     return hub;
 }
 
@@ -341,6 +455,11 @@ QJsonObject HubInfo::toJson() const {
     obj["key"] = key;
     obj["hub_type"] = hubType;
     obj["size"] = size;
+    if (!itemList.isEmpty()) {
+        obj["items"] = itemList;
+        return obj;
+    }
+
     QJsonArray arr;
     for (const auto &item : items) {
         arr.append(item.toJson());
@@ -482,6 +601,214 @@ void PlexClient::fetchSectionContentsByKey(QNetworkAccessManager *nam, const QSt
             metadata.append(item);
         callback(true, {}, PlexClient::normalizeMediaArray(metadata));
     });
+}
+
+void PlexClient::fetchLiveTvChannels(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &providerIdentifier, SectionsCallback callback) {
+    if (providerIdentifier.isEmpty()) {
+        callback(false, QStringLiteral("Missing Live TV provider identifier"), {});
+        return;
+    }
+
+    const QString key = QStringLiteral("/") + providerIdentifier + QStringLiteral("/lineups/dvr/channels");
+    QUrl url = resolvePmsUrl(baseUrl, key);
+    QUrlQuery query(url);
+    query.addQueryItem(QStringLiteral("X-Plex-Provider-Version"), QStringLiteral("7.2"));
+    query.addQueryItem(QStringLiteral("X-Plex-Text-Format"), QStringLiteral("plain"));
+    query.addQueryItem(QStringLiteral("X-Plex-Language"), QStringLiteral("en"));
+    url.setQuery(query);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()["MediaContainer"].toObject();
+        QJsonArray channels = container["Channel"].toArray();
+        if (channels.isEmpty())
+            channels = container["Directory"].toArray();
+        if (channels.isEmpty())
+            channels = container["Metadata"].toArray();
+        callback(true, {}, PlexClient::normalizeMediaArray(channels));
+    });
+}
+
+void PlexClient::fetchLiveTvGuide(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &providerIdentifier, qint64 beginsAt, qint64 endsAt, SectionsCallback callback) {
+    if (providerIdentifier.isEmpty()) {
+        callback(true, {}, {});
+        return;
+    }
+
+    auto extractItems = [](const QJsonObject &container) -> QJsonArray {
+        QJsonArray items = container[QStringLiteral("Metadata")].toArray();
+        const QStringList keys = { QStringLiteral("Directory"), QStringLiteral("Video"), QStringLiteral("Channel"), QStringLiteral("Grid"), QStringLiteral("Guide"), QStringLiteral("MediaSubscription") };
+        for (const auto &k : keys) {
+            const QJsonArray vals = container[k].toArray();
+            for (const auto &v : vals)
+                items.append(v);
+        }
+        return items;
+    };
+
+    auto fetchWatchNowFallback = [=]() {
+        QUrl wnUrl = resolvePmsUrl(baseUrl, QStringLiteral("/") + providerIdentifier + QStringLiteral("/watchnow/all"));
+        qWarning().noquote() << "LIVE_TV_GUIDE" << "watchnow-all" << sanitizedUrl(wnUrl);
+        auto req = buildRequest(wnUrl, token);
+        req.setRawHeader("X-Plex-Container-Start", "0");
+        req.setRawHeader("X-Plex-Container-Size", "2000");
+        auto *reply = nam->get(req);
+        connect(reply, &QNetworkReply::finished, this, [reply, callback, extractItems]() {
+            reply->deleteLater();
+            QJsonArray items;
+            if (reply->error() == QNetworkReply::NoError) {
+                QJsonObject c = QJsonDocument::fromJson(reply->readAll()).object()[QStringLiteral("MediaContainer")].toObject();
+                items = extractItems(c);
+            } else {
+                qWarning().noquote() << "LIVE_TV_GUIDE_ERR watchnow-all" << reply->errorString();
+            }
+            const QJsonArray normalized = normalizeMediaArray(items);
+            qWarning().noquote() << "LIVE_TV_GUIDE_RESP watchnow-all items" << normalized.size();
+            if (!normalized.isEmpty())
+                qWarning().noquote() << "LIVE_TV_GUIDE_FIRST watchnow-all" << QString::fromUtf8(QJsonDocument(normalized.first().toObject()).toJson(QJsonDocument::Compact)).left(2000);
+            callback(true, {}, normalized);
+        });
+    };
+
+    QUrl gridUrl = resolvePmsUrl(baseUrl, QStringLiteral("/") + providerIdentifier + QStringLiteral("/grid"));
+    {
+        QUrlQuery q;
+        q.addQueryItem(QStringLiteral("sort"), QStringLiteral("beginsAt"));
+        q.addQueryItem(QStringLiteral("endsAt>>"), QString::number(beginsAt));
+        q.addQueryItem(QStringLiteral("beginsAt<<"), QString::number(endsAt));
+        q.addQueryItem(QStringLiteral("X-Plex-Provider-Version"), QStringLiteral("7.2"));
+        q.addQueryItem(QStringLiteral("X-Plex-Text-Format"), QStringLiteral("plain"));
+        q.addQueryItem(QStringLiteral("X-Plex-Language"), QStringLiteral("en"));
+        gridUrl.setQuery(q);
+    }
+    qWarning().noquote() << "LIVE_TV_GUIDE" << "grid" << sanitizedUrl(gridUrl);
+    {
+        auto req = buildRequest(gridUrl, token);
+        req.setRawHeader("X-Plex-Container-Start", "0");
+        req.setRawHeader("X-Plex-Container-Size", "2000");
+        auto *reply = nam->get(req);
+        connect(reply, &QNetworkReply::finished, this, [reply, callback, extractItems, fetchWatchNowFallback]() {
+            reply->deleteLater();
+            QJsonArray items;
+            if (reply->error() == QNetworkReply::NoError) {
+                QJsonObject c = QJsonDocument::fromJson(reply->readAll()).object()[QStringLiteral("MediaContainer")].toObject();
+                items = extractItems(c);
+            } else {
+                qWarning().noquote() << "LIVE_TV_GUIDE_ERR grid" << reply->errorString();
+            }
+            const QJsonArray normalized = normalizeMediaArray(items);
+            qWarning().noquote() << "LIVE_TV_GUIDE_RESP grid items" << normalized.size();
+            if (!normalized.isEmpty())
+                qWarning().noquote() << "LIVE_TV_GUIDE_FIRST grid" << QString::fromUtf8(QJsonDocument(normalized.first().toObject()).toJson(QJsonDocument::Compact)).left(2000);
+            if (!normalized.isEmpty()) {
+                callback(true, {}, normalized);
+                return;
+            }
+            fetchWatchNowFallback();
+        });
+    }
+}
+
+void PlexClient::tuneLiveTvChannel(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &dvrId, const QString &channelIdentifier, SectionsCallback callback) {
+    if (dvrId.isEmpty() || channelIdentifier.isEmpty()) {
+        callback(false, QStringLiteral("Missing Live TV DVR or channel identifier"), {});
+        return;
+    }
+
+    QUrl url(trimmedBaseUrl(baseUrl) + QStringLiteral("/livetv/dvrs/") + dvrId + QStringLiteral("/channels/") + QUrl::toPercentEncoding(channelIdentifier) + QStringLiteral("/tune"));
+    QUrlQuery query(url);
+    query.addQueryItem(QStringLiteral("X-Plex-Product"), QString::fromLatin1(PRODUCT));
+    query.addQueryItem(QStringLiteral("X-Plex-Version"), QString::fromLatin1(VERSION));
+    query.addQueryItem(QStringLiteral("X-Plex-Client-Identifier"), QString::fromLatin1(CLIENT_ID));
+    query.addQueryItem(QStringLiteral("X-Plex-Platform"), QString::fromLatin1(PLATFORM));
+    query.addQueryItem(QStringLiteral("X-Plex-Device"), QString::fromLatin1(DEVICE));
+    query.addQueryItem(QStringLiteral("X-Plex-Model"), QStringLiteral("standalone"));
+    query.addQueryItem(QStringLiteral("X-Plex-Features"), QStringLiteral("external-media,indirect-media,hub-style-list"));
+    query.addQueryItem(QStringLiteral("X-Plex-Language"), QStringLiteral("en"));
+    if (!token.isEmpty())
+        query.addQueryItem(QStringLiteral("X-Plex-Token"), token);
+    query.addQueryItem(QStringLiteral("X-Plex-Session-Id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+    query.addQueryItem(QStringLiteral("X-Plex-Playback-Session-Id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+    query.addQueryItem(QStringLiteral("X-Plex-Playback-Id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+    query.addQueryItem(QStringLiteral("X-Plex-Session-Identifier"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+    url.setQuery(query);
+    const QString browserUrl = url.toString(QUrl::RemoveUserInfo);
+    qWarning().noquote() << "LIVE_TV_TUNE_FULL_URL_WITH_TOKEN" << browserUrl;
+    qWarning().noquote() << "LIVE_TV_TUNE_TOKEN" << token;
+    std::fprintf(stderr, "LIVE_TV_TUNE_FULL_URL_WITH_TOKEN %s\n", qPrintable(browserUrl));
+    std::fprintf(stderr, "LIVE_TV_TUNE_TOKEN %s\n", qPrintable(token));
+    constexpr int maxAttempts = 4;
+    constexpr int retryDelayMs = 900;
+    auto sendAttempt = std::make_shared<std::function<void(int)>>();
+    *sendAttempt = [=](int attempt) {
+        auto req = buildRequest(url, token);
+        auto *reply = nam->post(req, QByteArray());
+
+        connect(reply, &QNetworkReply::finished, this, [=]() {
+            reply->deleteLater();
+            const QByteArray body = reply->readAll();
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
+            const QString bodyText = QString::fromUtf8(body);
+            qWarning().noquote() << "LIVE_TV_TUNE_RESPONSE_STATUS" << status
+                                 << "attempt" << attempt + 1
+                                 << "networkError" << static_cast<int>(reply->error())
+                                 << "error" << reply->errorString()
+                                 << "contentType" << contentType;
+            qWarning().noquote() << "LIVE_TV_TUNE_RESPONSE_BODY" << bodyText;
+            std::fprintf(stderr, "LIVE_TV_TUNE_RESPONSE_STATUS %d attempt %d networkError %d error %s contentType %s\n",
+                         status,
+                         attempt + 1,
+                         static_cast<int>(reply->error()),
+                         qPrintable(reply->errorString()),
+                         qPrintable(contentType));
+            std::fprintf(stderr, "LIVE_TV_TUNE_RESPONSE_BODY %s\n", qPrintable(bodyText));
+            if (reply->error() != QNetworkReply::NoError) {
+                QString error = reply->errorString();
+                if (status > 0)
+                    error += QStringLiteral(" (HTTP %1)").arg(status);
+                if (!body.isEmpty())
+                    error += QStringLiteral(": %1").arg(QString::fromUtf8(body).left(500));
+                callback(false, error, {});
+                return;
+            }
+
+            QJsonDocument doc = QJsonDocument::fromJson(body);
+            const QJsonObject container = doc.object()["MediaContainer"].toObject();
+            QStringList metadataPaths;
+            QJsonArray metadata = extractLiveTvTuneMetadata(container, &metadataPaths);
+            qWarning().noquote() << "LIVE_TV_TUNE_METADATA_PATHS" << metadataPaths.join(QStringLiteral(", "));
+            qWarning().noquote() << "LIVE_TV_TUNE_METADATA_RAW" << QString::fromUtf8(QJsonDocument(metadata).toJson(QJsonDocument::Compact));
+            if (metadata.isEmpty()) {
+                const int containerStatus = container[QStringLiteral("status")].toInt(0);
+                if (containerStatus < 0 && attempt + 1 < maxAttempts) {
+                    qWarning().noquote() << "LIVE_TV_TUNE_RETRY status" << containerStatus
+                                         << "message" << container[QStringLiteral("message")].toString()
+                                         << "nextAttempt" << attempt + 2;
+                    QTimer::singleShot(retryDelayMs, this, [sendAttempt, attempt]() {
+                        (*sendAttempt)(attempt + 1);
+                    });
+                    return;
+                }
+                const QString error = QStringLiteral("Live TV tune response did not contain Metadata. Container keys: %1")
+                    .arg(container.keys().join(QStringLiteral(", ")));
+                callback(false, error, {});
+                return;
+            }
+            QJsonArray normalized = PlexClient::normalizeMediaArray(metadata);
+            qWarning().noquote() << "LIVE_TV_TUNE_METADATA_NORMALIZED" << QString::fromUtf8(QJsonDocument(normalized).toJson(QJsonDocument::Compact));
+            callback(true, {}, normalized);
+        });
+    };
+    (*sendAttempt)(0);
 }
 
 void PlexClient::fetchItemDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback) {

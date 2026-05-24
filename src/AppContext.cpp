@@ -262,6 +262,495 @@ QString serversToJson(const QVector<MediaServer> &servers) {
     return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
 }
 
+QString sectionKeyFromDirectory(const QJsonObject &dir) {
+    const QString id = jsonIdString(dir["id"]);
+    if (!id.isEmpty())
+        return id;
+
+    const QString key = dir["key"].toString();
+    static const QRegularExpression sectionPathPattern(QStringLiteral("/library/sections/([^/?]+)"));
+    const QRegularExpressionMatch match = sectionPathPattern.match(key);
+    if (match.hasMatch())
+        return match.captured(1);
+    return key;
+}
+
+QJsonObject navigationItemFromLibrarySection(const QJsonObject &section) {
+    QJsonObject item = section;
+    const QString sectionKey = sectionKeyFromDirectory(section);
+    item["key"] = sectionKey;
+    item["sectionKey"] = sectionKey;
+    item["kind"] = QStringLiteral("librarySection");
+    if (item["title"].toString().isEmpty())
+        item["title"] = QStringLiteral("Library");
+    return item;
+}
+
+QJsonArray navigationItemsFromSections(const QJsonArray &sections) {
+    QJsonArray items;
+    for (const auto &value : sections)
+        items.append(navigationItemFromLibrarySection(value.toObject()));
+    return items;
+}
+
+QJsonObject navigationItemFromProviderDirectory(const QJsonObject &provider, const QJsonObject &dir) {
+    QJsonObject item = dir;
+    item["kind"] = QStringLiteral("providerDirectory");
+    item["providerIdentifier"] = provider["identifier"].toString();
+    item["providerTitle"] = provider["title"].toString();
+    item["providerProtocols"] = provider["protocols"].toString();
+    if (item["title"].toString().isEmpty())
+        item["title"] = provider["title"].toString(QStringLiteral("Provider"));
+    return item;
+}
+
+bool isLiveTvProvider(const QJsonObject &provider) {
+    const QString protocols = provider["protocols"].toString().toLower();
+    const QString identifier = provider["identifier"].toString().toLower();
+    const QString title = provider["title"].toString().toLower();
+    return protocols.contains(QStringLiteral("livetv"))
+        || identifier.startsWith(QStringLiteral("tv.plex.providers.epg"))
+        || title.contains(QStringLiteral("live tv"));
+}
+
+QJsonObject liveTvNavigationItemFromProvider(const QJsonObject &provider, const QJsonArray &features) {
+    QJsonObject fallback;
+    QJsonObject preferred;
+
+    for (const auto &featureValue : features) {
+        const QJsonObject feature = featureValue.toObject();
+        if (feature["type"].toString() != QStringLiteral("content"))
+            continue;
+
+        const QJsonArray directories = feature["Directory"].toArray();
+        for (const auto &dirValue : directories) {
+            const QJsonObject dir = dirValue.toObject();
+            if (fallback.isEmpty())
+                fallback = dir;
+
+            const QString title = dir["title"].toString().toLower();
+            if (dir.contains(QStringLiteral("Pivot")) && (title.contains(QStringLiteral("live tv")) || title.contains(QStringLiteral("dvr"))))
+                return navigationItemFromProviderDirectory(provider, dir);
+
+            if (preferred.isEmpty() && dir.contains(QStringLiteral("Pivot")))
+                preferred = dir;
+        }
+    }
+
+    if (!preferred.isEmpty())
+        return navigationItemFromProviderDirectory(provider, preferred);
+    if (!fallback.isEmpty())
+        return navigationItemFromProviderDirectory(provider, fallback);
+
+    QJsonObject item;
+    item["kind"] = QStringLiteral("providerDirectory");
+    item["providerIdentifier"] = provider["identifier"].toString();
+    item["providerTitle"] = provider["title"].toString();
+    item["providerProtocols"] = provider["protocols"].toString();
+    item["title"] = provider["title"].toString(QStringLiteral("Live TV"));
+    return item;
+}
+
+QJsonArray navigationItemsFromMediaProviders(const QJsonArray &providers, const QJsonArray &fallbackSections) {
+    QJsonArray items;
+    QSet<QString> seenLibrarySections;
+
+    for (const auto &providerValue : providers) {
+        const QJsonObject provider = providerValue.toObject();
+        const QString providerIdentifier = provider["identifier"].toString();
+        const bool libraryProvider = providerIdentifier == QStringLiteral("com.plexapp.plugins.library");
+        const QJsonArray features = provider["Feature"].toArray();
+
+        if (!libraryProvider && isLiveTvProvider(provider)) {
+            items.append(liveTvNavigationItemFromProvider(provider, features));
+            continue;
+        }
+
+        if (!libraryProvider)
+            continue;
+
+        for (const auto &featureValue : features) {
+            const QJsonObject feature = featureValue.toObject();
+            if (feature["type"].toString() != QStringLiteral("content"))
+                continue;
+
+            const QJsonArray directories = feature["Directory"].toArray();
+            for (const auto &dirValue : directories) {
+                const QJsonObject dir = dirValue.toObject();
+                const QString key = dir["key"].toString();
+                if (key.startsWith(QStringLiteral("/library/sections/"))) {
+                    const QString sectionKey = sectionKeyFromDirectory(dir);
+                    if (!sectionKey.isEmpty() && !seenLibrarySections.contains(sectionKey)) {
+                        seenLibrarySections.insert(sectionKey);
+                        items.append(navigationItemFromLibrarySection(dir));
+                    }
+                }
+            }
+        }
+    }
+
+    if (items.isEmpty())
+        return navigationItemsFromSections(fallbackSections);
+
+    for (const auto &sectionValue : fallbackSections) {
+        const QJsonObject section = sectionValue.toObject();
+        const QString sectionKey = sectionKeyFromDirectory(section);
+        if (!sectionKey.isEmpty() && !seenLibrarySections.contains(sectionKey))
+            items.append(navigationItemFromLibrarySection(section));
+    }
+
+    return items;
+}
+
+QString liveTvDvrIdFromProviderIdentifier(const QString &providerIdentifier) {
+    const int colon = providerIdentifier.lastIndexOf(':');
+    if (colon >= 0 && colon + 1 < providerIdentifier.size())
+        return providerIdentifier.mid(colon + 1);
+    return {};
+}
+
+QString liveTvChannelIdentifier(const QJsonObject &channel) {
+    qWarning().noquote() << "LIVE_TV_CHANNEL_IDENTIFIER_INPUT" << QString::fromUtf8(QJsonDocument(channel).toJson(QJsonDocument::Compact));
+    const auto firstValue = [](const QJsonObject &object, const QStringList &keys) {
+        for (const auto &key : keys) {
+            const QString value = jsonIdString(object[key]);
+            if (!value.isEmpty())
+                return value;
+        }
+        return QString{};
+    };
+
+    const QString direct = firstValue(channel, {
+        QStringLiteral("gridKey"),
+        QStringLiteral("channelIdentifier"),
+        QStringLiteral("channel"),
+        QStringLiteral("identifier"),
+        QStringLiteral("channelId"),
+        QStringLiteral("channelID")
+    });
+    if (!direct.isEmpty())
+        return direct;
+
+    const auto channelObjectValue = [&firstValue](const QJsonObject &object) {
+        const QString id = firstValue(object, {
+            QStringLiteral("id"),
+            QStringLiteral("gridKey"),
+            QStringLiteral("channelIdentifier"),
+            QStringLiteral("channel"),
+            QStringLiteral("identifier")
+        });
+        if (!id.isEmpty())
+            return id;
+        return firstValue(object, {
+            QStringLiteral("vcn"),
+            QStringLiteral("number"),
+            QStringLiteral("channelNumber")
+        });
+    };
+
+    const QJsonValue channelValue = channel[QStringLiteral("Channel")];
+    if (channelValue.isObject()) {
+        const QString value = channelObjectValue(channelValue.toObject());
+        if (!value.isEmpty())
+            return value;
+    } else if (channelValue.isArray()) {
+        for (const auto &value : channelValue.toArray()) {
+            const QString id = channelObjectValue(value.toObject());
+            if (!id.isEmpty())
+                return id;
+        }
+    }
+
+    const QJsonArray media = channel["Media"].toArray();
+    for (const auto &mediaValue : media) {
+        const QJsonObject mediaObject = mediaValue.toObject();
+        const QString value = firstValue(mediaObject, {
+            QStringLiteral("channelIdentifier"),
+            QStringLiteral("channel"),
+            QStringLiteral("channelId"),
+            QStringLiteral("channelID"),
+            QStringLiteral("channelNumber")
+        });
+        if (!value.isEmpty())
+            return value;
+    }
+
+    if (!jsonIdString(channel[QStringLiteral("vcn")]).isEmpty()
+        || !jsonIdString(channel[QStringLiteral("callSign")]).isEmpty()) {
+        const QString channelRowId = firstValue(channel, {
+            QStringLiteral("id"),
+            QStringLiteral("gridKey"),
+            QStringLiteral("channelIdentifier"),
+            QStringLiteral("channel"),
+            QStringLiteral("identifier"),
+            QStringLiteral("vcn"),
+            QStringLiteral("number"),
+            QStringLiteral("channelNumber")
+        });
+        if (!channelRowId.isEmpty())
+            return channelRowId;
+    }
+
+    const QString fallback = firstValue(channel, {
+        QStringLiteral("vcn"),
+        QStringLiteral("number"),
+        QStringLiteral("channelNumber")
+    });
+    return fallback;
+}
+
+QString firstPartKey(const QJsonObject &item) {
+    const QJsonArray media = item["Media"].toArray();
+    for (const auto &mediaValue : media) {
+        const QJsonArray parts = mediaValue.toObject()["Part"].toArray();
+        for (const auto &partValue : parts) {
+            const QString key = partValue.toObject()["key"].toString();
+            if (!key.isEmpty())
+                return key;
+        }
+    }
+    return {};
+}
+
+QString liveTvSessionIdentifierFromPartKey(const QString &partKey) {
+    static const QRegularExpression pattern(QStringLiteral("/livetv/sessions/[^/]+/([^/?]+)/"));
+    const QRegularExpressionMatch match = pattern.match(partKey);
+    if (match.hasMatch())
+        return match.captured(1);
+    return {};
+}
+
+QString liveTvSessionPathFromPartKey(const QString &partKey) {
+    static const QRegularExpression pattern(QStringLiteral("(/livetv/sessions/[^/?]+)"));
+    const QRegularExpressionMatch match = pattern.match(partKey);
+    if (match.hasMatch())
+        return match.captured(1);
+    return {};
+}
+
+QString liveTvProgramChannelKey(const QJsonObject &program) {
+    const QJsonArray media = program[QStringLiteral("Media")].toArray();
+    for (const auto &mediaValue : media) {
+        const QJsonObject media = mediaValue.toObject();
+        const QString id = jsonIdString(media[QStringLiteral("channelIdentifier")]);
+        if (!id.isEmpty())
+            return id;
+        const QString gridKey = jsonIdString(media[QStringLiteral("gridKey")]);
+        if (!gridKey.isEmpty())
+            return gridKey;
+        const QString channelId = jsonIdString(media[QStringLiteral("channelID")]);
+        if (!channelId.isEmpty())
+            return channelId;
+    }
+    const QString channelIdentifier = jsonIdString(program[QStringLiteral("channelIdentifier")]);
+    if (!channelIdentifier.isEmpty())
+        return channelIdentifier;
+    return jsonIdString(program[QStringLiteral("gridKey")]);
+}
+
+void appendUniqueString(QStringList *values, const QString &value) {
+    if (!value.isEmpty() && !values->contains(value))
+        values->append(value);
+}
+
+QStringList liveTvChannelAliases(const QJsonObject &channel) {
+    QStringList aliases;
+    const QStringList directKeys = {
+        QStringLiteral("id"),
+        QStringLiteral("gridKey"),
+        QStringLiteral("channelIdentifier"),
+        QStringLiteral("channelKey"),
+        QStringLiteral("channelId"),
+        QStringLiteral("channelID"),
+        QStringLiteral("identifier"),
+        QStringLiteral("lineupIdentifier"),
+        QStringLiteral("deviceIdentifier"),
+        QStringLiteral("vcn"),
+        QStringLiteral("number"),
+        QStringLiteral("channelNumber"),
+        QStringLiteral("callSign")
+    };
+    for (const auto &key : directKeys)
+        appendUniqueString(&aliases, jsonIdString(channel[key]));
+
+    const QJsonArray media = channel[QStringLiteral("Media")].toArray();
+    for (const auto &mediaValue : media) {
+        const QJsonObject mediaObject = mediaValue.toObject();
+        const QStringList mediaKeys = {
+            QStringLiteral("channelIdentifier"),
+            QStringLiteral("gridKey"),
+            QStringLiteral("channelID"),
+            QStringLiteral("channelId"),
+            QStringLiteral("channelVcn"),
+            QStringLiteral("channelCallSign")
+        };
+        for (const auto &key : mediaKeys)
+            appendUniqueString(&aliases, jsonIdString(mediaObject[key]));
+    }
+    return aliases;
+}
+
+QStringList liveTvProgramChannelAliases(const QJsonObject &program) {
+    QStringList aliases = liveTvChannelAliases(program);
+    appendUniqueString(&aliases, liveTvProgramChannelKey(program));
+    const QJsonArray media = program[QStringLiteral("Media")].toArray();
+    for (const auto &mediaValue : media) {
+        const QJsonObject mediaObject = mediaValue.toObject();
+        appendUniqueString(&aliases, jsonIdString(mediaObject[QStringLiteral("channelIdentifier")]));
+        appendUniqueString(&aliases, jsonIdString(mediaObject[QStringLiteral("gridKey")]));
+        appendUniqueString(&aliases, jsonIdString(mediaObject[QStringLiteral("channelID")]));
+        appendUniqueString(&aliases, jsonIdString(mediaObject[QStringLiteral("channelVcn")]));
+        appendUniqueString(&aliases, jsonIdString(mediaObject[QStringLiteral("channelCallSign")]));
+    }
+    return aliases;
+}
+
+qint64 liveTvProgramTime(const QJsonObject &program, const QString &key) {
+    const QJsonValue topValue = program[key];
+    if (!topValue.isUndefined())
+        return static_cast<qint64>(topValue.toDouble());
+    const QJsonArray media = program[QStringLiteral("Media")].toArray();
+    for (const auto &mediaValue : media) {
+        const QJsonValue mediaTime = mediaValue.toObject()[key];
+        if (!mediaTime.isUndefined())
+            return static_cast<qint64>(mediaTime.toDouble());
+    }
+    return 0;
+}
+
+QJsonObject liveTvChannelFromProgram(const QJsonObject &program, const QString &channelKey) {
+    QJsonObject channel;
+    const QJsonArray mediaArray = program[QStringLiteral("Media")].toArray();
+    const QJsonObject media = mediaArray.isEmpty() ? QJsonObject{} : mediaArray.first().toObject();
+    channel[QStringLiteral("id")] = channelKey;
+    channel[QStringLiteral("gridKey")] = channelKey;
+    channel[QStringLiteral("channelIdentifier")] = jsonIdString(media[QStringLiteral("channelIdentifier")]);
+    if (channel[QStringLiteral("channelIdentifier")].toString().isEmpty())
+        channel[QStringLiteral("channelIdentifier")] = jsonIdString(program[QStringLiteral("channelIdentifier")]);
+    if (channel[QStringLiteral("channelIdentifier")].toString().isEmpty())
+        channel[QStringLiteral("channelIdentifier")] = jsonIdString(program[QStringLiteral("gridKey")]);
+    if (channel[QStringLiteral("channelIdentifier")].toString().isEmpty())
+        channel[QStringLiteral("channelIdentifier")] = channelKey;
+    channel[QStringLiteral("vcn")] = jsonIdString(media[QStringLiteral("channelVcn")]);
+    if (channel[QStringLiteral("vcn")].toString().isEmpty())
+        channel[QStringLiteral("vcn")] = jsonIdString(program[QStringLiteral("vcn")]);
+    channel[QStringLiteral("callSign")] = media[QStringLiteral("channelCallSign")].toString(program[QStringLiteral("callSign")].toString());
+    channel[QStringLiteral("title")] = media[QStringLiteral("channelTitle")].toString(program[QStringLiteral("title")].toString());
+    channel[QStringLiteral("thumb")] = media[QStringLiteral("channelThumb")].toString(program[QStringLiteral("thumb")].toString());
+    if (channel[QStringLiteral("title")].toString().isEmpty())
+        channel[QStringLiteral("title")] = channel[QStringLiteral("callSign")].toString(channelKey);
+    return channel;
+}
+
+QJsonObject liveTvChannelFromChannel(QJsonObject channel) {
+    const QStringList aliases = liveTvChannelAliases(channel);
+    const QString channelKey = aliases.isEmpty() ? QString{} : aliases.first();
+    if (channel[QStringLiteral("id")].toString().isEmpty())
+        channel[QStringLiteral("id")] = channelKey;
+    if (channel[QStringLiteral("gridKey")].toString().isEmpty())
+        channel[QStringLiteral("gridKey")] = channelKey;
+    if (channel[QStringLiteral("channelIdentifier")].toString().isEmpty())
+        channel[QStringLiteral("channelIdentifier")] = channelKey;
+    if (channel[QStringLiteral("title")].toString().isEmpty())
+        channel[QStringLiteral("title")] = channel[QStringLiteral("callSign")].toString(channelKey);
+    return channel;
+}
+
+void appendLiveTvProgramToRow(QJsonObject *row, QJsonObject program) {
+    const qint64 beginsAt = liveTvProgramTime(program, QStringLiteral("beginsAt"));
+    const qint64 endsAt = liveTvProgramTime(program, QStringLiteral("endsAt"));
+    if (beginsAt <= 0 || endsAt <= beginsAt)
+        return;
+    program[QStringLiteral("beginsAt")] = beginsAt;
+    program[QStringLiteral("endsAt")] = endsAt;
+    QJsonArray rowPrograms = (*row)[QStringLiteral("programs")].toArray();
+    rowPrograms.append(program);
+    (*row)[QStringLiteral("programs")] = rowPrograms;
+}
+
+int liveTvGuideRowIndex(const QList<QStringList> &rowAliases, const QStringList &aliases) {
+    for (const auto &alias : aliases) {
+        for (int i = 0; i < rowAliases.size(); ++i) {
+            if (rowAliases[i].contains(alias))
+                return i;
+        }
+    }
+    return -1;
+}
+
+QJsonArray liveTvGuideRowsFromPrograms(const QJsonArray &programs, const QJsonArray &channels = {}) {
+    QList<QJsonObject> rows;
+    QList<QStringList> rowAliases;
+    for (const auto &channelValue : channels) {
+        QJsonObject channel = liveTvChannelFromChannel(channelValue.toObject());
+        const QStringList aliases = liveTvChannelAliases(channel);
+        if (aliases.isEmpty())
+            continue;
+        if (liveTvGuideRowIndex(rowAliases, aliases) >= 0)
+            continue;
+        QJsonObject row;
+        row[QStringLiteral("channelKey")] = aliases.first();
+        row[QStringLiteral("channel")] = channel;
+        row[QStringLiteral("programs")] = QJsonArray{};
+        rows.append(row);
+        rowAliases.append(aliases);
+    }
+
+    for (const auto &programValue : programs) {
+        QJsonObject program = programValue.toObject();
+        const QStringList aliases = liveTvProgramChannelAliases(program);
+        if (aliases.isEmpty())
+            continue;
+
+        int idx = liveTvGuideRowIndex(rowAliases, aliases);
+        if (idx < 0) {
+            idx = rows.size();
+            const QString channelKey = aliases.first();
+            QJsonObject row;
+            row[QStringLiteral("channelKey")] = channelKey;
+            row[QStringLiteral("channel")] = liveTvChannelFromProgram(program, channelKey);
+            row[QStringLiteral("programs")] = QJsonArray{};
+            rows.append(row);
+            rowAliases.append(aliases);
+        }
+
+        appendLiveTvProgramToRow(&rows[idx], program);
+        const QStringList nestedKeys = {
+            QStringLiteral("Guide"),
+            QStringLiteral("Metadata"),
+            QStringLiteral("Video")
+        };
+        for (const auto &key : nestedKeys) {
+            const QJsonArray nestedPrograms = program[key].toArray();
+            for (const auto &nestedValue : nestedPrograms) {
+                QJsonObject nested = nestedValue.toObject();
+                if (!nested.contains(QStringLiteral("Media")) && program.contains(QStringLiteral("Media")))
+                    nested[QStringLiteral("Media")] = program[QStringLiteral("Media")];
+                appendLiveTvProgramToRow(&rows[idx], nested);
+            }
+        }
+    }
+
+    std::sort(rows.begin(), rows.end(), [](const QJsonObject &a, const QJsonObject &b) {
+        const QJsonObject ca = a[QStringLiteral("channel")].toObject();
+        const QJsonObject cb = b[QStringLiteral("channel")].toObject();
+        const QString va = ca[QStringLiteral("vcn")].toString();
+        const QString vb = cb[QStringLiteral("vcn")].toString();
+        if (va.isEmpty() || vb.isEmpty())
+            return va < vb;
+        bool aok = false, bok = false;
+        double da = va.toDouble(&aok);
+        double db = vb.toDouble(&bok);
+        if (aok && bok) return da < db;
+        return va < vb;
+    });
+
+    QJsonArray result;
+    for (const auto &row : rows)
+        result.append(row);
+    return result;
+}
+
 QString manualServerDisplayName(const QString &serverUrl) {
     const QUrl url(serverUrl);
     if (!url.host().isEmpty())
@@ -318,8 +807,10 @@ void AppContext::setLogLevel(const QString &v) {
 }
 void AppContext::setServersJson(const QString &v) { if (m_serversJson != v) { m_serversJson = v; emit serversJsonChanged(); } }
 void AppContext::setSectionsJson(const QString &v) { if (m_sectionsJson != v) { m_sectionsJson = v; emit sectionsJsonChanged(); } }
+void AppContext::setNavigationItemsJson(const QString &v) { if (m_navigationItemsJson != v) { m_navigationItemsJson = v; emit navigationItemsJsonChanged(); } }
 void AppContext::setSectionDetailJson(const QString &v) { if (m_sectionDetailJson != v) { m_sectionDetailJson = v; emit sectionDetailJsonChanged(); } }
 void AppContext::setSectionHubsJson(const QString &v) { if (m_sectionHubsJson != v) { m_sectionHubsJson = v; emit sectionHubsJsonChanged(); } }
+void AppContext::setProviderHubsJson(const QString &v) { if (m_providerHubsJson != v) { m_providerHubsJson = v; emit providerHubsJsonChanged(); } }
 void AppContext::setSectionCategoriesJson(const QString &v) { if (m_sectionCategoriesJson != v) { m_sectionCategoriesJson = v; emit sectionCategoriesJsonChanged(); } }
 void AppContext::setSectionFilterOptionsJson(const QString &v) { if (m_sectionFilterOptionsJson != v) { m_sectionFilterOptionsJson = v; emit sectionFilterOptionsJsonChanged(); } }
 void AppContext::setSectionContentsJson(const QString &v) { if (m_sectionContentsJson != v) { m_sectionContentsJson = v; emit sectionContentsJsonChanged(); } }
@@ -342,10 +833,15 @@ void AppContext::showToastMessage(const QString &message) {
     const QString trimmed = message.trimmed();
     if (trimmed.isEmpty())
         return;
+    qWarning("%s", qPrintable(trimmed));
     m_toastMessage.clear();
     emit toastMessageChanged();
     m_toastMessage = trimmed;
     emit toastMessageChanged();
+}
+
+void AppContext::showToast(const QString &message) {
+    showToastMessage(message);
 }
 
 void AppContext::clearToastMessage() {
@@ -669,6 +1165,209 @@ void AppContext::browseSectionContent(const QString &sectionKey, const QString &
         } else {
             qWarning("Failed to fetch section content: %s", qPrintable(error));
         }
+    });
+}
+
+void AppContext::browseProviderHubs(const QString &pageKey, const QString &hubKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || pageKey.isEmpty() || hubKey.isEmpty())
+        return;
+
+    setProviderHubsJson(sectionArrayPayload(pageKey, {}));
+    m_client->fetchHubsByKey(m_nam, m_serverUrl, m_authToken, hubKey, [this, pageKey](bool ok, const QString &error, const QVector<HubInfo> &hubs) {
+        if (!ok) {
+            qWarning("Failed to fetch provider hubs: %s", qPrintable(error));
+            showToastMessage(error.isEmpty() ? QStringLiteral("Could not load provider hubs") : QStringLiteral("Could not load provider hubs: %1").arg(error));
+            return;
+        }
+
+        QJsonArray arr;
+        for (const auto &hub : hubs)
+            arr.append(hub.toJson());
+        setProviderHubsJson(sectionArrayPayload(pageKey, arr));
+    });
+}
+
+void AppContext::browseProviderContent(const QString &pageKey, const QString &contentKey) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || pageKey.isEmpty() || contentKey.isEmpty())
+        return;
+
+    const QString cacheKey = pageKey + "|" + contentKey;
+    if (m_sectionCache.contains(cacheKey)) {
+        setSectionContentsJson(sectionContentsPayload(pageKey, m_sectionCache[cacheKey]));
+        return;
+    }
+
+    setSectionContentsJson(sectionContentsPayload(pageKey, {}));
+    m_client->fetchSectionContentsByKey(m_nam, m_serverUrl, m_authToken, contentKey, [this, pageKey, cacheKey](bool ok, const QString &error, const QJsonArray &contents) {
+        if (!ok) {
+            qWarning("Failed to fetch provider content: %s", qPrintable(error));
+            showToastMessage(error.isEmpty() ? QStringLiteral("Could not load provider content") : QStringLiteral("Could not load provider content: %1").arg(error));
+            return;
+        }
+
+        m_sectionCache[cacheKey] = contents;
+        setSectionContentsJson(sectionContentsPayload(pageKey, contents));
+    });
+}
+
+void AppContext::browseLiveTvChannels(const QString &pageKey, const QString &providerIdentifier) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || pageKey.isEmpty() || providerIdentifier.isEmpty())
+        return;
+
+    const QString cacheKey = pageKey + "|livetv-channels|" + providerIdentifier;
+    if (m_sectionCache.contains(cacheKey)) {
+        setSectionContentsJson(sectionContentsPayload(pageKey, m_sectionCache[cacheKey]));
+        return;
+    }
+
+    setSectionContentsJson(sectionContentsPayload(pageKey, {}));
+    m_client->fetchLiveTvChannels(m_nam, m_serverUrl, m_authToken, providerIdentifier, [this, pageKey, cacheKey](bool ok, const QString &error, const QJsonArray &channels) {
+        if (!ok) {
+            qWarning("Failed to fetch Live TV channels: %s", qPrintable(error));
+            showToastMessage(error.isEmpty() ? QStringLiteral("Could not load Live TV channels") : QStringLiteral("Could not load Live TV channels: %1").arg(error));
+            return;
+        }
+
+        m_sectionCache[cacheKey] = channels;
+        setSectionContentsJson(sectionContentsPayload(pageKey, channels));
+    });
+}
+
+void AppContext::browseLiveTvGuide(const QString &pageKey, const QString &providerIdentifier, qint64 beginsAt, qint64 endsAt) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || pageKey.isEmpty() || providerIdentifier.isEmpty())
+        return;
+    if (beginsAt <= 0 || endsAt <= beginsAt)
+        return;
+
+    const QString cacheKey = QStringLiteral("%1|livetv-guide|%2|%3|%4").arg(pageKey, providerIdentifier).arg(beginsAt).arg(endsAt);
+    if (m_sectionCache.contains(cacheKey)) {
+        setSectionContentsJson(sectionContentsPayload(pageKey, m_sectionCache[cacheKey]));
+        return;
+    }
+
+    setSectionContentsJson(sectionContentsPayload(pageKey, {}));
+    struct GuideLoadState {
+        bool channelsDone = false;
+        bool guideDone = false;
+        bool channelsOk = false;
+        bool guideOk = false;
+        QString guideError;
+        QJsonArray channels;
+        QJsonArray programs;
+    };
+    auto state = std::make_shared<GuideLoadState>();
+    auto finish = [this, pageKey, cacheKey, state]() {
+        if (!state->channelsDone || !state->guideDone)
+            return;
+        if (!state->guideOk) {
+            qWarning("Failed to fetch Live TV guide: %s", qPrintable(state->guideError));
+            showToastMessage(state->guideError.isEmpty() ? QStringLiteral("Could not load Live TV guide") : QStringLiteral("Could not load Live TV guide: %1").arg(state->guideError));
+            return;
+        }
+
+        const QJsonArray rows = liveTvGuideRowsFromPrograms(state->programs, state->channelsOk ? state->channels : QJsonArray{});
+
+        // Try triggering a DVR guide reload in background for future grid data
+        if (m_sectionCache.contains(QStringLiteral("_dvr_reload_triggered")))
+            ;
+
+        qWarning().noquote() << "LIVE_TV_GUIDE_ROW_COUNT" << rows.size();
+        m_sectionCache[cacheKey] = rows;
+        setSectionContentsJson(sectionContentsPayload(pageKey, rows));
+    };
+
+    m_client->fetchLiveTvChannels(m_nam, m_serverUrl, m_authToken, providerIdentifier, [state, finish](bool ok, const QString &error, const QJsonArray &channels) {
+        if (!ok)
+            qWarning("Failed to fetch Live TV guide channels: %s", qPrintable(error));
+        state->channelsDone = true;
+        state->channelsOk = ok;
+        state->channels = channels;
+        finish();
+    });
+
+    m_client->fetchLiveTvGuide(m_nam, m_serverUrl, m_authToken, providerIdentifier, beginsAt, endsAt, [state, finish](bool ok, const QString &error, const QJsonArray &programs) {
+        state->guideDone = true;
+        state->guideOk = ok;
+        state->guideError = error;
+        state->programs = programs;
+        finish();
+    });
+}
+
+void AppContext::prepareLiveTvChannelPlayback(const QString &providerIdentifier, const QVariant &channel) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || providerIdentifier.isEmpty())
+        return;
+
+    QJsonObject channelObject;
+    if (channel.typeId() == QMetaType::QString)
+        channelObject = QJsonDocument::fromJson(channel.toString().toUtf8()).object();
+    else
+        channelObject = QJsonObject::fromVariantMap(channel.toMap());
+
+    const QString dvrId = liveTvDvrIdFromProviderIdentifier(providerIdentifier);
+    const QString channelIdentifier = liveTvChannelIdentifier(channelObject);
+    qWarning().noquote() << "LIVE_TV_PLAYBACK_REQUEST provider" << providerIdentifier
+                         << "dvrId" << dvrId
+                         << "channelIdentifier" << channelIdentifier
+                         << "channel" << QString::fromUtf8(QJsonDocument(channelObject).toJson(QJsonDocument::Compact));
+    if (dvrId.isEmpty() || channelIdentifier.isEmpty()) {
+        qWarning("Live TV playback missing identifiers. provider=%s channel=%s", qPrintable(providerIdentifier), qPrintable(QString::fromUtf8(QJsonDocument(channelObject).toJson(QJsonDocument::Compact))));
+        showToastMessage(QStringLiteral("Could not start Live TV: missing channel identifier"));
+        return;
+    }
+
+    setPlaybackStreamUrl("");
+    setResumeOffsetMs(0);
+    setPlaybackResumePending(false);
+    m_pendingResumeStreamUrl.clear();
+    m_suppressResume = true;
+    m_playbackSessionId = generateTranscodeSessionId();
+    m_transcodeSessionId = generateTranscodeSessionId();
+    ++m_playbackRequestSerial;
+
+    m_client->tuneLiveTvChannel(m_nam, m_serverUrl, m_authToken, dvrId, channelIdentifier, [this, channelObject](bool ok, const QString &error, const QJsonArray &metadata) {
+        qWarning().noquote() << "LIVE_TV_PLAYBACK_TUNE_CALLBACK ok" << ok
+                             << "error" << error
+                             << "metadata" << QString::fromUtf8(QJsonDocument(metadata).toJson(QJsonDocument::Compact));
+        if (!ok || metadata.isEmpty()) {
+            qWarning("Failed to tune Live TV channel: %s", qPrintable(error));
+            showToastMessage(error.isEmpty() ? QStringLiteral("Could not start Live TV") : QStringLiteral("Could not start Live TV: %1").arg(error));
+            return;
+        }
+
+        QJsonObject item = metadata.first().toObject();
+        if (item["title"].toString().isEmpty())
+            item["title"] = channelObject["title"].toString(channelObject["callsign"].toString(QStringLiteral("Live TV")));
+        qWarning().noquote() << "LIVE_TV_PLAYBACK_SELECTED_ITEM" << QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact));
+        m_currentPlaybackItem = item;
+        m_playQueue = QJsonArray{item};
+        setPlayQueueJson(QString::fromUtf8(QJsonDocument(m_playQueue).toJson(QJsonDocument::Compact)));
+        setPlayQueueIndexValue(0);
+        if (m_playbackQuality != QStringLiteral("original")) {
+            m_playbackQuality = QStringLiteral("original");
+            emit playbackQualityChanged();
+        }
+        setPlaybackQualityOptionsJson("[]");
+        setPlaybackAudioStreamId({});
+        setPlaybackSubtitleStreamId(QStringLiteral("0"));
+        setPlaybackItemJson(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact)));
+        if (m_playbackItemChaptersJson != QStringLiteral("[]")) {
+            m_playbackItemChaptersJson = QStringLiteral("[]");
+            emit playbackItemChaptersJsonChanged();
+        }
+
+        const QString partKey = firstPartKey(item);
+        const QString streamUrl = streamUrlForPlaybackItem(item, QStringLiteral("original"));
+        qWarning().noquote() << "LIVE_TV_PLAYBACK_PART_KEY" << partKey;
+        qWarning().noquote() << "LIVE_TV_PLAYBACK_ITEM_KEY" << item[QStringLiteral("key")].toString();
+        qWarning().noquote() << "LIVE_TV_PLAYBACK_STREAM_URL_WITH_TOKEN" << streamUrl;
+        if (streamUrl.isEmpty()) {
+            qWarning("Live TV tune response missing playable part. item=%s", qPrintable(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact))));
+            showToastMessage(QStringLiteral("Could not start Live TV: missing stream URL"));
+            return;
+        }
+
+        setPlaybackStreamUrl(streamUrl);
     });
 }
 
@@ -1013,8 +1712,18 @@ QString AppContext::sectionDataJson(const QString &sectionKey) const {
 void AppContext::refreshSections() {
     if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) return;
     m_client->fetchLibrarySections(m_nam, m_serverUrl, m_authToken, [this](bool ok, const QString &, const QJsonArray &sections) {
-        if (ok)
+        if (ok) {
             setSectionsJson(QString::fromUtf8(QJsonDocument(sections).toJson(QJsonDocument::Compact)));
+            setNavigationItemsJson(QString::fromUtf8(QJsonDocument(navigationItemsFromSections(sections)).toJson(QJsonDocument::Compact)));
+
+            m_client->fetchMediaProviders(m_nam, m_serverUrl, m_authToken, [this, sections](bool providersOk, const QString &error, const QJsonArray &providers) {
+                if (!providersOk) {
+                    qWarning("Failed to fetch media providers: %s", qPrintable(error));
+                    return;
+                }
+                setNavigationItemsJson(QString::fromUtf8(QJsonDocument(navigationItemsFromMediaProviders(providers, sections)).toJson(QJsonDocument::Compact)));
+            });
+        }
     });
 }
 
@@ -1151,7 +1860,11 @@ bool AppContext::selectFallbackServer() {
 }
 
 void AppContext::setPlaybackStreamUrl(const QString &v) {
-    if (m_playbackStreamUrl != v) { m_playbackStreamUrl = v; emit playbackStreamUrlChanged(); }
+    if (m_playbackStreamUrl != v) {
+        qWarning().noquote() << "APP_PLAYBACK_STREAM_URL_WITH_TOKEN" << v;
+        m_playbackStreamUrl = v;
+        emit playbackStreamUrlChanged();
+    }
 }
 
 void AppContext::setPlaybackItemJson(const QString &v) {
@@ -1191,9 +1904,67 @@ QString AppContext::streamUrlForPartKey(const QString &partKey) const {
     QUrl url(base + partKey);
     QUrlQuery query(url);
     query.addQueryItem("X-Plex-Token", m_authToken);
+    if (partKey.startsWith(QStringLiteral("/livetv/sessions/"))) {
+        query.addQueryItem(QStringLiteral("X-Plex-Product"), QString::fromLatin1(PlexClient::PRODUCT));
+        query.addQueryItem(QStringLiteral("X-Plex-Version"), QString::fromLatin1(PlexClient::VERSION));
+        query.addQueryItem(QStringLiteral("X-Plex-Client-Identifier"), QString::fromLatin1(PlexClient::CLIENT_ID));
+        query.addQueryItem(QStringLiteral("X-Plex-Platform"), QString::fromLatin1(PlexClient::PLATFORM));
+        query.addQueryItem(QStringLiteral("X-Plex-Device"), QString::fromLatin1(PlexClient::DEVICE));
+        query.addQueryItem(QStringLiteral("X-Plex-Model"), QStringLiteral("standalone"));
+        query.addQueryItem(QStringLiteral("X-Plex-Features"), QStringLiteral("external-media,indirect-media,hub-style-list"));
+        query.addQueryItem(QStringLiteral("X-Plex-Language"), QStringLiteral("en"));
+        if (!m_playbackSessionId.isEmpty())
+            query.addQueryItem(QStringLiteral("X-Plex-Playback-Session-Id"), m_playbackSessionId);
+        const QString sessionIdentifier = liveTvSessionIdentifierFromPartKey(partKey);
+        if (!sessionIdentifier.isEmpty())
+            query.addQueryItem(QStringLiteral("X-Plex-Session-Identifier"), sessionIdentifier);
+    }
     url.setQuery(query);
     return url.toString();
 }
+
+QString AppContext::streamUrlForLiveTvItem(const QJsonObject &item) const {
+    QString path = item[QStringLiteral("key")].toString();
+    const QString partKey = firstPartKey(item);
+    if (!path.startsWith(QStringLiteral("/livetv/sessions/")))
+        path = liveTvSessionPathFromPartKey(partKey);
+    if (path.isEmpty())
+        return {};
+
+    QString base = m_serverUrl;
+    while (base.endsWith('/')) base.chop(1);
+
+    QUrl url(base + QStringLiteral("/video/:/transcode/universal/start.m3u8"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("path"), path);
+    query.addQueryItem(QStringLiteral("mediaIndex"), QStringLiteral("0"));
+    query.addQueryItem(QStringLiteral("partIndex"), QStringLiteral("0"));
+    query.addQueryItem(QStringLiteral("offset"), QStringLiteral("0"));
+    query.addQueryItem(QStringLiteral("copyts"), QStringLiteral("1"));
+    query.addQueryItem(QStringLiteral("protocol"), QStringLiteral("hls"));
+    query.addQueryItem(QStringLiteral("directPlay"), QStringLiteral("0"));
+    query.addQueryItem(QStringLiteral("directStream"), QStringLiteral("1"));
+    query.addQueryItem(QStringLiteral("subtitles"), QStringLiteral("none"));
+    if (!m_transcodeSessionId.isEmpty())
+        query.addQueryItem(QStringLiteral("session"), m_transcodeSessionId);
+    if (!m_playbackSessionId.isEmpty())
+        query.addQueryItem(QStringLiteral("X-Plex-Playback-Session-Id"), m_playbackSessionId);
+    const QString sessionIdentifier = liveTvSessionIdentifierFromPartKey(partKey);
+    if (!sessionIdentifier.isEmpty())
+        query.addQueryItem(QStringLiteral("X-Plex-Session-Identifier"), sessionIdentifier);
+    query.addQueryItem(QStringLiteral("X-Plex-Product"), QString::fromLatin1(PlexClient::PRODUCT));
+    query.addQueryItem(QStringLiteral("X-Plex-Version"), QString::fromLatin1(PlexClient::VERSION));
+    query.addQueryItem(QStringLiteral("X-Plex-Client-Identifier"), QString::fromLatin1(PlexClient::CLIENT_ID));
+    query.addQueryItem(QStringLiteral("X-Plex-Platform"), QStringLiteral("Chrome"));
+    query.addQueryItem(QStringLiteral("X-Plex-Device"), QString::fromLatin1(PlexClient::DEVICE));
+    query.addQueryItem(QStringLiteral("X-Plex-Token"), m_authToken);
+    url.setQuery(query);
+
+    qWarning().noquote() << "LIVE_TV_TRANSCODE_PATH" << path;
+    qWarning().noquote() << "LIVE_TV_TRANSCODE_SESSION" << m_transcodeSessionId;
+    return url.toString();
+}
+
 QJsonArray AppContext::qualityOptionsForItem(const QJsonObject &item) const {
     QJsonArray options;
     const QJsonArray media = item["Media"].toArray();
@@ -1254,6 +2025,15 @@ QString AppContext::streamUrlForPlaybackItem(const QJsonObject &item, const QStr
     const QJsonArray parts = firstMedia["Part"].toArray();
     if (parts.isEmpty())
         return {};
+
+    if (item[QStringLiteral("key")].toString().startsWith(QStringLiteral("/livetv/sessions/"))
+        || firstPartKey(item).startsWith(QStringLiteral("/livetv/sessions/"))) {
+        qCInfo(faunPlaybackLog) << "Playback stream URL using Live TV transcode"
+                 << "quality" << quality
+                 << "itemKey" << item[QStringLiteral("key")].toString()
+                 << "partKey" << firstPartKey(item);
+        return streamUrlForLiveTvItem(item);
+    }
 
     if (quality == "original" || quality.isEmpty()) {
         const QString partKey = parts.first().toObject()["key"].toString();

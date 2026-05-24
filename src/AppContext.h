@@ -31,8 +31,10 @@ class AppContext : public QObject {
     Q_PROPERTY(QString logLevel READ logLevel WRITE setLogLevel NOTIFY logLevelChanged)
     Q_PROPERTY(QString serversJson READ serversJson WRITE setServersJson NOTIFY serversJsonChanged)
     Q_PROPERTY(QString sectionsJson READ sectionsJson WRITE setSectionsJson NOTIFY sectionsJsonChanged)
+    Q_PROPERTY(QString navigationItemsJson READ navigationItemsJson NOTIFY navigationItemsJsonChanged)
     Q_PROPERTY(QString sectionDetailJson READ sectionDetailJson WRITE setSectionDetailJson NOTIFY sectionDetailJsonChanged)
     Q_PROPERTY(QString sectionHubsJson READ sectionHubsJson WRITE setSectionHubsJson NOTIFY sectionHubsJsonChanged)
+    Q_PROPERTY(QString providerHubsJson READ providerHubsJson NOTIFY providerHubsJsonChanged)
     Q_PROPERTY(QString sectionCategoriesJson READ sectionCategoriesJson WRITE setSectionCategoriesJson NOTIFY sectionCategoriesJsonChanged)
     Q_PROPERTY(QString sectionFilterOptionsJson READ sectionFilterOptionsJson WRITE setSectionFilterOptionsJson NOTIFY sectionFilterOptionsJsonChanged)
     Q_PROPERTY(QString sectionContentsJson READ sectionContentsJson WRITE setSectionContentsJson NOTIFY sectionContentsJsonChanged)
@@ -74,8 +76,10 @@ public:
     QString logLevel() const { return m_logLevel; }
     QString serversJson() const { return m_serversJson; }
     QString sectionsJson() const { return m_sectionsJson; }
+    QString navigationItemsJson() const { return m_navigationItemsJson; }
     QString sectionDetailJson() const { return m_sectionDetailJson; }
     QString sectionHubsJson() const { return m_sectionHubsJson; }
+    QString providerHubsJson() const { return m_providerHubsJson; }
     QString sectionCategoriesJson() const { return m_sectionCategoriesJson; }
     QString sectionFilterOptionsJson() const { return m_sectionFilterOptionsJson; }
     QString sectionContentsJson() const { return m_sectionContentsJson; }
@@ -137,6 +141,11 @@ public:
     Q_INVOKABLE void refreshSections();
     Q_INVOKABLE void browseSection(const QString &sectionKey);
     Q_INVOKABLE void browseSectionContent(const QString &sectionKey, const QString &contentKey);
+    Q_INVOKABLE void browseProviderContent(const QString &pageKey, const QString &contentKey);
+    Q_INVOKABLE void browseProviderHubs(const QString &pageKey, const QString &hubKey);
+    Q_INVOKABLE void browseLiveTvChannels(const QString &pageKey, const QString &providerIdentifier);
+    Q_INVOKABLE void browseLiveTvGuide(const QString &pageKey, const QString &providerIdentifier, qint64 beginsAt, qint64 endsAt);
+    Q_INVOKABLE void prepareLiveTvChannelPlayback(const QString &providerIdentifier, const QVariant &channel);
     Q_INVOKABLE void fetchSectionFilterOptions(const QString &filterKey);
     Q_INVOKABLE void showItemDetail(const QString &ratingKey);
     Q_INVOKABLE void browseChildren(const QString &ratingKey);
@@ -172,6 +181,7 @@ public:
     Q_INVOKABLE void markWatched(const QString &ratingKey);
     Q_INVOKABLE void markUnwatched(const QString &ratingKey);
     Q_INVOKABLE void performSearch(const QString &query);
+    Q_INVOKABLE void showToast(const QString &message);
     Q_INVOKABLE void clearToastMessage();
 
 signals:
@@ -187,8 +197,10 @@ signals:
     void logLevelChanged();
     void serversJsonChanged();
     void sectionsJsonChanged();
+    void navigationItemsJsonChanged();
     void sectionDetailJsonChanged();
     void sectionHubsJsonChanged();
+    void providerHubsJsonChanged();
     void sectionCategoriesJsonChanged();
     void sectionFilterOptionsJsonChanged();
     void sectionContentsJsonChanged();
@@ -235,12 +247,15 @@ private:
     void loadQueueItem(int index);
     void prepareCollectionPlaybackFromItem(const QString &ratingKey);
     QString streamUrlForPartKey(const QString &partKey) const;
+    QString streamUrlForLiveTvItem(const QJsonObject &item) const;
     QString streamUrlForPlaybackItem(const QJsonObject &item, const QString &quality) const;
     QString currentPlaybackPartId() const;
     void reloadCurrentPlaybackStream();
     QJsonArray qualityOptionsForItem(const QJsonObject &item) const;
     void setWatchedState(const QString &ratingKey, bool watched);
     void showToastMessage(const QString &message);
+    void setNavigationItemsJson(const QString &v);
+    void setProviderHubsJson(const QString &v);
 
 
     QString m_authToken;
@@ -255,8 +270,10 @@ private:
     QString m_logLevel{"info"};
     QString m_serversJson{"[]"};
     QString m_sectionsJson{"[]"};
+    QString m_navigationItemsJson{"[]"};
     QString m_sectionDetailJson{"{}"};
     QString m_sectionHubsJson{"[]"};
+    QString m_providerHubsJson{"[]"};
     QString m_sectionCategoriesJson{"[]"};
     QString m_sectionFilterOptionsJson{"[]"};
     QString m_sectionContentsJson{"[]"};

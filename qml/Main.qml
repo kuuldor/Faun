@@ -38,6 +38,14 @@ ApplicationWindow {
     property var sections: {
         try { return JSON.parse(appState.sectionsJson) } catch (e) { return [] }
     }
+    property var navigationItems: {
+        try {
+            var items = JSON.parse(appState.navigationItemsJson)
+            if (items && items.length > 0)
+                return items
+        } catch (e) {}
+        return sections
+    }
     property int lastSectionTabIndex: 0
     property bool hasPlexToken: appState.authToken.length > 0
     property var searchResults: {
@@ -204,6 +212,27 @@ ApplicationWindow {
             && stackView.currentItem.sectionKey === sectionKey
     }
 
+    function isNavigationSelected(item) {
+        if (!item)
+            return false
+        if ((item.kind || "librarySection") === "librarySection")
+            return isSectionSelected(item.sectionKey || item.key || "")
+        return stackView.currentItem
+            && stackView.currentItem.objectName === "providerDetailPage"
+            && JSON.stringify(stackView.currentItem.navigationItem || {}) === JSON.stringify(item || {})
+    }
+
+    function openNavigationItem(item) {
+        if (!item)
+            return
+        var kind = item.kind || "librarySection"
+        if (kind === "librarySection") {
+            navigateTo("sectiondetail", item.sectionKey || item.key || "")
+            return
+        }
+        stackView.push(providerDetailPage, { navigationItem: item }, StackView.Immediate)
+    }
+
     function goHome() {
         if (playerOverlay.visible) playerOverlay.close()
         stackView.clear(StackView.Immediate)
@@ -250,6 +279,10 @@ ApplicationWindow {
             item.loadPlaylist()
         } else if (item.objectName === "personDetailPage") {
             appState.showPersonDetail(item.person || {})
+        } else if (item.objectName === "providerDetailPage") {
+            item.loadActivePivot()
+        } else if (item.objectName === "providerItemDetailPage") {
+            return
         } else if (item.objectName === "settingsPage") {
             appState.fetchServers()
         }
@@ -258,6 +291,11 @@ ApplicationWindow {
     function navigateTo(view, key) {
         if (view === "persondetail") {
             stackView.push(personDetailPage, { person: key || {} }, StackView.Immediate)
+            return
+        }
+
+        if (view === "provideritemdetail") {
+            stackView.push(providerItemDetailPage, { itemData: key.item || {}, providerIdentifier: key.providerIdentifier || "" }, StackView.Immediate)
             return
         }
 
@@ -284,6 +322,10 @@ ApplicationWindow {
             if (key && typeof key === "object") {
                 sourceItem = key.sourceItem || key.item || {}
                 detailKey = key.ratingKey || key.rating_key || (sourceItem ? sourceItem.rating_key || sourceItem.ratingKey : "")
+            }
+            if ((!detailKey || detailKey.length === 0) && sourceItem && Object.keys(sourceItem).length > 0) {
+                stackView.push(providerItemDetailPage, { itemData: sourceItem }, StackView.Immediate)
+                return
             }
             stackView.push(detailRouterPage, { ratingKey: detailKey || "", sourceItem: sourceItem }, StackView.Immediate)
         } else if (view === "search") {
@@ -798,16 +840,16 @@ ApplicationWindow {
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; Layout.leftMargin: 12; Layout.rightMargin: 12; color: "#141b24" }
 
                         Repeater {
-                            model: appWindow.sections
+                            model: appWindow.navigationItems
                             delegate: Rectangle {
                                 id: sectionSidebarRow
-                                property bool selected: appWindow.isSectionSelected(modelData.key)
+                                property bool selected: appWindow.isNavigationSelected(modelData)
                                 property string itemColor: selected ? "#f2f5f9" : "#8b9bb5"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: dp(40)
                                 radius: dp(10)
                                 color: selected ? "#1e2b3d" : "transparent"
-                                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: appWindow.navigateTo("sectiondetail", modelData.key) }
+                                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: appWindow.openNavigationItem(modelData) }
                                 Canvas {
                                     id: sectionIconCanvas
                                     anchors.verticalCenter: parent.verticalCenter
@@ -950,6 +992,23 @@ ApplicationWindow {
             appState: appWindow.stateContext
             helpers: appWindow
             onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
+        }
+    }
+
+    Component {
+        id: providerDetailPage
+        ProviderDetailPage {
+            appState: appWindow.stateContext
+            helpers: appWindow
+            onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
+        }
+    }
+
+    Component {
+        id: providerItemDetailPage
+        ProviderItemDetailPage {
+            appState: appWindow.stateContext
+            helpers: appWindow
         }
     }
 

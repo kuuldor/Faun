@@ -659,13 +659,16 @@ Rectangle {
         function onPlaybackStreamUrlChanged() {
             if (appState.playbackStreamUrl === "") {
                 clearPendingInitialTrackSelection()
+                console.warn("QML_PLAYBACK_STREAM_URL_EMPTY clearing video source")
                 video.source = ""
                 return
             }
+            console.warn("QML_PLAYBACK_STREAM_URL_WITH_TOKEN", appState.playbackStreamUrl)
             video.setPlexHeaders(appState.authToken)
             queueInitialTrackSelection()
             video.mpvSetInitialTracks(pendingInitialAudioMpvId(), pendingInitialSubtitleMpvId())
             clearPendingInitialTrackSelection()
+            console.warn("QML_VIDEO_SOURCE_ASSIGN_WITH_TOKEN", appState.playbackStreamUrl)
             video.source = appState.playbackStreamUrl
             show()
         }
@@ -718,6 +721,7 @@ Rectangle {
     Item {
         id: controlsContainer
         anchors.fill: parent
+        enabled: opacity > 0.01
         opacity: 1.0
         Behavior on opacity { NumberAnimation { duration: 300 } }
 

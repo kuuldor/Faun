@@ -32,7 +32,9 @@ public:
     void requestPin(QNetworkAccessManager *nam, PinCallback callback);
     void checkPin(QNetworkAccessManager *nam, qint64 pinId, PinCallback callback);
     void fetchResources(QNetworkAccessManager *nam, const QString &token, ServersCallback callback);
+    void fetchMediaProviders(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, SectionsCallback callback);
     void fetchHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, HubsCallback callback);
+    void fetchHubsByKey(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &hubKey, HubsCallback callback);
     void fetchHub(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &hubKey, HubCallback callback);
     void fetchLibrarySections(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, SectionsCallback callback);
     void fetchSectionDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, ObjectCallback callback);
@@ -41,6 +43,9 @@ public:
     void fetchSectionFilterOptions(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &filterKey, SectionsCallback callback);
     void fetchSectionContents(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &sectionKey, SectionsCallback callback);
     void fetchSectionContentsByKey(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &contentKey, SectionsCallback callback);
+    void fetchLiveTvChannels(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &providerIdentifier, SectionsCallback callback);
+    void fetchLiveTvGuide(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &providerIdentifier, qint64 beginsAt, qint64 endsAt, SectionsCallback callback);
+    void tuneLiveTvChannel(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &dvrId, const QString &channelIdentifier, SectionsCallback callback);
     void fetchItemDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
     void fetchItemExtras(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
     void fetchRelatedHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, HubsCallback callback);
