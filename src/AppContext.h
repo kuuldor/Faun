@@ -60,6 +60,7 @@ class AppContext : public QObject {
     Q_PROPERTY(qint64 resumeOffsetMs READ resumeOffsetMs NOTIFY resumeOffsetMsChanged)
     Q_PROPERTY(bool playbackResumePending READ playbackResumePending NOTIFY playbackResumePendingChanged)
     Q_PROPERTY(QString toastMessage READ toastMessage NOTIFY toastMessageChanged)
+    Q_PROPERTY(QString recordingOptionsJson READ recordingOptionsJson NOTIFY recordingOptionsJsonChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -105,6 +106,7 @@ public:
     qint64 resumeOffsetMs() const { return m_resumeOffsetMs; }
     bool playbackResumePending() const { return m_playbackResumePending; }
     QString toastMessage() const { return m_toastMessage; }
+    QString recordingOptionsJson() const { return m_recordingOptionsJson; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -183,6 +185,13 @@ public:
     Q_INVOKABLE void performSearch(const QString &query);
     Q_INVOKABLE void showToast(const QString &message);
     Q_INVOKABLE void clearToastMessage();
+    Q_INVOKABLE void browseDvrSchedule(const QString &pageKey, const QString &providerIdentifier);
+    Q_INVOKABLE void browseDvrRecordings(const QString &pageKey, const QString &providerIdentifier);
+    Q_INVOKABLE void requestRecordingOptions(const QString &programJson);
+    Q_INVOKABLE void createRecording(int optionIndex);
+    Q_INVOKABLE void cancelScheduledRecording(const QString &operationId);
+    Q_INVOKABLE void deleteSubscription(const QString &subscriptionId);
+    Q_INVOKABLE void reloadDvrGuide(const QString &providerIdentifier);
 
 signals:
     void authTokenChanged();
@@ -224,6 +233,7 @@ signals:
     void resumeOffsetMsChanged();
     void playbackResumePendingChanged();
     void toastMessageChanged();
+    void recordingOptionsJsonChanged();
 
 private:
     void setServerUrl(const QString &v);
@@ -256,6 +266,8 @@ private:
     void showToastMessage(const QString &message);
     void setNavigationItemsJson(const QString &v);
     void setProviderHubsJson(const QString &v);
+    void invalidateDvrCache();
+    QJsonArray subscriptionsFromTemplate(const QJsonArray &templates) const;
 
 
     QString m_authToken;
@@ -320,4 +332,7 @@ private:
     QString m_currentSectionContentCacheKey;
     QMap<QString, QJsonArray> m_childrenCache;
     QString m_searchResultsJson{"[]"};
+    QString m_recordingOptionsJson{"[]"};
+    QJsonArray m_recordingTemplateData;
+    QJsonObject m_recordingProgram;
 };

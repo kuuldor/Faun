@@ -663,12 +663,10 @@ Rectangle {
                 video.source = ""
                 return
             }
-            console.warn("QML_PLAYBACK_STREAM_URL_WITH_TOKEN", appState.playbackStreamUrl)
             video.setPlexHeaders(appState.authToken)
             queueInitialTrackSelection()
             video.mpvSetInitialTracks(pendingInitialAudioMpvId(), pendingInitialSubtitleMpvId())
             clearPendingInitialTrackSelection()
-            console.warn("QML_VIDEO_SOURCE_ASSIGN_WITH_TOKEN", appState.playbackStreamUrl)
             video.source = appState.playbackStreamUrl
             show()
         }

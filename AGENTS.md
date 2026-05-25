@@ -194,10 +194,66 @@ Key QML properties:
 
 `watchnow/all` returns only one program per channel (the currently-airing program). The `/grid` endpoint (intended for full time-windowed guide data) returns 0 items. Potential fix: trigger a DVR guide reload via `POST /livetv/dvrs/23/reloadGuide` and retry `/grid`.
 
+## Live TV DVR Schedule and Recording
+
+### API Endpoints
+
+| Endpoint | Purpose | Notes |
+|----------|---------|-------|
+| `GET /media/subscriptions` | DVR recording subscriptions | Use `includeGrabs=1` to include grab operations; `includeStorage=1` can include storage/duration totals |
+| `GET /media/subscriptions/scheduled` | Scheduled DVR grab operations | Some servers return `MediaGrabOperation`; others return recording metadata under `Video` or `Metadata`, so the client wraps those rows as grab-like objects |
+| `GET /media/subscriptions/template?guid={guid}` | Recording options for a guide program | Returns subscription template rows with prebuilt `parameters` strings |
+| `POST /media/subscriptions?...` | Create a recording subscription | The template's `parameters` string is passed as the POST query string; no request body |
+| `DELETE /media/subscriptions/{subscriptionId}` | Delete a subscription | Used from the Recordings tab |
+| `DELETE /media/grabbers/operations/{operationId}` | Cancel an individual scheduled recording | Used from the schedule detail dialog |
+
+### Schedule Tab Flow
+
+```
+ProviderDetailPage.qml
+  → providerTabs() injects { id: "dvr.schedule", key: "livetv-schedule", type: "schedule" }
+  → loadActivePivot() calls browseDvrSchedule(pageKey, providerIdentifier)
+    → AppContext::browseDvrSchedule()
+      → fetchLiveTvChannels() for channel labels/logos
+      → fetchScheduledRecordings() for upcoming grabs
+      → fetchSubscriptions(includeGrabs=1, includeStorage=1) for subscription grab history
+      → merge/dedupe grab-like objects by id/key/title+time
+      → flatten Metadata/Video into rows with beginsAt/endsAt/title/channel fields
+    → setSectionContentsJson(pageKey, rows)
+  → QML groups rows into a weekly calendar table
+```
+
+Schedule rows are **recording rows only**. The schedule tab must not render guide programs or the generic `contentGrid`; `contentGrid.visible` explicitly excludes `type === "schedule"` and `type === "recordings"`.
+
+The weekly grid shows seven day columns. The top label uses a range like `MAY 23 – MAY 29, 2026`; each column header uses `Wed 5/27`. If the current week has no recordings but returned rows exist, QML auto-selects the nearest week containing a recording. The `<` and `>` buttons shift by one week.
+
+Clicking a recording cell opens a modal detail dialog with a semi-transparent white overlay. The dialog shows Plex-style details: show title, season/episode/title (`S2·E16—Senses`), AIRS row, VIDEO row, summary, and cancel/close actions. Channel labels prefer `channelVcn channelCallSign (network)`, e.g. `11.3 KSTSDT3 (NBC)`, falling back to server metadata when pieces are missing.
+
+### Recording Creation Flow
+
+```
+Guide program record button
+  → requestRecordingOptions(programJson)
+    → fetchSubscriptionTemplate(guid)
+    → recordingOptionsJson exposes template choices to QML
+  → user selects option in Record dialog
+  → createRecording(optionIndex)
+    → POST /media/subscriptions with selected template parameters
+    → invalidate schedule/recordings cache
+```
+
+Guide program record button states:
+- Normal hover-visible state: transparent/dark center ring, white outline, solid white center dot.
+- Hovered state: red filled circle/ring with solid white center dot.
+
+Live TV tune failures can arrive after playback already started because Plex may return transient `status:-1` retries while an earlier attempt has produced a playable stream. `prepareLiveTvChannelPlayback()` suppresses failed tune toasts when `playbackStreamUrl` is already active, but it does not ignore callbacks by playback serial because that can incorrectly drop the successful tune response.
+
 ### Relavent Files
 - `src/PlexClient.cpp:639` — `fetchLiveTvGuide()`
+- `src/PlexClient.cpp` — `fetchSubscriptions()`, `fetchScheduledRecordings()`, `fetchSubscriptionTemplate()`, `createSubscription()`, `deleteSubscription()`, `cancelGrabOperation()`, `reloadDvrGuide()`
 - `src/AppContext.cpp:600-651` — `liveTvGuideRowsFromPrograms()` guide row normalization
 - `src/AppContext.cpp:1121-1146` — `browseLiveTvGuide()`
+- `src/AppContext.cpp` — `browseDvrSchedule()`, `browseDvrRecordings()`, `requestRecordingOptions()`, `createRecording()`, `cancelScheduledRecording()`, `deleteSubscription()`, `reloadDvrGuide()`
 - `qml/pages/ProviderDetailPage.qml:19-25` — Guide layout properties
 - `qml/pages/ProviderDetailPage.qml:47-71` — `providerTabs()` pivot creation
 - `qml/pages/ProviderDetailPage.qml:85-107` — `loadActivePivot()` + `shiftGuide()`

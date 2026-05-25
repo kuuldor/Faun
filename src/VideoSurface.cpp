@@ -147,11 +147,8 @@ void VideoSurface::setSource(const QUrl &url) {
 
     clearFileMetadata();
     qCInfo(faunPlaybackLog) << "VideoSurface loading source" << sanitizedUrl(url);
-    qWarning().noquote() << "VIDEOSURFACE_LOAD_SOURCE_WITH_TOKEN" << url.toString();
     const QByteArray utf8 = url.toString().toUtf8();
     const QByteArray options = loadFileOptions().toUtf8();
-    qWarning().noquote() << "MPV_LOADFILE_URL_WITH_TOKEN" << QString::fromUtf8(utf8);
-    qWarning().noquote() << "MPV_LOADFILE_OPTIONS" << QString::fromUtf8(options);
     const char *args[] = {"loadfile", utf8.constData(), "replace", "-1", options.constData(), nullptr};
     mpv_command_async(m_mpv, 0, args);
     setErrorText({});

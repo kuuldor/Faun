@@ -2,6 +2,7 @@
 #include "Logging.h"
 
 #include <QDebug>
+#include <QDateTime>
 #include <QTimer>
 #include <QUrlQuery>
 #include <QUuid>
@@ -740,11 +741,6 @@ void PlexClient::tuneLiveTvChannel(QNetworkAccessManager *nam, const QString &ba
     query.addQueryItem(QStringLiteral("X-Plex-Playback-Id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
     query.addQueryItem(QStringLiteral("X-Plex-Session-Identifier"), QUuid::createUuid().toString(QUuid::WithoutBraces));
     url.setQuery(query);
-    const QString browserUrl = url.toString(QUrl::RemoveUserInfo);
-    qWarning().noquote() << "LIVE_TV_TUNE_FULL_URL_WITH_TOKEN" << browserUrl;
-    qWarning().noquote() << "LIVE_TV_TUNE_TOKEN" << token;
-    std::fprintf(stderr, "LIVE_TV_TUNE_FULL_URL_WITH_TOKEN %s\n", qPrintable(browserUrl));
-    std::fprintf(stderr, "LIVE_TV_TUNE_TOKEN %s\n", qPrintable(token));
     constexpr int maxAttempts = 4;
     constexpr int retryDelayMs = 900;
     auto sendAttempt = std::make_shared<std::function<void(int)>>();
@@ -757,20 +753,11 @@ void PlexClient::tuneLiveTvChannel(QNetworkAccessManager *nam, const QString &ba
             const QByteArray body = reply->readAll();
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
-            const QString bodyText = QString::fromUtf8(body);
             qWarning().noquote() << "LIVE_TV_TUNE_RESPONSE_STATUS" << status
                                  << "attempt" << attempt + 1
                                  << "networkError" << static_cast<int>(reply->error())
                                  << "error" << reply->errorString()
                                  << "contentType" << contentType;
-            qWarning().noquote() << "LIVE_TV_TUNE_RESPONSE_BODY" << bodyText;
-            std::fprintf(stderr, "LIVE_TV_TUNE_RESPONSE_STATUS %d attempt %d networkError %d error %s contentType %s\n",
-                         status,
-                         attempt + 1,
-                         static_cast<int>(reply->error()),
-                         qPrintable(reply->errorString()),
-                         qPrintable(contentType));
-            std::fprintf(stderr, "LIVE_TV_TUNE_RESPONSE_BODY %s\n", qPrintable(bodyText));
             if (reply->error() != QNetworkReply::NoError) {
                 QString error = reply->errorString();
                 if (status > 0)
@@ -785,8 +772,6 @@ void PlexClient::tuneLiveTvChannel(QNetworkAccessManager *nam, const QString &ba
             const QJsonObject container = doc.object()["MediaContainer"].toObject();
             QStringList metadataPaths;
             QJsonArray metadata = extractLiveTvTuneMetadata(container, &metadataPaths);
-            qWarning().noquote() << "LIVE_TV_TUNE_METADATA_PATHS" << metadataPaths.join(QStringLiteral(", "));
-            qWarning().noquote() << "LIVE_TV_TUNE_METADATA_RAW" << QString::fromUtf8(QJsonDocument(metadata).toJson(QJsonDocument::Compact));
             if (metadata.isEmpty()) {
                 const int containerStatus = container[QStringLiteral("status")].toInt(0);
                 if (containerStatus < 0 && attempt + 1 < maxAttempts) {
@@ -804,11 +789,186 @@ void PlexClient::tuneLiveTvChannel(QNetworkAccessManager *nam, const QString &ba
                 return;
             }
             QJsonArray normalized = PlexClient::normalizeMediaArray(metadata);
-            qWarning().noquote() << "LIVE_TV_TUNE_METADATA_NORMALIZED" << QString::fromUtf8(QJsonDocument(normalized).toJson(QJsonDocument::Compact));
             callback(true, {}, normalized);
         });
     };
     (*sendAttempt)(0);
+}
+
+void PlexClient::fetchSubscriptions(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, bool includeGrabs, bool includeStorage, SectionsCallback callback) {
+    QUrl url = resolvePmsUrl(baseUrl, QStringLiteral("/media/subscriptions"));
+    QUrlQuery query(url);
+    if (includeGrabs)
+        query.addQueryItem(QStringLiteral("includeGrabs"), QStringLiteral("1"));
+    if (includeStorage)
+        query.addQueryItem(QStringLiteral("includeStorage"), QStringLiteral("1"));
+    url.setQuery(query);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()[QStringLiteral("MediaContainer")].toObject();
+        QJsonArray subs = container[QStringLiteral("MediaSubscription")].toArray();
+        callback(true, {}, subs);
+    });
+}
+
+void PlexClient::fetchScheduledRecordings(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, SectionsCallback callback) {
+    QUrl url = resolvePmsUrl(baseUrl, QStringLiteral("/media/subscriptions/scheduled"));
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()[QStringLiteral("MediaContainer")].toObject();
+        QJsonArray ops = container[QStringLiteral("MediaGrabOperation")].toArray();
+        auto appendMetadataAsGrab = [](QJsonArray *target, const QJsonArray &items, const QString &source) {
+            for (const auto &itemVal : items) {
+                const QJsonObject metadata = itemVal.toObject();
+                if (metadata.isEmpty())
+                    continue;
+                const qint64 beginsAt = metadata[QStringLiteral("beginsAt")].toVariant().toLongLong();
+                QJsonObject grab;
+                QString id = metadata[QStringLiteral("ratingKey")].toString();
+                if (id.isEmpty())
+                    id = metadata[QStringLiteral("key")].toString();
+                if (id.isEmpty())
+                    id = QStringLiteral("%1|%2|%3").arg(source, metadata[QStringLiteral("title")].toString()).arg(beginsAt);
+                grab[QStringLiteral("id")] = id;
+                grab[QStringLiteral("status")] = beginsAt > 0 && beginsAt < QDateTime::currentSecsSinceEpoch() ? QStringLiteral("complete") : QStringLiteral("scheduled");
+                grab[QStringLiteral("Metadata")] = metadata;
+                target->append(grab);
+            }
+        };
+
+        if (ops.isEmpty()) {
+            const QJsonArray video = container[QStringLiteral("Video")].toArray();
+            appendMetadataAsGrab(&ops, video, QStringLiteral("scheduled.Video"));
+        }
+        if (ops.isEmpty()) {
+            const QJsonArray metadata = container[QStringLiteral("Metadata")].toArray();
+            appendMetadataAsGrab(&ops, metadata, QStringLiteral("scheduled.Metadata"));
+        }
+        callback(true, {}, ops);
+    });
+}
+
+void PlexClient::fetchSubscriptionTemplate(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &guid, SectionsCallback callback) {
+    if (guid.isEmpty()) {
+        callback(false, QStringLiteral("Missing GUID"), {});
+        return;
+    }
+    QUrl url = resolvePmsUrl(baseUrl, QStringLiteral("/media/subscriptions/template"));
+    QUrlQuery query(url);
+    query.addQueryItem(QStringLiteral("guid"), guid);
+    url.setQuery(query);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->get(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString(), {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()[QStringLiteral("MediaContainer")].toObject();
+        QJsonArray templates = container[QStringLiteral("SubscriptionTemplate")].toArray();
+        callback(true, {}, PlexClient::normalizeMediaArray(templates));
+    });
+}
+
+void PlexClient::createSubscription(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QUrlQuery &params, SectionsCallback callback) {
+    QUrl url = resolvePmsUrl(baseUrl, QStringLiteral("/media/subscriptions"));
+    url.setQuery(params);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->post(req, QByteArray());
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            QString error = reply->errorString();
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 409)
+                error = QStringLiteral("Recording already exists");
+            else if (status > 0)
+                error += QStringLiteral(" (HTTP %1)").arg(status);
+            callback(false, error, {});
+            return;
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject container = doc.object()[QStringLiteral("MediaContainer")].toObject();
+        QJsonArray subs = container[QStringLiteral("MediaSubscription")].toArray();
+        callback(true, {}, PlexClient::normalizeMediaArray(subs));
+    });
+}
+
+void PlexClient::deleteSubscription(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &subscriptionId, SimpleCallback callback) {
+    if (subscriptionId.isEmpty()) {
+        callback(false, QStringLiteral("Missing subscription ID"));
+        return;
+    }
+    QUrl url = resolvePmsUrl(baseUrl, QStringLiteral("/media/subscriptions/") + subscriptionId);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->deleteResource(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString());
+            return;
+        }
+        callback(true, {});
+    });
+}
+
+void PlexClient::cancelGrabOperation(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &operationId, SimpleCallback callback) {
+    if (operationId.isEmpty()) {
+        callback(false, QStringLiteral("Missing operation ID"));
+        return;
+    }
+    QUrl url = resolvePmsUrl(baseUrl, QStringLiteral("/media/grabbers/operations/") + operationId);
+    auto req = buildRequest(url, token);
+    auto *reply = nam->deleteResource(req);
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString());
+            return;
+        }
+        callback(true, {});
+    });
+}
+
+void PlexClient::reloadDvrGuide(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &dvrId, SimpleCallback callback) {
+    if (dvrId.isEmpty()) {
+        callback(false, QStringLiteral("Missing DVR ID"));
+        return;
+    }
+    QUrl url = resolvePmsUrl(baseUrl, QStringLiteral("/livetv/dvrs/") + dvrId + QStringLiteral("/reloadGuide"));
+    auto req = buildRequest(url, token);
+    auto *reply = nam->post(req, QByteArray());
+
+    connect(reply, &QNetworkReply::finished, this, [reply, callback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(false, reply->errorString());
+            return;
+        }
+        callback(true, {});
+    });
 }
 
 void PlexClient::fetchItemDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback) {

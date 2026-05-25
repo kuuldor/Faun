@@ -2,6 +2,7 @@
 #include "Logging.h"
 #include <QRegularExpression>
 #include <QDebug>
+#include <QDateTime>
 #include <QSettings>
 #include <QString>
 #include <QSslError>
@@ -851,6 +852,418 @@ void AppContext::clearToastMessage() {
     emit toastMessageChanged();
 }
 
+void AppContext::invalidateDvrCache() {
+    for (auto it = m_sectionCache.begin(); it != m_sectionCache.end(); ) {
+        if (it.key().contains(QStringLiteral("|livetv-schedule|"))
+            || it.key().contains(QStringLiteral("|livetv-recordings|")))
+            it = m_sectionCache.erase(it);
+        else
+            ++it;
+    }
+}
+
+QJsonArray AppContext::subscriptionsFromTemplate(const QJsonArray &templates) const {
+    QJsonArray options;
+    for (const auto &tplVal : templates) {
+        QJsonObject tpl = tplVal.toObject();
+        QJsonArray subs = tpl[QStringLiteral("MediaSubscription")].toArray();
+        for (const auto &subVal : subs) {
+            QJsonObject sub = subVal.toObject();
+            QJsonObject opt;
+            opt[QStringLiteral("title")] = sub[QStringLiteral("title")].toString();
+            opt[QStringLiteral("type")] = sub[QStringLiteral("type")].toInt();
+            opt[QStringLiteral("librarySectionTitle")] = sub[QStringLiteral("librarySectionTitle")].toString();
+            opt[QStringLiteral("airingsType")] = sub[QStringLiteral("airingsType")].toString();
+            opt[QStringLiteral("parameters")] = sub[QStringLiteral("parameters")].toString();
+            options.append(opt);
+        }
+    }
+    return options;
+}
+
+void AppContext::browseDvrSchedule(const QString &pageKey, const QString &providerIdentifier) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || pageKey.isEmpty() || providerIdentifier.isEmpty())
+        return;
+
+    const QString cacheKey = QStringLiteral("%1|livetv-schedule|%2").arg(pageKey, providerIdentifier);
+
+    setSectionContentsJson(sectionContentsPayload(pageKey, {}));
+    struct ScheduleLoadState {
+        bool channelsDone = false;
+        bool scheduledDone = false;
+        bool subscriptionsDone = false;
+        bool publishedInitial = false;
+        QJsonArray recordings;
+        QJsonArray channels;
+        QSet<QString> seenGrabs;
+    };
+    auto state = std::make_shared<ScheduleLoadState>();
+    auto grabMetadata = [](const QJsonObject &grab) {
+        QJsonObject metadata = grab[QStringLiteral("Metadata")].toObject();
+        if (!metadata.isEmpty())
+            return metadata;
+        metadata = grab[QStringLiteral("Video")].toObject();
+        if (!metadata.isEmpty())
+            return metadata;
+        return grab;
+    };
+    auto normalizeEpochSeconds = [](qint64 value) -> qint64 {
+        if (value > 100000000000LL)
+            return value / 1000;
+        return value;
+    };
+    auto grabTime = [normalizeEpochSeconds](const QJsonObject &metadata, const QString &key) -> qint64 {
+        qint64 value = metadata[key].toVariant().toLongLong();
+        if (value > 0)
+            return normalizeEpochSeconds(value);
+        const QJsonArray media = metadata[QStringLiteral("Media")].toArray();
+        for (const auto &mVal : media) {
+            value = mVal.toObject()[key].toVariant().toLongLong();
+            if (value > 0)
+                return normalizeEpochSeconds(value);
+        }
+        return 0;
+    };
+    auto mergeGrab = [grabMetadata, grabTime](QJsonArray &target, const QJsonArray &source, QSet<QString> &seen) {
+        for (const auto &val : source) {
+            QJsonObject obj = val.toObject();
+            const QJsonObject metadata = grabMetadata(obj);
+            QString id = obj[QStringLiteral("id")].toString();
+            if (id.isEmpty())
+                id = obj[QStringLiteral("key")].toString();
+            if (id.isEmpty())
+                id = metadata[QStringLiteral("ratingKey")].toString();
+            if (id.isEmpty())
+                id = metadata[QStringLiteral("key")].toString();
+            if (id.isEmpty())
+                id = QStringLiteral("%1|%2").arg(metadata[QStringLiteral("title")].toString()).arg(grabTime(metadata, QStringLiteral("beginsAt")));
+            if (seen.contains(id))
+                continue;
+            seen.insert(id);
+            target.append(obj);
+        }
+    };
+    auto publish = [this, pageKey, cacheKey, state, grabMetadata, grabTime](bool finalPublish) {
+        if (!state->channelsDone || !state->scheduledDone)
+            return;
+        if (!finalPublish && state->publishedInitial)
+            return;
+        state->publishedInitial = true;
+
+        // Sort recordings by beginsAt (ascending)
+        QVector<QJsonObject> sorted;
+        sorted.reserve(state->recordings.size());
+        for (const auto &v : state->recordings)
+            sorted.append(v.toObject());
+        std::sort(sorted.begin(), sorted.end(), [grabMetadata, grabTime](const QJsonObject &a, const QJsonObject &b) {
+            return grabTime(grabMetadata(a), QStringLiteral("beginsAt")) < grabTime(grabMetadata(b), QStringLiteral("beginsAt"));
+        });
+        QJsonArray sortedArr;
+        for (const auto &obj : sorted)
+            sortedArr.append(obj);
+
+        QJsonArray rows;
+        QMap<QString, QJsonObject> channelMap;
+        for (const auto &chVal : state->channels) {
+            QJsonObject ch = chVal.toObject();
+            const QStringList ids = { QStringLiteral("gridKey"), QStringLiteral("channelIdentifier"), QStringLiteral("channel"), QStringLiteral("id") };
+            for (const auto &idKey : ids) {
+                const QString val = ch[idKey].toString();
+                if (!val.isEmpty()) {
+                    if (!channelMap.contains(val))
+                        channelMap[val] = ch;
+                }
+            }
+        }
+
+        for (const auto &recVal : sortedArr) {
+            QJsonObject rec = recVal.toObject();
+            QJsonObject metadata = grabMetadata(rec);
+            const qint64 beginsAt = grabTime(metadata, QStringLiteral("beginsAt"));
+            const qint64 endsAt = grabTime(metadata, QStringLiteral("endsAt"));
+            if (metadata.isEmpty() || beginsAt <= 0)
+                continue;
+
+            QJsonObject rowItem;
+            rowItem[QStringLiteral("mediaSubscriptionID")] = rec[QStringLiteral("mediaSubscriptionID")].toInt();
+            rowItem[QStringLiteral("id")] = rec[QStringLiteral("id")].toString();
+            rowItem[QStringLiteral("status")] = rec[QStringLiteral("status")].toString();
+            rowItem[QStringLiteral("title")] = metadata[QStringLiteral("title")].toString();
+            rowItem[QStringLiteral("grandparentTitle")] = metadata[QStringLiteral("grandparentTitle")].toString();
+            rowItem[QStringLiteral("parentIndex")] = metadata[QStringLiteral("parentIndex")];
+            rowItem[QStringLiteral("index")] = metadata[QStringLiteral("index")];
+            rowItem[QStringLiteral("beginsAt")] = beginsAt;
+            rowItem[QStringLiteral("endsAt")] = endsAt;
+            rowItem[QStringLiteral("thumb")] = metadata[QStringLiteral("thumb")].toString();
+            rowItem[QStringLiteral("summary")] = metadata[QStringLiteral("summary")].toString();
+
+            const QJsonArray media = metadata[QStringLiteral("Media")].toArray();
+            for (const auto &mVal : media) {
+                QJsonObject m = mVal.toObject();
+                const QString chId = m[QStringLiteral("channelIdentifier")].toString();
+                if (!chId.isEmpty()) {
+                    rowItem[QStringLiteral("channelIdentifier")] = chId;
+                    rowItem[QStringLiteral("channelTitle")] = m[QStringLiteral("channelTitle")].toString();
+                    rowItem[QStringLiteral("channelCallSign")] = m[QStringLiteral("channelCallSign")].toString();
+                    rowItem[QStringLiteral("channelVcn")] = m[QStringLiteral("channelVcn")].toString();
+                    rowItem[QStringLiteral("videoResolution")] = m[QStringLiteral("videoResolution")].toString();
+                    if (channelMap.contains(chId))
+                        rowItem[QStringLiteral("channel")] = channelMap[chId];
+                    break;
+                }
+            }
+
+            rows.append(rowItem);
+        }
+
+        m_sectionCache[cacheKey] = rows;
+        setSectionContentsJson(sectionContentsPayload(pageKey, rows));
+    };
+
+
+
+    m_client->fetchLiveTvChannels(m_nam, m_serverUrl, m_authToken, providerIdentifier, [state, publish](bool ok, const QString &, const QJsonArray &channels) {
+        state->channelsDone = true;
+        if (ok)
+            state->channels = channels;
+        publish(false);
+    });
+
+    m_client->fetchScheduledRecordings(m_nam, m_serverUrl, m_authToken, [state, publish, mergeGrab](bool ok, const QString &, const QJsonArray &recordings) {
+        state->scheduledDone = true;
+        if (ok && !recordings.isEmpty())
+            mergeGrab(state->recordings, recordings, state->seenGrabs);
+        publish(false);
+    });
+
+    m_client->fetchSubscriptions(m_nam, m_serverUrl, m_authToken, true, true, [state, publish, mergeGrab, grabTime](bool ok, const QString &, const QJsonArray &subscriptions) {
+        state->subscriptionsDone = true;
+        if (ok) {
+            int subscriptionGrabCount = 0;
+            int subscriptionVideoCount = 0;
+            auto appendSubscriptionVideo = [grabTime](QJsonArray *target, const QJsonObject &sub, const QJsonObject &video) {
+                const qint64 beginsAt = grabTime(video, QStringLiteral("beginsAt"));
+                if (beginsAt <= 0)
+                    return;
+                QJsonObject grab;
+                grab[QStringLiteral("id")] = QStringLiteral("subscription-video|%1|%2|%3")
+                    .arg(sub[QStringLiteral("key")].toString(), video[QStringLiteral("key")].toString())
+                    .arg(beginsAt);
+                grab[QStringLiteral("mediaSubscriptionID")] = sub[QStringLiteral("key")].toString();
+                grab[QStringLiteral("status")] = beginsAt < QDateTime::currentSecsSinceEpoch() ? QStringLiteral("complete") : QStringLiteral("scheduled");
+                grab[QStringLiteral("Metadata")] = video;
+                target->append(grab);
+            };
+            for (const auto &subVal : subscriptions) {
+                const QJsonObject sub = subVal.toObject();
+                const QJsonArray grabs = sub[QStringLiteral("MediaGrabOperation")].toArray();
+                if (!grabs.isEmpty()) {
+                    subscriptionGrabCount += grabs.size();
+                    mergeGrab(state->recordings, grabs, state->seenGrabs);
+                }
+
+                QJsonArray videoGrabs;
+                const QJsonValue videoValue = sub[QStringLiteral("Video")];
+                if (videoValue.isObject())
+                    appendSubscriptionVideo(&videoGrabs, sub, videoValue.toObject());
+                else if (videoValue.isArray()) {
+                    for (const auto &videoVal : videoValue.toArray())
+                        appendSubscriptionVideo(&videoGrabs, sub, videoVal.toObject());
+                }
+                if (!videoGrabs.isEmpty())
+                    mergeGrab(state->recordings, videoGrabs, state->seenGrabs);
+                subscriptionVideoCount += videoGrabs.size();
+            }
+        }
+        publish(true);
+    });
+}
+
+void AppContext::browseDvrRecordings(const QString &pageKey, const QString &providerIdentifier) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || pageKey.isEmpty() || providerIdentifier.isEmpty())
+        return;
+
+    const QString cacheKey = QStringLiteral("%1|livetv-recordings|%2").arg(pageKey, providerIdentifier);
+    if (m_sectionCache.contains(cacheKey)) {
+        setSectionContentsJson(sectionContentsPayload(pageKey, m_sectionCache[cacheKey]));
+        return;
+    }
+
+    setSectionContentsJson(sectionContentsPayload(pageKey, {}));
+    m_client->fetchSubscriptions(m_nam, m_serverUrl, m_authToken, true, true, [this, pageKey, cacheKey](bool ok, const QString &error, const QJsonArray &subscriptions) {
+        if (!ok) {
+            showToastMessage(QStringLiteral("Could not load recordings: %1").arg(error));
+            return;
+        }
+
+        QJsonArray items;
+        for (const auto &subVal : subscriptions) {
+            QJsonObject sub = subVal.toObject();
+            QJsonObject item;
+            item[QStringLiteral("key")] = sub[QStringLiteral("key")].toString();
+            item[QStringLiteral("title")] = sub[QStringLiteral("title")].toString();
+            item[QStringLiteral("type")] = sub[QStringLiteral("type")].toInt();
+            item[QStringLiteral("librarySectionTitle")] = sub[QStringLiteral("librarySectionTitle")].toString();
+            item[QStringLiteral("airingsType")] = sub[QStringLiteral("airingsType")].toString();
+            item[QStringLiteral("thumb")] = sub[QStringLiteral("thumb")].toString();
+
+            // Check grab operations for next recording time
+            const QJsonArray grabs = sub[QStringLiteral("MediaGrabOperation")].toArray();
+            qint64 nextRecording = 0;
+            QString status;
+            for (const auto &gVal : grabs) {
+                QJsonObject g = gVal.toObject();
+                const QString gStatus = g[QStringLiteral("status")].toString();
+                qint64 beginsAt = 0;
+                const QJsonObject gMeta = g[QStringLiteral("Metadata")].toObject();
+                if (!gMeta.isEmpty())
+                    beginsAt = gMeta[QStringLiteral("beginsAt")].toVariant().toLongLong();
+                if (status.isEmpty())
+                    status = gStatus;
+                if (beginsAt > 0 && (nextRecording == 0 || beginsAt < nextRecording))
+                    nextRecording = beginsAt;
+            }
+            if (nextRecording > 0)
+                item[QStringLiteral("nextRecording")] = nextRecording;
+            if (!status.isEmpty())
+                item[QStringLiteral("status")] = status;
+            else
+                item[QStringLiteral("status")] = QStringLiteral("active");
+
+            items.append(item);
+        }
+
+        m_sectionCache[cacheKey] = items;
+        setSectionContentsJson(sectionContentsPayload(pageKey, items));
+    });
+}
+
+void AppContext::requestRecordingOptions(const QString &programJson) {
+    m_recordingOptionsJson = QStringLiteral("[]");
+    emit recordingOptionsJsonChanged();
+
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty()) {
+        showToastMessage(QStringLiteral("Not connected to server"));
+        return;
+    }
+
+    m_recordingProgram = QJsonDocument::fromJson(programJson.toUtf8()).object();
+    QString guid;
+    const auto checkField = [&](const QString &key) {
+        const QString val = m_recordingProgram[key].toString();
+        if (!val.isEmpty()) {
+            guid = val;
+            return true;
+        }
+        return false;
+    };
+
+    if (!checkField(QStringLiteral("guid")))
+        checkField(QStringLiteral("ratingKey"));
+
+    if (guid.isEmpty()) {
+        showToastMessage(QStringLiteral("Cannot record: program has no identifier"));
+        return;
+    }
+
+    auto handleTemplate = [this](bool ok, const QString &error, const QJsonArray &templates) {
+        if (!ok || templates.isEmpty()) {
+            showToastMessage(error.isEmpty() ? QStringLiteral("No recording options available") : error);
+            return;
+        }
+        m_recordingTemplateData = templates;
+        QJsonArray options = subscriptionsFromTemplate(templates);
+        m_recordingOptionsJson = QString::fromUtf8(QJsonDocument(options).toJson(QJsonDocument::Compact));
+        emit recordingOptionsJsonChanged();
+    };
+
+    m_client->fetchSubscriptionTemplate(m_nam, m_serverUrl, m_authToken, guid, handleTemplate);
+}
+
+void AppContext::createRecording(int optionIndex) {
+    if (optionIndex < 0 || optionIndex >= m_recordingTemplateData.size()) {
+        showToastMessage(QStringLiteral("Invalid recording option"));
+        return;
+    }
+
+    QJsonObject tpl = m_recordingTemplateData[optionIndex].toObject();
+    QJsonArray subs = tpl[QStringLiteral("MediaSubscription")].toArray();
+    if (subs.isEmpty()) {
+        showToastMessage(QStringLiteral("No subscription data in template"));
+        return;
+    }
+
+    const QString params = subs.first().toObject()[QStringLiteral("parameters")].toString();
+    if (params.isEmpty()) {
+        showToastMessage(QStringLiteral("Invalid recording parameters"));
+        return;
+    }
+
+    m_recordingOptionsJson = QStringLiteral("[]");
+    emit recordingOptionsJsonChanged();
+
+    m_client->createSubscription(m_nam, m_serverUrl, m_authToken, QUrlQuery(params), [this](bool ok, const QString &error, const QJsonArray &) {
+        if (ok) {
+            showToastMessage(QStringLiteral("Recording scheduled"));
+            invalidateDvrCache();
+        } else {
+            showToastMessage(QStringLiteral("Failed to schedule recording: %1").arg(error));
+        }
+    });
+}
+
+void AppContext::cancelScheduledRecording(const QString &operationId) {
+    if (operationId.isEmpty()) {
+        showToastMessage(QStringLiteral("Missing recording operation ID"));
+        return;
+    }
+
+    m_client->cancelGrabOperation(m_nam, m_serverUrl, m_authToken, operationId, [this](bool ok, const QString &error) {
+        if (ok) {
+            showToastMessage(QStringLiteral("Recording cancelled"));
+            invalidateDvrCache();
+        } else {
+            showToastMessage(QStringLiteral("Failed to cancel recording: %1").arg(error));
+        }
+    });
+}
+
+void AppContext::deleteSubscription(const QString &subscriptionId) {
+    if (subscriptionId.isEmpty()) {
+        showToastMessage(QStringLiteral("Missing subscription ID"));
+        return;
+    }
+
+    m_client->deleteSubscription(m_nam, m_serverUrl, m_authToken, subscriptionId, [this](bool ok, const QString &error) {
+        if (ok) {
+            showToastMessage(QStringLiteral("Subscription removed"));
+            invalidateDvrCache();
+        } else {
+            showToastMessage(QStringLiteral("Failed to delete subscription: %1").arg(error));
+        }
+    });
+}
+
+void AppContext::reloadDvrGuide(const QString &providerIdentifier) {
+    if (m_authToken.isEmpty() || m_serverUrl.isEmpty() || providerIdentifier.isEmpty())
+        return;
+
+    const QString dvrId = liveTvDvrIdFromProviderIdentifier(providerIdentifier);
+    if (dvrId.isEmpty()) {
+        showToastMessage(QStringLiteral("Could not determine DVR ID"));
+        return;
+    }
+
+    m_client->reloadDvrGuide(m_nam, m_serverUrl, m_authToken, dvrId, [this](bool ok, const QString &error) {
+        if (ok) {
+            showToastMessage(QStringLiteral("Guide reload triggered"));
+            invalidateDvrCache();
+        } else {
+            showToastMessage(QStringLiteral("Failed to reload guide: %1").arg(error));
+        }
+    });
+}
+
 void AppContext::applyServerConnection(const QString &serverUrl, const QString &serverName, bool manual) {
     const QString url = serverUrl.trimmed();
     if (url.isEmpty())
@@ -1331,6 +1744,10 @@ void AppContext::prepareLiveTvChannelPlayback(const QString &providerIdentifier,
                              << "metadata" << QString::fromUtf8(QJsonDocument(metadata).toJson(QJsonDocument::Compact));
         if (!ok || metadata.isEmpty()) {
             qWarning("Failed to tune Live TV channel: %s", qPrintable(error));
+            if (!m_playbackStreamUrl.isEmpty()) {
+                qWarning().noquote() << "LIVE_TV_PLAYBACK_TUNE_FAILURE_SUPPRESSED stream already active";
+                return;
+            }
             showToastMessage(error.isEmpty() ? QStringLiteral("Could not start Live TV") : QStringLiteral("Could not start Live TV: %1").arg(error));
             return;
         }
@@ -1360,7 +1777,6 @@ void AppContext::prepareLiveTvChannelPlayback(const QString &providerIdentifier,
         const QString streamUrl = streamUrlForPlaybackItem(item, QStringLiteral("original"));
         qWarning().noquote() << "LIVE_TV_PLAYBACK_PART_KEY" << partKey;
         qWarning().noquote() << "LIVE_TV_PLAYBACK_ITEM_KEY" << item[QStringLiteral("key")].toString();
-        qWarning().noquote() << "LIVE_TV_PLAYBACK_STREAM_URL_WITH_TOKEN" << streamUrl;
         if (streamUrl.isEmpty()) {
             qWarning("Live TV tune response missing playable part. item=%s", qPrintable(QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact))));
             showToastMessage(QStringLiteral("Could not start Live TV: missing stream URL"));
@@ -1861,7 +2277,6 @@ bool AppContext::selectFallbackServer() {
 
 void AppContext::setPlaybackStreamUrl(const QString &v) {
     if (m_playbackStreamUrl != v) {
-        qWarning().noquote() << "APP_PLAYBACK_STREAM_URL_WITH_TOKEN" << v;
         m_playbackStreamUrl = v;
         emit playbackStreamUrlChanged();
     }

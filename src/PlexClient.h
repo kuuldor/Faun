@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QUrlQuery>
 #include <functional>
 
 #include "Models.h"
@@ -20,6 +21,7 @@ public:
     static constexpr const char *DEVICE = "Faun";
 
     using Callback = std::function<void(bool ok, const QString &error)>;
+    using SimpleCallback = std::function<void(bool ok, const QString &error)>;
     using PinCallback = std::function<void(bool ok, const QString &error, qint64 id, const QString &code, const QString &authToken)>;
     using ServersCallback = std::function<void(bool ok, const QString &error, const QVector<MediaServer> &servers)>;
     using HubsCallback = std::function<void(bool ok, const QString &error, const QVector<HubInfo> &hubs)>;
@@ -46,6 +48,13 @@ public:
     void fetchLiveTvChannels(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &providerIdentifier, SectionsCallback callback);
     void fetchLiveTvGuide(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &providerIdentifier, qint64 beginsAt, qint64 endsAt, SectionsCallback callback);
     void tuneLiveTvChannel(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &dvrId, const QString &channelIdentifier, SectionsCallback callback);
+    void fetchSubscriptions(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, bool includeGrabs, bool includeStorage, SectionsCallback callback);
+    void fetchScheduledRecordings(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, SectionsCallback callback);
+    void fetchSubscriptionTemplate(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &guid, SectionsCallback callback);
+    void createSubscription(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QUrlQuery &params, SectionsCallback callback);
+    void deleteSubscription(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &subscriptionId, SimpleCallback callback);
+    void cancelGrabOperation(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &operationId, SimpleCallback callback);
+    void reloadDvrGuide(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &dvrId, SimpleCallback callback);
     void fetchItemDetails(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
     void fetchItemExtras(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, SectionsCallback callback);
     void fetchRelatedHubs(QNetworkAccessManager *nam, const QString &baseUrl, const QString &token, const QString &ratingKey, HubsCallback callback);
