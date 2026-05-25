@@ -31,12 +31,16 @@ class AppContext : public QObject {
     Q_PROPERTY(QString logLevel READ logLevel WRITE setLogLevel NOTIFY logLevelChanged)
     Q_PROPERTY(QString serversJson READ serversJson WRITE setServersJson NOTIFY serversJsonChanged)
     Q_PROPERTY(QString sectionsJson READ sectionsJson WRITE setSectionsJson NOTIFY sectionsJsonChanged)
+    Q_PROPERTY(QString navigationItemsJson READ navigationItemsJson NOTIFY navigationItemsJsonChanged)
     Q_PROPERTY(QString sectionDetailJson READ sectionDetailJson WRITE setSectionDetailJson NOTIFY sectionDetailJsonChanged)
     Q_PROPERTY(QString sectionHubsJson READ sectionHubsJson WRITE setSectionHubsJson NOTIFY sectionHubsJsonChanged)
+    Q_PROPERTY(QString providerHubsJson READ providerHubsJson NOTIFY providerHubsJsonChanged)
     Q_PROPERTY(QString sectionCategoriesJson READ sectionCategoriesJson WRITE setSectionCategoriesJson NOTIFY sectionCategoriesJsonChanged)
     Q_PROPERTY(QString sectionFilterOptionsJson READ sectionFilterOptionsJson WRITE setSectionFilterOptionsJson NOTIFY sectionFilterOptionsJsonChanged)
     Q_PROPERTY(QString sectionContentsJson READ sectionContentsJson WRITE setSectionContentsJson NOTIFY sectionContentsJsonChanged)
     Q_PROPERTY(QString itemDetailJson READ itemDetailJson WRITE setItemDetailJson NOTIFY itemDetailJsonChanged)
+    Q_PROPERTY(QString itemExtrasJson READ itemExtrasJson WRITE setItemExtrasJson NOTIFY itemExtrasJsonChanged)
+    Q_PROPERTY(QString itemRelatedHubsJson READ itemRelatedHubsJson WRITE setItemRelatedHubsJson NOTIFY itemRelatedHubsJsonChanged)
     Q_PROPERTY(QString childrenJson READ childrenJson WRITE setChildrenJson NOTIFY childrenJsonChanged)
     Q_PROPERTY(QString personDetailJson READ personDetailJson WRITE setPersonDetailJson NOTIFY personDetailJsonChanged)
     Q_PROPERTY(QString personMediaJson READ personMediaJson WRITE setPersonMediaJson NOTIFY personMediaJsonChanged)
@@ -55,6 +59,8 @@ class AppContext : public QObject {
     Q_PROPERTY(QString searchResultsJson READ searchResultsJson WRITE setSearchResultsJson NOTIFY searchResultsJsonChanged)
     Q_PROPERTY(qint64 resumeOffsetMs READ resumeOffsetMs NOTIFY resumeOffsetMsChanged)
     Q_PROPERTY(bool playbackResumePending READ playbackResumePending NOTIFY playbackResumePendingChanged)
+    Q_PROPERTY(QString toastMessage READ toastMessage NOTIFY toastMessageChanged)
+    Q_PROPERTY(QString recordingOptionsJson READ recordingOptionsJson NOTIFY recordingOptionsJsonChanged)
 
 public:
     explicit AppContext(QObject *parent = nullptr);
@@ -71,12 +77,16 @@ public:
     QString logLevel() const { return m_logLevel; }
     QString serversJson() const { return m_serversJson; }
     QString sectionsJson() const { return m_sectionsJson; }
+    QString navigationItemsJson() const { return m_navigationItemsJson; }
     QString sectionDetailJson() const { return m_sectionDetailJson; }
     QString sectionHubsJson() const { return m_sectionHubsJson; }
+    QString providerHubsJson() const { return m_providerHubsJson; }
     QString sectionCategoriesJson() const { return m_sectionCategoriesJson; }
     QString sectionFilterOptionsJson() const { return m_sectionFilterOptionsJson; }
     QString sectionContentsJson() const { return m_sectionContentsJson; }
     QString itemDetailJson() const { return m_itemDetailJson; }
+    QString itemExtrasJson() const { return m_itemExtrasJson; }
+    QString itemRelatedHubsJson() const { return m_itemRelatedHubsJson; }
     QString childrenJson() const { return m_childrenJson; }
     QString personDetailJson() const { return m_personDetailJson; }
     QString personMediaJson() const { return m_personMediaJson; }
@@ -95,6 +105,8 @@ public:
     QString searchResultsJson() const { return m_searchResultsJson; }
     qint64 resumeOffsetMs() const { return m_resumeOffsetMs; }
     bool playbackResumePending() const { return m_playbackResumePending; }
+    QString toastMessage() const { return m_toastMessage; }
+    QString recordingOptionsJson() const { return m_recordingOptionsJson; }
 
     void setAuthToken(const QString &v);
     void setCurrentHubJson(const QString &v);
@@ -112,6 +124,8 @@ public:
     void setSectionFilterOptionsJson(const QString &v);
     void setSectionContentsJson(const QString &v);
     void setItemDetailJson(const QString &v);
+    void setItemExtrasJson(const QString &v);
+    void setItemRelatedHubsJson(const QString &v);
     void setChildrenJson(const QString &v);
     void setPersonDetailJson(const QString &v);
     void setPersonMediaJson(const QString &v);
@@ -129,6 +143,11 @@ public:
     Q_INVOKABLE void refreshSections();
     Q_INVOKABLE void browseSection(const QString &sectionKey);
     Q_INVOKABLE void browseSectionContent(const QString &sectionKey, const QString &contentKey);
+    Q_INVOKABLE void browseProviderContent(const QString &pageKey, const QString &contentKey);
+    Q_INVOKABLE void browseProviderHubs(const QString &pageKey, const QString &hubKey);
+    Q_INVOKABLE void browseLiveTvChannels(const QString &pageKey, const QString &providerIdentifier);
+    Q_INVOKABLE void browseLiveTvGuide(const QString &pageKey, const QString &providerIdentifier, qint64 beginsAt, qint64 endsAt);
+    Q_INVOKABLE void prepareLiveTvChannelPlayback(const QString &providerIdentifier, const QVariant &channel);
     Q_INVOKABLE void fetchSectionFilterOptions(const QString &filterKey);
     Q_INVOKABLE void showItemDetail(const QString &ratingKey);
     Q_INVOKABLE void browseChildren(const QString &ratingKey);
@@ -152,6 +171,8 @@ public:
     Q_INVOKABLE void playQueuePrevious();
     Q_INVOKABLE void playQueueNext();
     Q_INVOKABLE void playQueueAt(int index);
+    Q_INVOKABLE void removePlayQueueItem(int index);
+    Q_INVOKABLE void movePlayQueueItem(int from, int to);
     Q_INVOKABLE void clearPlayQueue();
     Q_INVOKABLE void setPlaybackQuality(const QString &quality);
     Q_INVOKABLE void selectPlaybackAudioStream(const QString &plexStreamId, const QString &mpvTrackId = {}, qint64 timeMs = 0, qint64 durationMs = 0);
@@ -159,7 +180,18 @@ public:
     Q_INVOKABLE void reportTimeline(const QString &state, qint64 timeMs, qint64 durationMs, bool continuing = false);
     Q_INVOKABLE void scrobble();
     Q_INVOKABLE void unscrobble();
+    Q_INVOKABLE void markWatched(const QString &ratingKey);
+    Q_INVOKABLE void markUnwatched(const QString &ratingKey);
     Q_INVOKABLE void performSearch(const QString &query);
+    Q_INVOKABLE void showToast(const QString &message);
+    Q_INVOKABLE void clearToastMessage();
+    Q_INVOKABLE void browseDvrSchedule(const QString &pageKey, const QString &providerIdentifier);
+    Q_INVOKABLE void browseDvrRecordings(const QString &pageKey, const QString &providerIdentifier);
+    Q_INVOKABLE void requestRecordingOptions(const QString &programJson);
+    Q_INVOKABLE void createRecording(int optionIndex);
+    Q_INVOKABLE void cancelScheduledRecording(const QString &operationId);
+    Q_INVOKABLE void deleteSubscription(const QString &subscriptionId);
+    Q_INVOKABLE void reloadDvrGuide(const QString &providerIdentifier);
 
 signals:
     void authTokenChanged();
@@ -174,12 +206,16 @@ signals:
     void logLevelChanged();
     void serversJsonChanged();
     void sectionsJsonChanged();
+    void navigationItemsJsonChanged();
     void sectionDetailJsonChanged();
     void sectionHubsJsonChanged();
+    void providerHubsJsonChanged();
     void sectionCategoriesJsonChanged();
     void sectionFilterOptionsJsonChanged();
     void sectionContentsJsonChanged();
     void itemDetailJsonChanged();
+    void itemExtrasJsonChanged();
+    void itemRelatedHubsJsonChanged();
     void childrenJsonChanged();
     void personDetailJsonChanged();
     void personMediaJsonChanged();
@@ -196,6 +232,8 @@ signals:
     void searchResultsJsonChanged();
     void resumeOffsetMsChanged();
     void playbackResumePendingChanged();
+    void toastMessageChanged();
+    void recordingOptionsJsonChanged();
 
 private:
     void setServerUrl(const QString &v);
@@ -209,6 +247,7 @@ private:
     bool selectFallbackServer();
     void autoSelectServer(const QVector<MediaServer> &servers);
     void fetchHubsForCurrentServer();
+    void fetchItemDiscoveryData(const QString &ratingKey, quint64 requestSerial);
     void setPlayQueueJson(const QString &v);
     void setPlayQueueIndexValue(int v);
     void setPlaybackQualityOptionsJson(const QString &v);
@@ -218,10 +257,17 @@ private:
     void loadQueueItem(int index);
     void prepareCollectionPlaybackFromItem(const QString &ratingKey);
     QString streamUrlForPartKey(const QString &partKey) const;
+    QString streamUrlForLiveTvItem(const QJsonObject &item) const;
     QString streamUrlForPlaybackItem(const QJsonObject &item, const QString &quality) const;
     QString currentPlaybackPartId() const;
     void reloadCurrentPlaybackStream();
     QJsonArray qualityOptionsForItem(const QJsonObject &item) const;
+    void setWatchedState(const QString &ratingKey, bool watched);
+    void showToastMessage(const QString &message);
+    void setNavigationItemsJson(const QString &v);
+    void setProviderHubsJson(const QString &v);
+    void invalidateDvrCache();
+    QJsonArray subscriptionsFromTemplate(const QJsonArray &templates) const;
 
 
     QString m_authToken;
@@ -236,12 +282,16 @@ private:
     QString m_logLevel{"info"};
     QString m_serversJson{"[]"};
     QString m_sectionsJson{"[]"};
+    QString m_navigationItemsJson{"[]"};
     QString m_sectionDetailJson{"{}"};
     QString m_sectionHubsJson{"[]"};
+    QString m_providerHubsJson{"[]"};
     QString m_sectionCategoriesJson{"[]"};
     QString m_sectionFilterOptionsJson{"[]"};
     QString m_sectionContentsJson{"[]"};
     QString m_itemDetailJson{"{}"};
+    QString m_itemExtrasJson{"[]"};
+    QString m_itemRelatedHubsJson{"[]"};
     QString m_childrenJson{"[]"};
     QString m_personDetailJson{"{}"};
     QString m_personMediaJson{"[]"};
@@ -263,8 +313,10 @@ private:
     QString m_playQueueJson{"[]"};
     QJsonArray m_playQueue;
     int m_playQueueIndex = -1;
+    quint64 m_itemDetailRequestSerial = 0;
     quint64 m_playbackRequestSerial = 0;
     quint64 m_childrenRequestSerial = 0;
+    QString m_toastMessage;
 
     qint64 m_pinId = 0;
     bool m_loginInFlight = false;
@@ -276,7 +328,11 @@ private:
     QVector<HubInfo> m_hubs;
     QMap<QString, QJsonArray> m_sectionCache;
     QMap<QString, QJsonArray> m_sectionFilterOptionsCache;
+    QString m_currentSectionKey;
     QString m_currentSectionContentCacheKey;
     QMap<QString, QJsonArray> m_childrenCache;
     QString m_searchResultsJson{"[]"};
+    QString m_recordingOptionsJson{"[]"};
+    QJsonArray m_recordingTemplateData;
+    QJsonObject m_recordingProgram;
 };

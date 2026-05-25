@@ -340,7 +340,8 @@ Item {
         visible: !root.isFolderView() && !root.isPlaylistView()
         model: root.state.contents || []
         cellWidth: root.helpers ? root.helpers.dp(168) : 168
-        cellHeight: root.helpers ? root.helpers.dp(284) : 284
+        cellHeight: root.helpers ? root.helpers.dp(root.state && root.state.sortExtraVisible() ? 302 : 284)
+            : (root.state && root.state.sortExtraVisible() ? 302 : 284)
         clip: true
         focus: true
         activeFocusOnTab: true
@@ -362,6 +363,7 @@ Item {
             itemData: modelData
             helpers: root.helpers
             showParentTitle: true
+            extraInfo: root.state ? root.state.sortExtraValue(modelData) : ""
             onActivated: function(key) { root.itemActivated(modelData, key) }
             onPlayRequested: function(key) { root.playRequested(modelData, key) }
         }

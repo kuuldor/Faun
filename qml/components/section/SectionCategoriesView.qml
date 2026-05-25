@@ -20,7 +20,7 @@ GridLayout {
         model: root.categories
 
         delegate: Rectangle {
-            visible: modelData.key && (modelData.title || modelData.tag)
+            visible: !!(modelData.key && (modelData.title || modelData.tag))
             property real cellWidth: root.helpers ? root.helpers.dp(318) : 318
             Layout.preferredWidth: cellWidth
             Layout.preferredHeight: root.helpers ? root.helpers.dp(160) : 160

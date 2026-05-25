@@ -113,8 +113,8 @@ Item {
             }
 
             Text {
-                visible: root.detail && root.detail.summary && root.detail.summary.length > 0
-                text: root.detail ? root.detail.summary : ""
+                visible: !!(root.detail && root.detail.summary && root.detail.summary.length > 0)
+                text: root.detail ? (root.detail.summary || "") : ""
                 color: "#8b9bb5"
                 font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
                 wrapMode: Text.WordWrap

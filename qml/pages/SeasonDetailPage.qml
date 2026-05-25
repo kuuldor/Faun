@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../components"
 
 Item {
     id: root
@@ -75,6 +76,42 @@ Item {
         return parts.join("  •  ")
     }
 
+    function nextEpisode() {
+        if (episodes.length === 0)
+            return null
+
+        for (var i = 0; i < episodes.length; i++) {
+            if ((episodes[i].viewOffset || 0) > 0)
+                return episodes[i]
+        }
+
+        for (var j = 0; j < episodes.length; j++) {
+            if ((episodes[j].viewCount || 0) <= 0)
+                return episodes[j]
+        }
+
+        return episodes[0]
+    }
+
+    function playNextEpisode() {
+        var episode = nextEpisode()
+        if (!episode)
+            return
+        var key = episode.rating_key || episode.ratingKey || ""
+        if (key)
+            appState.preparePlayback(key)
+    }
+
+    function episodeProgressRatio(item) {
+        if (!item || (item.viewCount || 0) > 0)
+            return 0
+        var offset = Number(item.viewOffset || item.view_offset || 0)
+        var duration = Number(item.duration_ms || item.duration || item.durationMs || 0)
+        if (!isFinite(offset) || !isFinite(duration) || offset <= 0 || duration <= 0)
+            return 0
+        return Math.max(0, Math.min(1, offset / duration))
+    }
+
     Flickable {
         id: pageFlick
         anchors.fill: parent
@@ -147,6 +184,7 @@ Item {
                     }
                 }
                 ColumnLayout {
+                    Layout.preferredHeight: root.helpers ? root.helpers.dp(240) : 240
                     spacing: 8
                     Text {
                         text: root.seasonDetail ? (root.seasonDetail.leafCount || root.episodes.length || 0) + " episodes" : ""
@@ -154,8 +192,8 @@ Item {
                         font.pixelSize: root.helpers ? root.helpers.sp(16) : 16
                     }
                     Text {
-                        visible: root.seasonDetail && root.seasonDetail.summary && root.seasonDetail.summary.length > 0
-                        text: root.seasonDetail ? root.seasonDetail.summary : ""
+                        visible: !!(root.seasonDetail && root.seasonDetail.summary && root.seasonDetail.summary.length > 0)
+                        text: root.seasonDetail ? (root.seasonDetail.summary || "") : ""
                         color: "#8b9bb5"
                         font.pixelSize: root.helpers ? root.helpers.sp(15) : 15
                         wrapMode: Text.WordWrap
@@ -165,6 +203,26 @@ Item {
                         elide: Text.ElideRight
                     }
                     Item { Layout.fillHeight: true }
+                    Rectangle {
+                        visible: root.episodes.length > 0
+                        width: root.helpers ? root.helpers.dp(148) : 148
+                        height: root.helpers ? root.helpers.dp(36) : 36
+                        radius: root.helpers ? root.helpers.dp(8) : 8
+                        color: "#f1b66a"
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.playNextEpisode()
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            color: "#1d1406"
+                            font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
+                            font.weight: Font.DemiBold
+                            text: "▶  Next Episode"
+                        }
+                    }
                 }
             }
 
@@ -298,6 +356,40 @@ Item {
                                 source: modelData.thumb && root.helpers ? root.helpers.plexImageUrl(modelData.thumb, 200, 120) : ""
                                 fillMode: Image.PreserveAspectCrop
                             }
+                            Rectangle {
+                                visible: modelData.viewCount > 0
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.margins: root.helpers ? root.helpers.dp(6) : 6
+                                width: root.helpers ? root.helpers.dp(22) : 22
+                                height: width
+                                radius: width / 2
+                                color: "#24391f"
+                                border.color: "#6fab6f"
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "✓"
+                                    color: "#9fda9f"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(12) : 12
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                            Rectangle {
+                                visible: root.episodeProgressRatio(modelData) > 0
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: root.helpers ? root.helpers.dp(3) : 3
+                                color: "#283242"
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width * root.episodeProgressRatio(modelData)
+                                    color: "#f1b66a"
+                                }
+                            }
                         }
                         ColumnLayout {
                             spacing: 4
@@ -378,6 +470,22 @@ Item {
                                     source: modelData.thumb && root.helpers ? root.helpers.plexImageUrl(modelData.thumb, 360, 204) : ""
                                     fillMode: Image.PreserveAspectCrop
                                 }
+
+                                Rectangle {
+                                    visible: root.episodeProgressRatio(modelData) > 0
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: root.helpers ? root.helpers.dp(3) : 3
+                                    color: "#283242"
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width * root.episodeProgressRatio(modelData)
+                                        color: "#f1b66a"
+                                    }
+                                }
                             }
 
                             RowLayout {
@@ -420,6 +528,13 @@ Item {
                         }
                     }
                 }
+            }
+
+            DetailDiscoveryRails {
+                appState: root.appState
+                helpers: root.helpers
+                onActivated: function(key, item) { root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} }) }
+                onPlayRequested: function(key, item) { root.appState.preparePlayback(key) }
             }
 
             Item { Layout.preferredHeight: 24 }

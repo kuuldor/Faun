@@ -6,7 +6,9 @@ QtObject {
     property var appState
     property var helpers
     property string sectionKey: ""
+    property int initialActiveTabIndex: 0
     property string activeTab: "recommended"
+    property int activeTabIndex: tabIndex(activeTab)
     property string selectedShortcutKey: "all"
     property string selectedTypeKey: ""
     property string selectedSortKey: ""
@@ -19,22 +21,51 @@ QtObject {
     property bool typeSelectedExplicitly: false
     property var folderHistory: []
     property var typeCapabilityCache: ({})
+    property string loadedSectionKey: ""
     property string sectionTitle: sectionDetail.title1 || sectionDetail.title || sectionDetail.librarySectionTitle || "Library"
 
     signal navigateTo(string view, var key)
     signal indexScrollRequested(var label)
 
     property var sectionDetail: {
-        try { return JSON.parse(appState.sectionDetailJson) } catch (e) { return {} }
+        if (!appState)
+            return {}
+        try {
+            var payload = JSON.parse(appState.sectionDetailJson)
+            return payload.sectionKey === sectionKey ? (payload.item || {}) : {}
+        } catch (e) {
+            return {}
+        }
     }
     property var contents: {
-        try { return JSON.parse(appState.sectionContentsJson) } catch (e) { return [] }
+        if (!appState)
+            return []
+        try {
+            var payload = JSON.parse(appState.sectionContentsJson)
+            return payload.sectionKey === sectionKey ? (payload.items || []) : []
+        } catch (e) {
+            return []
+        }
     }
     property var sectionHubs: {
-        try { return JSON.parse(appState.sectionHubsJson) } catch (e) { return [] }
+        if (!appState)
+            return []
+        try {
+            var payload = JSON.parse(appState.sectionHubsJson)
+            return payload.sectionKey === sectionKey ? (payload.items || []) : []
+        } catch (e) {
+            return []
+        }
     }
     property var categories: {
-        try { return JSON.parse(appState.sectionCategoriesJson) } catch (e) { return [] }
+        if (!appState)
+            return []
+        try {
+            var payload = JSON.parse(appState.sectionCategoriesJson)
+            return payload.sectionKey === sectionKey ? (payload.items || []) : []
+        } catch (e) {
+            return []
+        }
     }
     property var filterOptions: {
         try { return JSON.parse(appState.sectionFilterOptionsJson) } catch (e) { return [] }
@@ -51,39 +82,55 @@ QtObject {
     property var statusShortcuts: statusShortcutChoices()
     property var byImageShortcuts: byImageShortcutChoices()
     property var shortcuts: primaryShortcuts()
+    property var tabs: sectionTabs()
     property var typeChoices: typePivots()
     property var activeType: currentType()
-    property var sortChoices: allSortChoices()
+    property var sortChoices: allSortChoicesForType(activeType)
     property var filterChoices: allFilterChoices()
     property bool titleSortActive: {
         var sort = currentSort()
         var key = sort ? sort.key || "" : ""
         return activeTab === "library" && (key === "titleSort" || key === "title" || key === "artist.titleSort")
     }
-    property var quickIndex: buildQuickIndex()
+    property var quickIndex: []
 
     onSectionKeyChanged: {
-        resetSectionState()
-        if (sectionKey)
-            appState.browseSection(sectionKey)
+        browseCurrentSection()
+    }
+
+    onActiveTabChanged: {
+        refreshLibraryContent()
     }
 
     onSectionDetailChanged: {
+        if (loadedSectionKey !== sectionKey)
+            return
+        reconcileActiveTab()
         rebuildTypeCapabilityCache()
         ensureDefaults()
         refreshLibraryContent()
     }
 
-    onSortChoicesChanged: ensureDefaults()
+    onTabsChanged: reconcileActiveTab()
+    onSortChoicesChanged: ensureSortDefault()
+    onContentsChanged: rebuildQuickIndex()
+    onTitleSortActiveChanged: rebuildQuickIndex()
 
     Component.onCompleted: {
+        browseCurrentSection()
+    }
+
+    function browseCurrentSection() {
+        if (sectionKey.length === 0 || sectionKey === loadedSectionKey)
+            return
         resetSectionState()
-        if (sectionKey)
-            appState.browseSection(sectionKey)
+        rebuildQuickIndex()
+        loadedSectionKey = sectionKey
+        appState.browseSection(sectionKey)
     }
 
     function resetSectionState() {
-        activeTab = "recommended"
+        activeTab = tabName(initialActiveTabIndex)
         selectedShortcutKey = "all"
         selectedTypeKey = ""
         selectedSortKey = ""
@@ -96,6 +143,46 @@ QtObject {
         typeSelectedExplicitly = false
         folderHistory = []
         typeCapabilityCache = ({})
+    }
+
+    function tabName(index) {
+        var list = tabs || sectionTabs()
+        if (index >= 0 && index < list.length)
+            return list[index].tab || "recommended"
+        return "recommended"
+    }
+
+    function tabIndex(tab) {
+        var list = tabs || sectionTabs()
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].tab === tab)
+                return i
+        }
+        return 0
+    }
+
+    function tabExists(tab) {
+        var list = tabs || sectionTabs()
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].tab === tab)
+                return true
+        }
+        return false
+    }
+
+    function reconcileActiveTab() {
+        if (!tabExists(activeTab))
+            activeTab = tabName(initialActiveTabIndex)
+    }
+
+    function sectionTabs() {
+        return [
+            { title: "Recommended", tab: "recommended" },
+            { title: "Library", tab: "library" },
+            isMusicSection()
+                ? { title: "Playlists", tab: "playlists" }
+                : { title: "Categories", tab: "categories" }
+        ]
     }
 
     function isShortcutDirectory(dir) {
@@ -343,8 +430,6 @@ QtObject {
             if (!seenPhotoTypes["14"])
                 addPivot({ key: "/library/sections/" + sectionKey + "/all?type=14", title: "Albums", type: "14" })
         }
-        if (isMusicSection() && !hasMediaTypePivot(result, "playlist"))
-            addPivot({ key: "/playlists?playlistType=audio", title: "Playlists", type: "15" })
         return result
     }
 
@@ -408,20 +493,6 @@ QtObject {
         var title = (sectionDetail.title || sectionDetail.title1 || sectionDetail.librarySectionTitle || "").toString().toLowerCase()
         return sectionType === "artist" || sectionType === "album" || sectionType === "track"
             || sectionType.indexOf("music") >= 0 || title.indexOf("music") >= 0
-    }
-
-    function hasMediaTypePivot(pivots, typeName) {
-        var normalizedTypeName = (typeName || "").toString().toLowerCase()
-        for (var i = 0; i < pivots.length; i++) {
-            var pivot = pivots[i]
-            var type = (pivot.type || "").toString().toLowerCase()
-            var title = (pivot.title || pivot.prompt || "").toString().toLowerCase()
-            if (type === normalizedTypeName || title === normalizedTypeName || title === normalizedTypeName + "s")
-                return true
-            if (normalizedTypeName === "playlist" && mediaTypeNumber(pivot) === "15")
-                return true
-        }
-        return false
     }
 
     function capabilityCacheKey(typeChoice) {
@@ -580,6 +651,8 @@ QtObject {
     }
 
     function isPlaylistView() {
+        if (activeTab === "playlists")
+            return true
         var type = displayType()
         return type ? mediaTypeNumber(type) === "15" : false
     }
@@ -643,11 +716,50 @@ QtObject {
         return result
     }
 
-    function allSortChoices() {
-        var choices = capabilitiesForType(displayType()).sorts
+    function allSortChoicesForType(typeChoice) {
+        var choices = capabilitiesForType(typeChoice).sorts
         if (choices.length > 0)
             return choices
         return [{ title: "Title", key: "titleSort", defaultDirection: "asc", default: true }]
+    }
+
+    function allSortChoices() {
+        return allSortChoicesForType(displayType())
+    }
+
+    function ensureSortDefault() {
+        var choices = sortChoices || []
+        var selectedSortExists = false
+        for (var existing = 0; existing < choices.length; existing++) {
+            if (choices[existing].key === selectedSortKey) {
+                selectedSortExists = true
+                break
+            }
+        }
+        if (selectedSortExists)
+            return
+
+        selectedSortKey = ""
+        if (choices.length === 0)
+            return
+
+        for (var i = 0; i < choices.length; i++) {
+            var key = choices[i].key || ""
+            if (key === "titleSort" || key === "title" || key === "artist.titleSort") {
+                selectedSortKey = key
+                selectedSortDirection = choices[i].defaultDirection || "asc"
+                return
+            }
+        }
+        for (var j = 0; j < choices.length; j++) {
+            if (choices[j].default) {
+                selectedSortKey = choices[j].key || ""
+                selectedSortDirection = choices[j].defaultDirection || "asc"
+                return
+            }
+        }
+        selectedSortKey = choices[0].key || ""
+        selectedSortDirection = choices[0].defaultDirection || "asc"
     }
 
     function ensureDefaults() {
@@ -682,28 +794,7 @@ QtObject {
             if (!selectedTypeKey)
                 selectedTypeKey = typeList[0].key || ""
         }
-        if (!selectedSortKey) {
-            var choices = allSortChoices()
-            for (var i = 0; i < choices.length; i++) {
-                var key = choices[i].key || ""
-                if (key === "titleSort" || key === "title" || key === "artist.titleSort") {
-                    selectedSortKey = key
-                    selectedSortDirection = choices[i].defaultDirection || "asc"
-                    return
-                }
-            }
-            for (var j = 0; j < choices.length; j++) {
-                if (choices[j].default) {
-                    selectedSortKey = choices[j].key || ""
-                    selectedSortDirection = choices[j].defaultDirection || "asc"
-                    return
-                }
-            }
-            if (choices.length > 0) {
-                selectedSortKey = choices[0].key || ""
-                selectedSortDirection = choices[0].defaultDirection || "asc"
-            }
-        }
+        ensureSortDefault()
     }
 
     function currentType() {
@@ -753,6 +844,177 @@ QtObject {
 
     function sortDirectionIndicator() {
         return selectedSortDirection === "desc" ? "↓" : "↑"
+    }
+
+    function normalizedSortKey(sort) {
+        if (!sort)
+            return ""
+        var key = (sort.key || "").toString()
+        key = key.replace(":desc", "")
+        var dot = key.lastIndexOf(".")
+        if (dot >= 0)
+            key = key.substring(dot + 1)
+        return key
+    }
+
+    function rawSortKey(sort) {
+        if (!sort)
+            return ""
+        return (sort.key || "").toString().replace(":desc", "")
+    }
+
+    function sortExtraVisible() {
+        var key = normalizedSortKey(currentSort()).toLowerCase()
+        var rawKey = rawSortKey(currentSort()).toLowerCase()
+        return key.length > 0
+            && !(rawKey.indexOf("episode") >= 0 && rawKey.indexOf("addedat") >= 0)
+            && !(rawKey.indexOf("leaf") >= 0 && rawKey.indexOf("addedat") >= 0)
+            && key !== "title"
+            && key !== "titlesort"
+            && key !== "sorttitle"
+            && key !== "tagsort"
+            && key !== "year"
+    }
+
+    function fieldPathValue(item, name) {
+        if (!item || !name)
+            return undefined
+
+        var literal = item[name]
+        if (literal !== undefined && literal !== null && literal !== "")
+            return literal
+
+        var parts = name.toString().split(".")
+        if (parts.length < 2)
+            return undefined
+
+        var value = item
+        for (var i = 0; i < parts.length; i++) {
+            if (value === undefined || value === null)
+                return undefined
+            value = value[parts[i]]
+        }
+
+        return value !== undefined && value !== null && value !== "" ? value : undefined
+    }
+
+    function fieldValue(item, names) {
+        if (!item)
+            return undefined
+        for (var i = 0; i < names.length; i++) {
+            var value = fieldPathValue(item, names[i])
+            if (value !== undefined)
+                return value
+        }
+        return undefined
+    }
+
+    function formatDateValue(value) {
+        if (value === undefined || value === null || value === "")
+            return ""
+        if (typeof value === "number") {
+            if (value <= 0)
+                return ""
+            return Qt.formatDate(new Date(value * 1000), "MMM d, yyyy")
+        }
+        var text = value.toString()
+        if (text.length >= 10 && text.charAt(4) === "-" && text.charAt(7) === "-")
+            return Qt.formatDate(new Date(text), "MMM d, yyyy")
+        return text
+    }
+
+    function formatNumberValue(value, decimals) {
+        var number = Number(value)
+        if (!isFinite(number) || number <= 0)
+            return ""
+        return decimals > 0 ? number.toFixed(decimals) : Math.round(number).toString()
+    }
+
+    function itemResolution(item) {
+        if (!item)
+            return ""
+
+        var direct = fieldValue(item, ["videoResolution", "video_resolution", "resolution"])
+        if (direct !== undefined && direct !== null && direct.toString().length > 0)
+            return resolutionLabel(direct)
+
+        var media = item.Media || item.media || []
+        if (!media || media.length === 0)
+            return ""
+
+        var first = media[0] || {}
+        if (first.videoResolution)
+            return resolutionLabel(first.videoResolution)
+
+        var height = Number(first.height || first.videoHeight || 0)
+        if (height > 0)
+            return resolutionLabel(height)
+        return ""
+    }
+
+    function resolutionLabel(value) {
+        if (value === undefined || value === null)
+            return ""
+        var text = value.toString()
+        if (text.length === 0)
+            return ""
+
+        var lower = text.toLowerCase()
+        if (lower === "4k" || lower === "uhd")
+            return "4K"
+        if (lower === "sd")
+            return "SD"
+        if (lower.charAt(lower.length - 1) === "p")
+            return text
+
+        var height = Number(text)
+        if (!isFinite(height) || height <= 0)
+            return text
+        if (height >= 2000)
+            return "4K"
+        if (height >= 720)
+            return Math.round(height) + "p"
+        if (height >= 480)
+            return Math.round(height) + "p"
+        return "SD"
+    }
+
+    function sortExtraValue(item) {
+        if (!sortExtraVisible())
+            return ""
+
+        var sort = currentSort()
+        var key = normalizedSortKey(sort)
+        var rawKey = rawSortKey(sort)
+        var lower = key.toLowerCase()
+        var rawLower = rawKey.toLowerCase()
+        var value
+
+        if (lower === "duration") {
+            value = fieldValue(item, ["duration_ms", "duration"])
+            return value && helpers ? helpers.formatDuration(value) : ""
+        }
+        if (lower === "mediaheight" || lower === "resolution" || lower === "videoresolution") {
+            return itemResolution(item)
+        }
+        if (lower === "rating" || lower === "audiencerating" || lower === "userrating") {
+            value = fieldValue(item, [key, lower, "rating", "audienceRating", "userRating"])
+            var rating = formatNumberValue(value, 1)
+            return rating.length > 0 ? rating : ""
+        }
+        if (lower === "addedat" || lower === "updatedat" || lower === "viewedat" || lower === "lastviewedat"
+                || lower === "originallyavailableat") {
+            value = fieldValue(item, [key, lower, "addedAt", "updatedAt", "viewedAt", "lastViewedAt",
+                "originallyAvailableAt", "originally_available_at"])
+            var date = formatDateValue(value)
+            return date.length > 0 ? date : ""
+        }
+        if (lower === "contentrating") {
+            value = fieldValue(item, ["contentRating", "content_rating"])
+        } else {
+            value = fieldValue(item, [key, lower])
+        }
+        return value !== undefined && value !== null && value.toString().length > 0 ? value : ""
     }
 
     function displayTitle(value) {
@@ -906,7 +1168,13 @@ QtObject {
     }
 
     function refreshLibraryContent() {
-        if (!sectionKey || activeTab !== "library")
+        if (!sectionKey || loadedSectionKey !== sectionKey)
+            return
+        if (activeTab === "playlists") {
+            appState.browseSectionContent(sectionKey, "/playlists?playlistType=audio")
+            return
+        }
+        if (activeTab !== "library")
             return
         ensureDefaults()
         appState.browseSectionContent(sectionKey, contentKey())
@@ -1185,6 +1453,10 @@ QtObject {
             }
         }
         return result
+    }
+
+    function rebuildQuickIndex() {
+        quickIndex = buildQuickIndex()
     }
 
     function scrollToIndex(label) {

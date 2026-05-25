@@ -30,7 +30,14 @@ Item {
     }
 
     function displayRole() {
-        var role = detail.profession || detail.Profession || person.role || detail.type || detail.item_subtype || ""
+        var category = person.creditCategory || detail.creditCategory || ""
+        var credit = person.creditRole || detail.creditRole || ""
+        if (category && credit && category !== credit)
+            return category + " - " + credit
+        if (category)
+            return category
+
+        var role = detail.profession || detail.Profession || person.profession || person.role || detail.type || detail.item_subtype || ""
         if (role && role !== "tag") return role
         role = person.item_subtype || ""
         if (role && role !== "tag") return role
@@ -96,6 +103,119 @@ Item {
         return rows
     }
 
+    function identityValues() {
+        var values = []
+        function add(value) {
+            if (value !== undefined && value !== null && value.toString().length > 0)
+                values.push(value.toString())
+        }
+        add(person.id)
+        add(person.tagKey)
+        add(person.tag_key)
+        add(detail.id)
+        add(detail.tagKey)
+        add(detail.tag_key)
+        return values
+    }
+
+    function hasIdentity(value) {
+        if (value === undefined || value === null)
+            return false
+        var text = value.toString()
+        var ids = identityValues()
+        for (var i = 0; i < ids.length; i++) {
+            if (ids[i] === text)
+                return true
+        }
+        return false
+    }
+
+    function tagMatchesPerson(tag) {
+        if (!tag)
+            return false
+        if (hasIdentity(tag.id) || hasIdentity(tag.tagKey) || hasIdentity(tag.tag_key))
+            return true
+        var tagName = tag.tag || tag.title || tag.name || ""
+        return tagName.length > 0 && tagName === displayTitle()
+    }
+
+    function itemMatchesCredit(item, field) {
+        var tags = item ? item[field] : null
+        if (!tags || !tags.length)
+            return false
+        for (var i = 0; i < tags.length; i++) {
+            if (tagMatchesPerson(tags[i]))
+                return true
+        }
+        return false
+    }
+
+    function addUnique(section, seen, item) {
+        var key = (item.rating_key || item.ratingKey || item.key || item.title || "").toString()
+        if (key.length === 0)
+            key = section.items.length.toString()
+        if (seen[key])
+            return
+        seen[key] = true
+        section.items.push(item)
+    }
+
+    function fallbackCreditTitle() {
+        var role = displayRole().toLowerCase()
+        if (role.indexOf("director") >= 0)
+            return "As Director"
+        if (role.indexOf("writer") >= 0)
+            return "As Writer"
+        if (role.indexOf("producer") >= 0)
+            return "As Producer"
+        if (role.indexOf("actor") >= 0 || role.indexOf("role") >= 0)
+            return "As Actor"
+        return "Credits"
+    }
+
+    function creditSections() {
+        if (mediaItems.length === 0)
+            return []
+
+        var definitions = [
+            { title: "As Actor", field: "Role" },
+            { title: "As Director", field: "Director" },
+            { title: "As Writer", field: "Writer" },
+            { title: "As Producer", field: "Producer" }
+        ]
+        var sections = []
+        var matchedAny = false
+
+        for (var d = 0; d < definitions.length; d++) {
+            var section = { title: definitions[d].title, items: [] }
+            var seen = {}
+            for (var i = 0; i < mediaItems.length; i++) {
+                if (itemMatchesCredit(mediaItems[i], definitions[d].field)) {
+                    addUnique(section, seen, mediaItems[i])
+                    matchedAny = true
+                }
+            }
+            if (section.items.length > 0)
+                sections.push(section)
+        }
+
+        if (!matchedAny)
+            sections.push({ title: fallbackCreditTitle(), items: mediaItems })
+        return sections
+    }
+
+    function creditStats() {
+        var sections = creditSections()
+        var values = []
+        if (mediaItems.length > 0)
+            values.push({ label: mediaItems.length + (mediaItems.length === 1 ? " title" : " titles") })
+        for (var i = 0; i < sections.length; i++) {
+            if (sections[i].items.length > 0)
+                values.push({ label: sections[i].title.replace("As ", "") + ": " + sections[i].items.length })
+        }
+        return values
+    }
+
     function initials(name) {
         var trimmed = (name || "").trim()
         if (trimmed.length === 0)
@@ -104,12 +224,6 @@ Item {
         if (parts.length >= 2)
             return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase()
         return trimmed.substring(0, Math.min(2, trimmed.length)).toUpperCase()
-    }
-
-    function mediaTitle() {
-        if (person.item_subtype === "artist" || detail.item_subtype === "artist")
-            return mediaItems.length + " Items"
-        return "Movies & Shows in Media Libraries"
     }
 
     function isArtistDetail() {
@@ -272,6 +386,33 @@ Item {
                         visible: text.length > 0
                     }
 
+                    Flow {
+                        visible: root.creditStats().length > 0
+                        Layout.fillWidth: true
+                        spacing: root.helpers ? root.helpers.dp(8) : 8
+
+                        Repeater {
+                            model: root.creditStats()
+                            delegate: Rectangle {
+                                height: root.helpers ? root.helpers.dp(26) : 26
+                                radius: root.helpers ? root.helpers.dp(6) : 6
+                                color: "#172233"
+                                border.color: "#2a3545"
+                                border.width: 1
+                                implicitWidth: chipText.implicitWidth + (root.helpers ? root.helpers.dp(18) : 18)
+
+                                Text {
+                                    id: chipText
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: "#9fb0c2"
+                                    font.pixelSize: root.helpers ? root.helpers.sp(11) : 11
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+                    }
+
                     ColumnLayout {
                         visible: root.factRows().length > 0
                         Layout.fillWidth: true
@@ -344,37 +485,15 @@ Item {
                 }
             }
 
-            ColumnLayout {
-                visible: root.mediaItems.length > 0 && !root.isArtistDetail()
-                Layout.fillWidth: true
-                spacing: 14
-
-                Text {
-                    text: root.mediaTitle()
-                    color: "#eef2f7"
-                    font.pixelSize: root.helpers ? root.helpers.sp(22) : 22
-                    font.weight: Font.DemiBold
-                }
-
-                Flickable {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: root.helpers ? root.helpers.dp(265) : 265
-                    contentWidth: mediaRow.implicitWidth
-                    contentHeight: root.helpers ? root.helpers.dp(265) : 265
-                    clip: true
-                    Row {
-                        id: mediaRow
-                        spacing: 16
-                        Repeater {
-                            model: root.mediaItems
-                            delegate: PosterCard {
-                                itemData: modelData
-                                helpers: root.helpers
-                                onActivated: function(key) { root.navigateTo("itemdetail", key) }
-                                onPlayRequested: function(key) { root.appState.preparePlayback(key) }
-                            }
-                        }
-                    }
+            Repeater {
+                model: !root.isArtistDetail() ? root.creditSections() : []
+                delegate: MediaRail {
+                    title: modelData.title
+                    items: modelData.items
+                    helpers: root.helpers
+                    showParentTitle: true
+                    onActivated: function(key, item) { root.navigateTo("itemdetail", key) }
+                    onPlayRequested: function(key, item) { root.appState.preparePlayback(key) }
                 }
             }
 

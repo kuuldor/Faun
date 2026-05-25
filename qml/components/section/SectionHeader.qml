@@ -8,6 +8,11 @@ Item {
     property string title: "Library"
     property string serverName: ""
     property string activeTab: "recommended"
+    property var tabs: [
+        { title: "Recommended", tab: "recommended" },
+        { title: "Library", tab: "library" },
+        { title: "Categories", tab: "categories" }
+    ]
 
     signal tabSelected(string tab)
 
@@ -45,11 +50,7 @@ Item {
         spacing: 24
 
         Repeater {
-            model: [
-                { title: "Recommended", tab: "recommended" },
-                { title: "Library", tab: "library" },
-                { title: "Categories", tab: "categories" }
-            ]
+            model: root.tabs
 
             delegate: Item {
                 width: label.implicitWidth + 18

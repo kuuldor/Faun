@@ -8,6 +8,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlNetworkAccessManagerFactory>
 #include <QQuickWindow>
+#include <QtQuickControls2/QQuickStyle>
 #include <QSettings>
 #include <QSslError>
 #include <QStandardPaths>
@@ -69,6 +70,7 @@ int main(int argc, char *argv[]) {
     qputenv("LC_NUMERIC", "C");
     setlocale(LC_NUMERIC, "C");
 
+    QQuickStyle::setStyle(QStringLiteral("Fusion"));
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
     QGuiApplication app(argc, argv);

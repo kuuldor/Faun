@@ -133,9 +133,7 @@ Flickable {
             Layout.fillWidth: true
             Layout.leftMargin: 24
             Layout.rightMargin: 24
-            radius: root.helpers ? root.helpers.dp(26) : 26
             color: "#192536"
-            clip: true
 
             Image {
                 anchors.fill: parent
@@ -147,7 +145,6 @@ Flickable {
 
             Rectangle {
                 anchors.fill: parent
-                radius: root.helpers ? root.helpers.dp(26) : 26
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: "#1c2c3d" }
                     GradientStop { position: 0.6; color: "#111a26" }
@@ -161,7 +158,6 @@ Flickable {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 height: root.helpers ? root.helpers.dp(100) : 100
-                radius: root.helpers ? root.helpers.dp(26) : 26
                 color: "#0b0f14"
                 opacity: 0.6
             }

@@ -13,7 +13,6 @@ ApplicationWindow {
 
     palette.window: "#0b0f14"
     palette.text: "#e6ebf2"
-    font.family: "Noto Sans"
 
     AppState { id: appState }
 
@@ -39,6 +38,15 @@ ApplicationWindow {
     property var sections: {
         try { return JSON.parse(appState.sectionsJson) } catch (e) { return [] }
     }
+    property var navigationItems: {
+        try {
+            var items = JSON.parse(appState.navigationItemsJson)
+            if (items && items.length > 0)
+                return items
+        } catch (e) {}
+        return sections
+    }
+    property int lastSectionTabIndex: 0
     property bool hasPlexToken: appState.authToken.length > 0
     property var searchResults: {
         try { return JSON.parse(appState.searchResultsJson) } catch (e) { return [] }
@@ -204,6 +212,27 @@ ApplicationWindow {
             && stackView.currentItem.sectionKey === sectionKey
     }
 
+    function isNavigationSelected(item) {
+        if (!item)
+            return false
+        if ((item.kind || "librarySection") === "librarySection")
+            return isSectionSelected(item.sectionKey || item.key || "")
+        return stackView.currentItem
+            && stackView.currentItem.objectName === "providerDetailPage"
+            && JSON.stringify(stackView.currentItem.navigationItem || {}) === JSON.stringify(item || {})
+    }
+
+    function openNavigationItem(item) {
+        if (!item)
+            return
+        var kind = item.kind || "librarySection"
+        if (kind === "librarySection") {
+            navigateTo("sectiondetail", item.sectionKey || item.key || "")
+            return
+        }
+        stackView.push(providerDetailPage, { navigationItem: item }, StackView.Immediate)
+    }
+
     function goHome() {
         if (playerOverlay.visible) playerOverlay.close()
         stackView.clear(StackView.Immediate)
@@ -250,6 +279,10 @@ ApplicationWindow {
             item.loadPlaylist()
         } else if (item.objectName === "personDetailPage") {
             appState.showPersonDetail(item.person || {})
+        } else if (item.objectName === "providerDetailPage") {
+            item.loadActivePivot()
+        } else if (item.objectName === "providerItemDetailPage") {
+            return
         } else if (item.objectName === "settingsPage") {
             appState.fetchServers()
         }
@@ -261,13 +294,25 @@ ApplicationWindow {
             return
         }
 
+        if (view === "provideritemdetail") {
+            stackView.push(providerItemDetailPage, { itemData: key.item || {}, providerIdentifier: key.providerIdentifier || "" }, StackView.Immediate)
+            return
+        }
+
         if (view === "settings") {
             appState.fetchServers()
             stackView.push(settingsPage, {}, StackView.Immediate)
         } else if (view === "sectiondetail") {
-            appState.browseSection(key)
+            if (stackView.currentItem
+                    && stackView.currentItem.objectName === "sectionDetailPage"
+                    && stackView.currentItem.activeTabIndex !== undefined) {
+                lastSectionTabIndex = stackView.currentItem.activeTabIndex
+                stackView.currentItem.initialActiveTabIndex = lastSectionTabIndex
+                stackView.currentItem.sectionKey = key
+                return
+            }
             stackView.clear(StackView.Immediate)
-            stackView.push(sectionDetailPage, { sectionKey: key }, StackView.Immediate)
+            stackView.push(sectionDetailPage, { sectionKey: key, initialActiveTabIndex: lastSectionTabIndex }, StackView.Immediate)
         } else if (view === "hubdetail") {
             appState.selectHub(key)
             stackView.push(hubDetailPage, { hubIndex: key }, StackView.Immediate)
@@ -277,6 +322,10 @@ ApplicationWindow {
             if (key && typeof key === "object") {
                 sourceItem = key.sourceItem || key.item || {}
                 detailKey = key.ratingKey || key.rating_key || (sourceItem ? sourceItem.rating_key || sourceItem.ratingKey : "")
+            }
+            if ((!detailKey || detailKey.length === 0) && sourceItem && Object.keys(sourceItem).length > 0) {
+                stackView.push(providerItemDetailPage, { itemData: sourceItem }, StackView.Immediate)
+                return
             }
             stackView.push(detailRouterPage, { ratingKey: detailKey || "", sourceItem: sourceItem }, StackView.Immediate)
         } else if (view === "search") {
@@ -373,7 +422,8 @@ ApplicationWindow {
 
     function currentSectionIsPhotoLibrary() {
         try {
-            var section = JSON.parse(appState.sectionDetailJson)
+            var payload = JSON.parse(appState.sectionDetailJson)
+            var section = payload.item || payload
             var sectionType = (section.type || section.librarySectionType || section.viewGroup || "").toString().toLowerCase()
             var sectionTitle = (section.title || section.title1 || section.librarySectionTitle || "").toString().toLowerCase()
             return sectionType.indexOf("photo") >= 0 || sectionTitle.indexOf("photo") >= 0
@@ -384,6 +434,8 @@ ApplicationWindow {
 
     function plexImageUrl(path, width, height) {
         if (!path || !appState.serverUrl || !appState.authToken) return ""
+        if (path.indexOf("http://") === 0 || path.indexOf("https://") === 0)
+            return path
         var base = appState.serverUrl.replace(/\/+$/, "")
         var dims = ""
         if (width > 0 || height > 0) dims = "&width=" + width + "&height=" + height
@@ -435,12 +487,12 @@ ApplicationWindow {
     }
 
     Shortcut {
-        sequence: StandardKey.MoveToNextPage
+        sequences: [ StandardKey.MoveToNextPage ]
         onActivated: appWindow.scrollCurrentPage(1)
     }
 
     Shortcut {
-        sequence: StandardKey.MoveToPreviousPage
+        sequences: [ StandardKey.MoveToPreviousPage ]
         onActivated: appWindow.scrollCurrentPage(-1)
     }
 
@@ -493,7 +545,26 @@ ApplicationWindow {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: if (historyDepth > 0) appWindow.goBack()
                     }
-                    Text { anchors.centerIn: parent; text: "◂"; color: "#dfe6ef"; font.pixelSize: sp(16) }
+                    Canvas {
+                        anchors.centerIn: parent
+                        width: dp(18)
+                        height: dp(18)
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#dfe6ef"
+                            ctx.lineWidth = Math.max(1.5, dp(2))
+                            ctx.lineCap = "round"
+                            ctx.lineJoin = "round"
+                            ctx.beginPath()
+                            ctx.moveTo(width * 0.42, height * 0.22)
+                            ctx.lineTo(width * 0.16, height * 0.5)
+                            ctx.lineTo(width * 0.42, height * 0.78)
+                            ctx.moveTo(width * 0.18, height * 0.5)
+                            ctx.lineTo(width * 0.88, height * 0.5)
+                            ctx.stroke()
+                        }
+                    }
                 }
 
                 Rectangle {
@@ -566,7 +637,43 @@ ApplicationWindow {
                     radius: dp(8)
                     color: "transparent"
                     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: appWindow.navigateTo("settings", "") }
-                    Text { anchors.centerIn: parent; text: "⚙"; color: "#b4bfcc"; font.pixelSize: sp(16) }
+                    Canvas {
+                        anchors.centerIn: parent
+                        width: dp(20)
+                        height: dp(20)
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#b4bfcc"
+                            ctx.lineWidth = Math.max(1.3, dp(1.6))
+                            ctx.lineCap = "round"
+                            ctx.lineJoin = "round"
+
+                            var cx = width * 0.5
+                            var cy = height * 0.5
+                            var inner = width * 0.29
+                            var outer = width * 0.42
+                            var teeth = 8
+
+                            ctx.beginPath()
+                            for (var i = 0; i < teeth * 2; i++) {
+                                var angle = -Math.PI / 2 + i * Math.PI / teeth
+                                var radius = (i % 2 === 0) ? outer : inner
+                                var x = cx + Math.cos(angle) * radius
+                                var y = cy + Math.sin(angle) * radius
+                                if (i === 0)
+                                    ctx.moveTo(x, y)
+                                else
+                                    ctx.lineTo(x, y)
+                            }
+                            ctx.closePath()
+                            ctx.stroke()
+
+                            ctx.beginPath()
+                            ctx.arc(cx, cy, width * 0.13, 0, Math.PI * 2)
+                            ctx.stroke()
+                        }
+                    }
                 }
 
                 Rectangle {
@@ -733,16 +840,16 @@ ApplicationWindow {
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; Layout.leftMargin: 12; Layout.rightMargin: 12; color: "#141b24" }
 
                         Repeater {
-                            model: appWindow.sections
+                            model: appWindow.navigationItems
                             delegate: Rectangle {
                                 id: sectionSidebarRow
-                                property bool selected: appWindow.isSectionSelected(modelData.key)
+                                property bool selected: appWindow.isNavigationSelected(modelData)
                                 property string itemColor: selected ? "#f2f5f9" : "#8b9bb5"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: dp(40)
                                 radius: dp(10)
                                 color: selected ? "#1e2b3d" : "transparent"
-                                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: appWindow.navigateTo("sectiondetail", modelData.key) }
+                                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: appWindow.openNavigationItem(modelData) }
                                 Canvas {
                                     id: sectionIconCanvas
                                     anchors.verticalCenter: parent.verticalCenter
@@ -813,6 +920,60 @@ ApplicationWindow {
         }
     }
 
+    Rectangle {
+        id: toastBanner
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: dp(22)
+        width: Math.min(parent.width - dp(48), Math.max(dp(320), toastText.implicitWidth + dp(56)))
+        height: Math.max(dp(48), toastText.implicitHeight + dp(24))
+        radius: dp(16)
+        color: "#202a36"
+        border.color: "#3a4756"
+        border.width: 1
+        opacity: appState.toastMessage.length > 0 ? 1 : 0
+        visible: opacity > 0
+        z: 30
+
+        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+        Text {
+            id: toastText
+            anchors.centerIn: parent
+            width: parent.width - dp(32)
+            text: appState.toastMessage
+            color: "#f2f6fb"
+            font.pixelSize: sp(14)
+            font.weight: Font.DemiBold
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: appState.clearToastMessage()
+        }
+    }
+
+    Timer {
+        id: toastDismissTimer
+        interval: 4500
+        repeat: false
+        onTriggered: appState.clearToastMessage()
+    }
+
+    Connections {
+        target: appState
+        function onToastMessageChanged() {
+            if (appState.toastMessage.length > 0)
+                toastDismissTimer.restart()
+            else
+                toastDismissTimer.stop()
+        }
+    }
+
     Component {
         id: homePage
         HomePage {
@@ -831,6 +992,23 @@ ApplicationWindow {
             appState: appWindow.stateContext
             helpers: appWindow
             onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
+        }
+    }
+
+    Component {
+        id: providerDetailPage
+        ProviderDetailPage {
+            appState: appWindow.stateContext
+            helpers: appWindow
+            onNavigateTo: function(view, key) { appWindow.navigateTo(view, key) }
+        }
+    }
+
+    Component {
+        id: providerItemDetailPage
+        ProviderItemDetailPage {
+            appState: appWindow.stateContext
+            helpers: appWindow
         }
     }
 

@@ -20,6 +20,15 @@ Item {
         pageFlick.scrollByPage(direction)
     }
 
+    function toggleWatched(key) {
+        if (!key || !root.detail)
+            return
+        if ((root.detail.viewCount || 0) > 0)
+            appState.markUnwatched(key)
+        else
+            appState.markWatched(key)
+    }
+
     Flickable {
         id: pageFlick
         anchors.fill: parent
@@ -67,7 +76,7 @@ Item {
                 helpers: root.helpers
                 showPlayableControls: true
                 onPlayClicked: function(key) { appState.preparePlayback(key) }
-                onWatchedClicked: function(key) { console.log("Watched", key) }
+                onWatchedClicked: function(key) { root.toggleWatched(key) }
             }
 
             CastCrewRail {
@@ -76,7 +85,12 @@ Item {
                 onPersonSelected: function(person) { root.personSelected(person) }
             }
 
-            MediaInfoTags { detail: root.detail; helpers: root.helpers }
+            DetailDiscoveryRails {
+                appState: root.appState
+                helpers: root.helpers
+                onActivated: function(key, item) { root.navigateTo("itemdetail", { ratingKey: key, sourceItem: item || {} }) }
+                onPlayRequested: function(key, item) { root.appState.preparePlayback(key) }
+            }
         }
     }
 }

@@ -10,6 +10,9 @@ Item {
     property var appState
     property var helpers
     property string sectionKey: ""
+    property int initialActiveTabIndex: 0
+    property alias activeTab: sectionState.activeTab
+    property alias activeTabIndex: sectionState.activeTabIndex
 
     signal navigateTo(string view, var key)
 
@@ -18,11 +21,12 @@ Item {
         appState: root.appState
         helpers: root.helpers
         sectionKey: root.sectionKey
+        initialActiveTabIndex: root.initialActiveTabIndex
         onNavigateTo: function(view, key) { root.navigateTo(view, key) }
     }
 
     function scrollByPage(direction) {
-        if (sectionState.activeTab === "library")
+        if (sectionState.activeTab === "library" || sectionState.activeTab === "playlists")
             libraryGrid.scrollByPage(direction)
         else
             pageFlick.scrollByPage(direction)
@@ -46,9 +50,10 @@ Item {
             title: sectionState.sectionTitle
             serverName: root.appState.serverName || ""
             activeTab: sectionState.activeTab
+            tabs: sectionState.tabs
             onTabSelected: function(tab) {
                 sectionState.activeTab = tab
-                if (sectionState.activeTab === "library")
+                if (sectionState.activeTab === "library" || sectionState.activeTab === "playlists")
                     sectionState.refreshLibraryContent()
             }
         }
@@ -63,7 +68,7 @@ Item {
                 contentWidth: width
                 contentHeight: pageColumn.implicitHeight + 20
                 clip: true
-                visible: sectionState.activeTab !== "library"
+                visible: sectionState.activeTab !== "library" && sectionState.activeTab !== "playlists"
                 focus: true
                 activeFocusOnTab: true
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -100,11 +105,12 @@ Item {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 14
-                visible: sectionState.activeTab === "library"
+                visible: sectionState.activeTab === "library" || sectionState.activeTab === "playlists"
 
                 SectionLibraryToolbar {
                     state: sectionState
                     helpers: root.helpers
+                    visible: sectionState.activeTab === "library"
                 }
 
                 SectionLibraryGrid {

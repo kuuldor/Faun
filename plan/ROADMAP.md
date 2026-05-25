@@ -45,13 +45,13 @@
 
 ### Library browsing
 - [x] Library sections populated from PMS `/library/sections`
-- [x] Section detail page with Recommended, Library, and Categories tabs
-- [x] Library toolbar with status filter, media type, sort, item count, and metadata filter menus
+- [x] Section detail page with Recommended, Library, and Categories tabs; music libraries replace Categories with Playlists
+- [x] Library toolbar with status filter, media type, ascending/descending sort toggle, item count, and metadata filter menus
 - [x] Media type choices use PMS section metadata and hide search-only entries
 - [x] Title quick index with compacting, count-weighted label selection, and sort-title based jumps
 - [x] Section data cached per key in `m_sectionCache`
 - [x] Hub detail page: grid from selected hub
-- [x] Playlist list view in music libraries with icon, metadata, and hover play button
+- [x] Dedicated Playlists tab in music libraries with list rows, metadata, and hover play button
 - [x] Folder list view with icon, metadata, folder navigation, and hover play button that queues folder contents
 
 ### Item detail page
@@ -98,7 +98,7 @@
 - [x] Track and album poster card title order: item name first, artist second
 - [x] Artist cover play queues all playable artist leaves, including artists with singles/EPs or tracks but no albums
 - [x] Track artwork prefers album cover, then track thumb, then artist fallback
-- [x] Music library type dropdown includes audio playlists
+- [x] Music library Playlists tab loads audio playlists outside the media type dropdown
 
 ### Other detail pages
 - [x] Clip detail — routed to MovieDetailPage (same metadata structure)
@@ -155,8 +155,8 @@
 - [x] `PlayerOverlay` — full-window overlay with Plex Web-style two-toolbar layout
 - [x] Top bar: minimize-to-bottom-bar, fullscreen, gradient background
 - [x] Bottom bar: seek slider, video info (title, queue position, timestamp), centered previous/next + play/pause + skip buttons, right menu + vertical volume slider/mute
-- [x] Auto-hide controls after 3s idle, reappear on mouse move/click
-- [x] Keyboard shortcuts: Space (play/pause), Left/Right (skip 10s/30s), Esc (close)
+- [x] Auto-hide controls after 3s idle, reappear on mouse move/click, and hide the fullscreen pointer with the controls
+- [x] Keyboard shortcuts: Space/K (play/pause), Left/Right (skip 10s/30s), Up/Down (volume), M (mute), F (fullscreen), A/S (audio/subtitles), C (next chapter), `[`/`]` (speed), Esc (close)
 - [x] 10-second timeline reporting timer (auto-stops on pause/close)
 - [x] Hero banner Play button wired to `preparePlayback`
 - [x] Detail page Play buttons wired to `preparePlayback`
@@ -179,8 +179,8 @@
 - [x] Separate chapter rail with Plex chapter thumbnails and timestamp-based seeking
 - [x] Playback speed selector
 - [x] Playback loading, buffering, and error states surfaced from mpv
-- [ ] Expanded keyboard shortcuts: fullscreen, mute, volume, audio/subtitle cycling, chapter next/previous
-- [ ] Play queue editing (remove, reorder, clear queue)
+- [x] Expanded keyboard shortcuts: fullscreen, mute, volume, audio/subtitle cycling, chapter next, and speed changes
+- [x] Play queue editing (drag-handle reorder, swipe-to-delete, clear queue)
 
 ## Phase 4: Polish & cross-platform
 
@@ -188,8 +188,8 @@
 - [x] Search page with history navigation (back button restores results)
 - [x] Person search results navigate to person detail page
 - [x] Library filters (All, Unwatched, Genre, sort options)
-- [ ] Watched/unwatched status indicators
-- [ ] Mark as watched / unwatched via Plex API
+- [x] Watched/unwatched status indicators
+- [x] Mark as watched / unwatched via Plex API
 - [ ] Handle network errors gracefully with user-visible feedback
 - [ ] Add artwork retry/backoff for transient `QML Image: Connection closed`
 - [ ] Move QML network cache wiring out of `main.cpp` if cache behavior grows

@@ -94,6 +94,7 @@ VideoSurface::VideoSurface(QQuickItem *parent)
     mpv_set_option_string(m_mpv, "audio-channels", "stereo");
     mpv_set_option_string(m_mpv, "msg-level", "all=warn");
     mpv_set_option_string(m_mpv, "demuxer-lavf-probe-info", "yes");
+    mpv_request_log_messages(m_mpv, "warn");
 
     mpv_observe_property(m_mpv, 0, "duration", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 0, "time-pos", MPV_FORMAT_DOUBLE);
@@ -640,6 +641,10 @@ void VideoSurface::onMpvEvents() {
         case MPV_EVENT_END_FILE: {
             auto *ef = static_cast<mpv_event_end_file *>(event->data);
             bool ended = (ef->reason == MPV_END_FILE_REASON_EOF);
+            qWarning().noquote() << "MPV_EVENT_END_FILE source" << m_source.toString()
+                                 << "reason" << ef->reason
+                                 << "error" << ef->error
+                                 << "errorText" << mpvErrorString(ef->error);
             setLoading(false);
             if (ef->reason == MPV_END_FILE_REASON_ERROR)
                 setErrorText(mpvErrorString(ef->error));
@@ -648,6 +653,11 @@ void VideoSurface::onMpvEvents() {
                 emit playingChanged();
                 emit playbackEnded();
             }
+            break;
+        }
+        case MPV_EVENT_LOG_MESSAGE: {
+            auto *msg = static_cast<mpv_event_log_message *>(event->data);
+            qWarning("MPV_LOG prefix=%s level=%s text=%s", msg->prefix, msg->level, msg->text);
             break;
         }
         default:

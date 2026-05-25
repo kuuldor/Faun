@@ -18,6 +18,14 @@ RowLayout {
     Layout.fillWidth: true
     spacing: 28
 
+    function isWatched() {
+        return root.detail ? (root.detail.viewCount || 0) > 0 : false
+    }
+
+    function hasProgress() {
+        return root.detail ? (root.detail.viewOffset || 0) > 0 && !root.isWatched() : false
+    }
+
     Rectangle {
         width: root.helpers ? root.helpers.dp(220) : 220
         height: root.helpers ? root.helpers.dp(330) : 330
@@ -38,7 +46,7 @@ RowLayout {
         spacing: 10
 
         Text {
-            text: root.detail ? root.detail.title : ""
+            text: root.detail ? (root.detail.title || "") : ""
             color: "#f2f5f9"
             font.pixelSize: root.helpers ? root.helpers.sp(28) : 28
             font.weight: Font.DemiBold
@@ -85,10 +93,16 @@ RowLayout {
             font.pixelSize: root.helpers ? root.helpers.sp(14) : 14
         }
 
+        MediaInfoTags {
+            detail: root.detail
+            helpers: root.helpers
+            compact: true
+        }
+
         Flow {
             Layout.fillWidth: true
             spacing: 8
-            visible: root.detail && root.detail.Genre && root.detail.Genre.length > 0
+            visible: !!(root.detail && root.detail.Genre && root.detail.Genre.length > 0)
             Repeater {
                 model: root.detail ? (root.detail.Genre || []) : []
                 delegate: Rectangle {
@@ -110,7 +124,7 @@ RowLayout {
         }
 
         Text {
-            visible: root.detail && root.detail.Director && root.detail.Director.length > 0
+            visible: !!(root.detail && root.detail.Director && root.detail.Director.length > 0)
             text: {
                 if (!root.detail || !root.detail.Director) return ""
                 var names = []
@@ -125,8 +139,8 @@ RowLayout {
         }
 
         Text {
-            visible: root.detail && root.detail.studio && root.detail.studio.length > 0
-            text: root.detail ? root.detail.studio : ""
+            visible: !!(root.detail && root.detail.studio && root.detail.studio.length > 0)
+            text: root.detail ? (root.detail.studio || "") : ""
             color: "#6b7f96"
             font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
         }
@@ -160,11 +174,11 @@ RowLayout {
                 }
             }
             Rectangle {
-                width: root.helpers ? root.helpers.dp(36) : 36
+                width: root.helpers ? root.helpers.dp(root.isWatched() ? 104 : 126) : (root.isWatched() ? 104 : 126)
                 height: root.helpers ? root.helpers.dp(36) : 36
                 radius: root.helpers ? root.helpers.dp(8) : 8
-                color: "#1c2633"
-                border.color: "#2c3949"
+                color: root.isWatched() ? "#24391f" : "#1c2633"
+                border.color: root.isWatched() ? "#6fab6f" : "#2c3949"
                 border.width: 1
                 MouseArea {
                     anchors.fill: parent
@@ -172,13 +186,19 @@ RowLayout {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.watchedClicked(root.detail ? root.detail.rating_key : "")
                 }
-                Text { anchors.centerIn: parent; text: "✓"; color: "#dfe6ef"; font.pixelSize: root.helpers ? root.helpers.sp(16) : 16 }
+                Text {
+                    anchors.centerIn: parent
+                    text: root.isWatched() ? "✓  Watched" : "✓  Mark Watched"
+                    color: root.isWatched() ? "#9fda9f" : "#dfe6ef"
+                    font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
+                    font.weight: root.isWatched() ? Font.DemiBold : Font.Normal
+                }
             }
         }
 
         Text {
-            visible: root.detail && root.detail.summary && root.detail.summary.length > 0
-            text: root.detail ? root.detail.summary : ""
+            visible: !!(root.detail && root.detail.summary && root.detail.summary.length > 0)
+            text: root.detail ? (root.detail.summary || "") : ""
             color: "#8b9bb5"
             font.pixelSize: root.helpers ? root.helpers.sp(13) : 13
             Layout.maximumWidth: root.helpers ? root.helpers.dp(600) : 600
